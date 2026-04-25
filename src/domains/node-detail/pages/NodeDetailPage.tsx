@@ -1,0 +1,891 @@
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { Activity, ArrowDown, ArrowLeft, ArrowUp, ChevronDown, Cpu, HardDrive, Network } from "lucide-react";
+
+import { useRpc } from "@/app/providers/RpcProvider";
+import { useHomeNodes } from "@/domains/home/hooks/useHomeNodes";
+import type { NodeBasicInfo } from "@/domains/home/types";
+import { Badge } from "@/shared/ui/Badge";
+import { Button } from "@/shared/ui/Button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
+import { LoadingView } from "@/shared/ui/LoadingView";
+import { formatBytes, formatUptime } from "@/shared/utils/format";
+import { useLang } from "@/shared/i18n/LangProvider";
+
+type HistoryHours = 1 | 6 | 24;
+
+type HistoryRecord = {
+  client: string;
+  time: string;
+  cpu: number;
+  ram: number;
+  ram_total: number;
+  swap: number;
+  swap_total: number;
+  load: number;
+  disk: number;
+  disk_total: number;
+  net_in: number;
+  net_out: number;
+  net_total_up: number;
+  net_total_down: number;
+  process: number;
+  connections: number;
+  connections_udp: number;
+};
+
+type HistoryResponse = {
+  records?: Record<string, HistoryRecord[]>;
+};
+
+type ChartPoint = {
+  time: number;
+  label: string;
+  value: number;
+};
+
+type ChartSeries = {
+  name: string;
+  color: string;
+  points: ChartPoint[];
+};
+
+function formatDateTime(value: string | number | undefined, lang: "zh" | "en") {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleString(lang === "zh" ? "zh-CN" : "en-US", {
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
+
+function formatBillingCycle(days: number, lang: "zh" | "en"): string {
+  if (days === -1) return lang === "zh" ? "一次性" : "One-time";
+  if (days >= 27 && days <= 32) return lang === "zh" ? "月付" : "Monthly";
+  if (days >= 87 && days <= 95) return lang === "zh" ? "季付" : "Quarterly";
+  if (days >= 175 && days <= 185) return lang === "zh" ? "半年付" : "Semiannual";
+  if (days >= 360 && days <= 370) return lang === "zh" ? "年付" : "Yearly";
+  if (days >= 720 && days <= 750) return lang === "zh" ? "两年付" : "2-year";
+  if (days >= 1080 && days <= 1150) return lang === "zh" ? "三年付" : "3-year";
+  if (days >= 1800 && days <= 1850) return lang === "zh" ? "五年付" : "5-year";
+  if (days > 0) return lang === "zh" ? `${days} 天` : `${days} days`;
+  return lang === "zh" ? "未知" : "Unknown";
+}
+
+function getDaysUntilExpire(expiredAt: string) {
+  if (!expiredAt) return null;
+  const date = new Date(expiredAt);
+  if (Number.isNaN(date.getTime())) return null;
+  return Math.ceil((date.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+}
+
+function getGroupedNodes(nodes: NodeBasicInfo[], online: string[], lang: "zh" | "en") {
+  const onlineSet = new Set(online);
+  const groups = new Map<string, NodeBasicInfo[]>();
+
+  nodes.forEach((node) => {
+    const key = node.group.trim() || (lang === "zh" ? "未分组" : "Ungrouped");
+    if (!groups.has(key)) {
+      groups.set(key, []);
+    }
+    groups.get(key)?.push(node);
+  });
+
+  return Array.from(groups.entries())
+    .sort(([a], [b]) => a.localeCompare(b, lang === "zh" ? "zh-CN" : "en-US"))
+    .map(([group, list]) => ({
+      group,
+      nodes: [...list].sort((a, b) => {
+        const aOnline = onlineSet.has(a.uuid);
+        const bOnline = onlineSet.has(b.uuid);
+        if (aOnline !== bOnline) return aOnline ? -1 : 1;
+        return a.weight - b.weight;
+      }),
+    }));
+}
+
+function ratio(used: number, total: number) {
+  if (!total || total <= 0) return 0;
+  return (used / total) * 100;
+}
+
+function roundChartMax(value: number) {
+  if (!Number.isFinite(value) || value <= 0) return 10;
+  if (value <= 10) return 10;
+  if (value <= 50) return Math.ceil(value / 10) * 10;
+  if (value <= 100) return Math.ceil(value / 20) * 20;
+  return Math.ceil(value / 50) * 50;
+}
+
+function formatTimeLabel(value: number) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString("zh-CN", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function ProgressRing({ percent, color, label }: { percent: number; color: string; label: string }) {
+  const value = Math.max(0, Math.min(100, percent));
+  const radius = 30;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference * (1 - value / 100);
+
+  return (
+    <div className="relative h-24 w-24 shrink-0">
+      <svg viewBox="0 0 84 84" className="h-full w-full -rotate-90">
+        <circle cx="42" cy="42" r={radius} fill="none" stroke="currentColor" strokeOpacity="0.08" strokeWidth="6" />
+        <circle
+          cx="42"
+          cy="42"
+          r={radius}
+          fill="none"
+          stroke={color}
+          strokeWidth="6"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+        />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <div className="text-base font-semibold text-foreground">{Math.round(value)}%</div>
+        <div className="text-xs font-medium" style={{ color }}>
+          {label}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function DualMemoryRing({ ramPercent, swapPercent }: { ramPercent: number; swapPercent: number }) {
+  const outerRadius = 30;
+  const innerRadius = 21;
+  const outerCircumference = 2 * Math.PI * outerRadius;
+  const innerCircumference = 2 * Math.PI * innerRadius;
+  const ramOffset = outerCircumference * (1 - Math.max(0, Math.min(100, ramPercent)) / 100);
+  const swapOffset = innerCircumference * (1 - Math.max(0, Math.min(100, swapPercent)) / 100);
+
+  return (
+    <div className="relative h-24 w-24 shrink-0">
+      <svg viewBox="0 0 84 84" className="h-full w-full -rotate-90">
+        <circle cx="42" cy="42" r={outerRadius} fill="none" stroke="currentColor" strokeOpacity="0.08" strokeWidth="6" />
+        <circle cx="42" cy="42" r={outerRadius} fill="none" stroke="#3b82f6" strokeWidth="6" strokeLinecap="round" strokeDasharray={outerCircumference} strokeDashoffset={ramOffset} />
+        <circle cx="42" cy="42" r={innerRadius} fill="none" stroke="currentColor" strokeOpacity="0.08" strokeWidth="5" />
+        <circle cx="42" cy="42" r={innerRadius} fill="none" stroke="#f59e0b" strokeWidth="5" strokeLinecap="round" strokeDasharray={innerCircumference} strokeDashoffset={swapOffset} />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <div className="text-xs font-semibold text-blue-500">RAM</div>
+        <div className="text-[10px] font-medium text-amber-500">SWAP</div>
+      </div>
+    </div>
+  );
+}
+
+function trafficUsageLabel(total: number, limit: number) {
+  if (!limit || limit <= 0) return `${formatBytes(total)} / 无限`;
+  return `${formatBytes(total)} / ${formatBytes(limit)}`;
+}
+
+function trafficBarPercent(total: number, limit: number) {
+  if (!limit || limit <= 0) {
+    return total > 0 ? 18 : 0;
+  }
+  return Math.max(0, Math.min(100, ratio(total, limit)));
+}
+
+function TrafficTotalItem({
+  direction,
+  total,
+  icon,
+  className,
+}: {
+  direction: string;
+  total: number;
+  icon: React.ReactNode;
+  className: string;
+}) {
+  return (
+    <div className={`flex items-center justify-between rounded-xl px-3 py-2 ${className}`}>
+      <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
+        {icon}
+        {direction}
+      </span>
+      <div className="text-xl font-semibold leading-none text-foreground">{formatBytes(total)}</div>
+    </div>
+  );
+}
+
+function TrafficOverviewCard({
+  total,
+  limit,
+  downTotal,
+  upTotal,
+}: {
+  total: number;
+  limit: number;
+  downTotal: number;
+  upTotal: number;
+}) {
+  return (
+    <Card className="h-full border-border/60 bg-card/70 shadow-sm backdrop-blur">
+      <CardContent className="flex h-full flex-col p-4">
+        <div className="flex items-center gap-2">
+          <div className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-500">
+            <Network className="h-4 w-4" />
+          </div>
+          <div className="text-lg font-semibold text-foreground">网络流量</div>
+        </div>
+
+        <div className="mt-3 grid gap-2">
+          <TrafficTotalItem
+            direction="下行"
+            total={downTotal}
+            icon={<ArrowDown className="h-3.5 w-3.5 text-emerald-500" />}
+            className="bg-emerald-500/10"
+          />
+          <TrafficTotalItem
+            direction="上行"
+            total={upTotal}
+            icon={<ArrowUp className="h-3.5 w-3.5 text-blue-500" />}
+            className="bg-blue-500/10"
+          />
+        </div>
+
+        <div className="mt-auto pt-3">
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-muted-foreground">月流量</span>
+            <span className="font-semibold text-foreground">{trafficUsageLabel(total, limit)}</span>
+          </div>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-border/60">
+            <div className="h-full rounded-full bg-emerald-500" style={{ width: `${trafficBarPercent(total, limit)}%` }} />
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function OverviewCard({
+  icon,
+  title,
+  extra,
+  metric,
+  subMetric,
+  details,
+  ring,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  extra?: string;
+  metric: string;
+  subMetric?: string;
+  details?: React.ReactNode;
+  ring?: React.ReactNode;
+}) {
+  return (
+    <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
+      <CardContent className="flex h-full flex-col items-start gap-4 p-4 sm:flex-row sm:justify-between">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-3">
+            <div className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">{icon}</div>
+            {extra ? <div className="text-sm text-muted-foreground">{extra}</div> : null}
+          </div>
+          <div className="mt-3 text-lg font-semibold text-foreground">{title}</div>
+          <div className="mt-4 text-3xl font-semibold leading-none text-foreground">{metric}</div>
+          {subMetric ? <div className="mt-2 text-sm text-muted-foreground">{subMetric}</div> : null}
+          {details ? <div className="mt-3">{details}</div> : null}
+        </div>
+        {ring}
+      </CardContent>
+    </Card>
+  );
+}
+
+function DetailStat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-2xl border border-border/60 bg-background/80 p-4">
+      <div className="text-xs uppercase tracking-wide text-muted-foreground">{label}</div>
+      <div className="mt-2 text-sm font-semibold text-foreground">{value}</div>
+    </div>
+  );
+}
+
+function ChartPanel({
+  title,
+  description,
+  series,
+  hours,
+  onHoursChange,
+  ySuffix,
+  fixedMax,
+  loading,
+  emptyText,
+}: {
+  title: string;
+  description: string;
+  series: ChartSeries[];
+  hours: HistoryHours;
+  onHoursChange: (hours: HistoryHours) => void;
+  ySuffix: string;
+  fixedMax?: number;
+  loading: boolean;
+  emptyText: string;
+}) {
+  const visibleSeries = series.filter((item) => item.points.length > 0);
+
+  const meta = useMemo(() => {
+    const allPoints = visibleSeries.flatMap((item) => item.points);
+    if (allPoints.length === 0) {
+      return null;
+    }
+
+    const minTime = Math.min(...allPoints.map((point) => point.time));
+    const maxTime = Math.max(...allPoints.map((point) => point.time));
+    const maxValue = fixedMax ?? roundChartMax(Math.max(...allPoints.map((point) => point.value)));
+
+    return {
+      minTime,
+      maxTime,
+      maxValue,
+    };
+  }, [fixedMax, visibleSeries]);
+
+  const yTicks = useMemo(() => {
+    if (!meta) return [] as number[];
+    return Array.from({ length: 5 }, (_, index) => (meta.maxValue * (4 - index)) / 4);
+  }, [meta]);
+
+  const timeTicks = useMemo(() => {
+    if (!meta) return [] as Array<{ value: number; label: string }>;
+    if (meta.maxTime === meta.minTime) {
+      return [{ value: meta.minTime, label: formatTimeLabel(meta.minTime) }];
+    }
+    return Array.from({ length: 6 }, (_, index) => {
+      const value = meta.minTime + ((meta.maxTime - meta.minTime) * index) / 5;
+      return {
+        value,
+        label: formatTimeLabel(value),
+      };
+    });
+  }, [meta]);
+
+  function buildLinePath(points: ChartPoint[]) {
+    if (!meta || points.length === 0) return "";
+
+    const width = 920;
+    const height = 300;
+    const left = 60;
+    const right = 20;
+    const top = 12;
+    const bottom = 28;
+    const plotWidth = width - left - right;
+    const plotHeight = height - top - bottom;
+
+    const xForTime = (value: number) => {
+      if (meta.maxTime === meta.minTime) {
+        return left + plotWidth / 2;
+      }
+      return left + ((value - meta.minTime) / (meta.maxTime - meta.minTime)) * plotWidth;
+    };
+
+    const yForValue = (value: number) => top + plotHeight - (Math.max(0, Math.min(value, meta.maxValue)) / meta.maxValue) * plotHeight;
+
+    return points.map((point, index) => `${index === 0 ? "M" : "L"} ${xForTime(point.time).toFixed(2)} ${yForValue(point.value).toFixed(2)}`).join(" ");
+  }
+
+  return (
+    <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
+      <CardHeader className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div>
+          <CardTitle className="text-xl">{title}</CardTitle>
+          <CardDescription className="mt-2">{description}</CardDescription>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {[1, 6, 24].map((item) => (
+            <Button key={item} variant={hours === item ? "secondary" : "outline"} size="sm" onClick={() => onHoursChange(item as HistoryHours)}>
+              {item}h
+            </Button>
+          ))}
+        </div>
+      </CardHeader>
+      <CardContent>
+        {loading ? <div className="rounded-2xl border border-border/60 bg-background/80 px-4 py-16 text-center text-sm text-muted-foreground">正在加载图表数据...</div> : null}
+        {!loading && !meta ? <div className="rounded-2xl border border-border/60 bg-background/80 px-4 py-16 text-center text-sm text-muted-foreground">{emptyText}</div> : null}
+        {!loading && meta ? (
+          <div className="grid gap-4">
+            <div className="flex flex-wrap items-center justify-center gap-4 text-sm text-muted-foreground">
+              {visibleSeries.map((item) => (
+                <div key={item.name} className="inline-flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: item.color }} />
+                  <span>{item.name}</span>
+                </div>
+              ))}
+            </div>
+            <div className="overflow-x-auto rounded-2xl border border-border/60 bg-background/80 p-4 md:p-6">
+              <svg viewBox="0 0 920 300" className="w-[920px] min-w-[720px] max-w-none text-muted-foreground">
+                {yTicks.map((tick) => {
+                  const y = 12 + ((meta.maxValue - tick) / meta.maxValue) * (300 - 12 - 28);
+                  return (
+                    <g key={tick}>
+                      <line x1="60" x2="900" y1={y} y2={y} stroke="currentColor" strokeOpacity="0.12" />
+                      <text x="0" y={y + 4} fontSize="12" fill="currentColor">
+                        {tick.toFixed(tick < 10 ? 1 : 0)}{ySuffix}
+                      </text>
+                    </g>
+                  );
+                })}
+                {timeTicks.map((tick) => {
+                  const x = meta.maxTime === meta.minTime ? 60 + (920 - 60 - 20) / 2 : 60 + ((tick.value - meta.minTime) / (meta.maxTime - meta.minTime)) * (920 - 60 - 20);
+                  return (
+                    <text key={tick.value} x={x} y="292" textAnchor="middle" fontSize="12" fill="currentColor">
+                      {tick.label}
+                    </text>
+                  );
+                })}
+                {visibleSeries.map((item) => (
+                  <path
+                    key={item.name}
+                    d={buildLinePath(item.points)}
+                    fill="none"
+                    stroke={item.color}
+                    strokeWidth="2.25"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                ))}
+              </svg>
+            </div>
+          </div>
+        ) : null}
+      </CardContent>
+    </Card>
+  );
+}
+
+export function NodeDetailPage() {
+  const { lang } = useLang();
+  const navigate = useNavigate();
+  const { uuid } = useParams();
+  const { call } = useRpc();
+  const { nodes, liveData, loading, error } = useHomeNodes();
+  const [historyHours, setHistoryHours] = useState<HistoryHours>(1);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [historyRecords, setHistoryRecords] = useState<HistoryRecord[]>([]);
+
+  const copy = lang === "zh"
+    ? {
+        chooseNode: "请从首页选择目标节点。",
+        loadingTitle: "正在加载节点详情",
+        loadingDesc: "正在读取节点基础信息和监控数据。",
+        nodeNotFound: "未找到对应节点，请返回首页重新选择。",
+        loadHistoryFailed: "加载历史记录失败",
+        serverList: "服务器列表",
+        clickSwitchNode: "点击切换节点。",
+        backHome: "返回首页",
+        online: "在线",
+        offline: "离线",
+        billing: "账单",
+        free: "免费",
+        expiry: "到期",
+        notSet: "未设置",
+        expiredAgo: "已过期 {d} 天",
+        expireIn: "{d} 天后到期",
+        cpu: "处理器",
+        cores: "核心",
+        usage: "使用率",
+        memory: "内存",
+        disk: "硬盘",
+        load: "负载",
+        loadDetail: "负载详情",
+        loadDesc: "CPU、内存和 Swap 使用率折线图。",
+        noLoad: "暂无负载记录",
+        bandwidth: "带宽监控",
+        bandwidthDesc: "下行与上行带宽趋势。",
+        noBandwidth: "暂无带宽记录",
+        nodeInfo: "节点信息",
+        nodeInfoDesc: "保留必要信息，不展示 IP 地址。",
+        os: "系统",
+        arch: "架构",
+        virtualization: "虚拟化",
+        cpuModel: "CPU 型号",
+        gpu: "GPU",
+        kernel: "内核",
+        totalMemory: "内存总量",
+        totalDisk: "磁盘总量",
+        uptime: "运行时长",
+        process: "进程数",
+        connections: "连接数",
+        updatedAt: "最后更新",
+        ramSeries: "内存",
+        downSeries: "下行",
+        upSeries: "上行",
+      }
+    : {
+        chooseNode: "Please select a node from home.",
+        loadingTitle: "Loading node details",
+        loadingDesc: "Fetching node metadata and monitoring data.",
+        nodeNotFound: "Node not found. Please return home and select again.",
+        loadHistoryFailed: "Failed to load history records",
+        serverList: "Servers",
+        clickSwitchNode: "Click to switch node.",
+        backHome: "Back home",
+        online: "Online",
+        offline: "Offline",
+        billing: "Billing",
+        free: "Free",
+        expiry: "Expiry",
+        notSet: "Not set",
+        expiredAgo: "Expired {d} days ago",
+        expireIn: "Expires in {d} days",
+        cpu: "CPU",
+        cores: "cores",
+        usage: "Usage",
+        memory: "Memory",
+        disk: "Disk",
+        load: "Load",
+        loadDetail: "Load details",
+        loadDesc: "CPU, memory, and swap usage trend.",
+        noLoad: "No load records",
+        bandwidth: "Bandwidth",
+        bandwidthDesc: "Downlink and uplink bandwidth trend.",
+        noBandwidth: "No bandwidth records",
+        nodeInfo: "Node info",
+        nodeInfoDesc: "Keep essential info only, hide IP address.",
+        os: "OS",
+        arch: "Architecture",
+        virtualization: "Virtualization",
+        cpuModel: "CPU model",
+        gpu: "GPU",
+        kernel: "Kernel",
+        totalMemory: "Total memory",
+        totalDisk: "Total disk",
+        uptime: "Uptime",
+        process: "Processes",
+        connections: "Connections",
+        updatedAt: "Last update",
+        ramSeries: "Memory",
+        downSeries: "Down",
+        upSeries: "Up",
+      };
+
+  const node = useMemo(() => nodes.find((item) => item.uuid === uuid), [nodes, uuid]);
+  const live = uuid ? liveData.data[uuid] : undefined;
+  const online = uuid ? liveData.online.includes(uuid) : false;
+  const groupedNodes = useMemo(() => getGroupedNodes(nodes, liveData.online, lang), [lang, liveData.online, nodes]);
+
+
+  useEffect(() => {
+    if (!uuid) {
+      setHistoryRecords([]);
+      return;
+    }
+
+    let cancelled = false;
+    setHistoryLoading(true);
+    setHistoryError(null);
+
+    void call<{ uuid: string; type: string; hours: number; maxCount: number }, HistoryResponse>("common:getRecords", {
+      uuid,
+      type: "load",
+      hours: historyHours,
+      maxCount: 180,
+    })
+      .then((result) => {
+        if (cancelled) return;
+        const entries = result?.records?.[uuid] ?? Object.values(result?.records ?? {})[0] ?? [];
+        setHistoryRecords(Array.isArray(entries) ? entries : []);
+      })
+      .catch((cause) => {
+        if (cancelled) return;
+        setHistoryError(cause instanceof Error ? cause.message : copy.loadHistoryFailed);
+        setHistoryRecords([]);
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setHistoryLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [call, copy.loadHistoryFailed, historyHours, uuid]);
+
+  const memoryUsagePercent = node?.mem_total ? ratio(live?.ram.used ?? 0, node.mem_total) : 0;
+  const swapUsagePercent = node?.swap_total ? ratio(live?.swap.used ?? 0, node.swap_total) : 0;
+  const diskUsagePercent = node?.disk_total ? ratio(live?.disk.used ?? 0, node.disk_total) : 0;
+  const expiryDays = node ? getDaysUntilExpire(node.expired_at) : null;
+
+  const latestHistory = historyRecords[historyRecords.length - 1];
+  const totalTrafficUp = live?.network.totalUp ?? latestHistory?.net_total_up ?? 0;
+  const totalTrafficDown = live?.network.totalDown ?? latestHistory?.net_total_down ?? 0;
+  const totalTraffic = totalTrafficUp + totalTrafficDown;
+  const trafficLimit = node?.traffic_limit ?? 0;
+  const totalConnections = (live?.connections.tcp ?? latestHistory?.connections ?? 0) + (live?.connections.udp ?? latestHistory?.connections_udp ?? 0);
+
+  const loadSeries = useMemo<ChartSeries[]>(() => {
+    const points = historyRecords
+      .map((record) => {
+        const time = new Date(record.time).getTime();
+        return {
+          time,
+          label: record.time,
+          cpu: Number(record.cpu ?? 0),
+          ram: ratio(Number(record.ram ?? 0), Number(record.ram_total ?? 0)),
+          swap: ratio(Number(record.swap ?? 0), Number(record.swap_total ?? 0)),
+        };
+      })
+      .filter((record) => Number.isFinite(record.time));
+
+    return [
+      { name: "CPU", color: "#3b82f6", points: points.map((item) => ({ time: item.time, label: item.label, value: item.cpu })) },
+      { name: copy.ramSeries, color: "#a855f7", points: points.map((item) => ({ time: item.time, label: item.label, value: item.ram })) },
+      { name: "SWAP", color: "#f97316", points: points.map((item) => ({ time: item.time, label: item.label, value: item.swap })) },
+    ];
+  }, [copy.ramSeries, historyRecords]);
+
+  const bandwidthSeries = useMemo<ChartSeries[]>(() => {
+    const points = historyRecords
+      .map((record) => {
+        const time = new Date(record.time).getTime();
+        return {
+          time,
+          label: record.time,
+          down: (Number(record.net_in ?? 0) * 8) / 1000 / 1000,
+          up: (Number(record.net_out ?? 0) * 8) / 1000 / 1000,
+        };
+      })
+      .filter((record) => Number.isFinite(record.time));
+
+    return [
+      { name: copy.downSeries, color: "#10b981", points: points.map((item) => ({ time: item.time, label: item.label, value: item.down })) },
+      { name: copy.upSeries, color: "#3b82f6", points: points.map((item) => ({ time: item.time, label: item.label, value: item.up })) },
+    ];
+  }, [copy.downSeries, copy.upSeries, historyRecords]);
+
+  if (!uuid) {
+    return (
+      <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
+        <CardContent className="px-6 py-12 text-sm text-muted-foreground">{copy.chooseNode}</CardContent>
+      </Card>
+    );
+  }
+
+  if (loading && !node) {
+    return <LoadingView title={copy.loadingTitle} description={copy.loadingDesc} />;
+  }
+
+  if (!node) {
+    return (
+      <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
+        <CardContent className="px-6 py-12 text-sm text-muted-foreground">{copy.nodeNotFound}</CardContent>
+      </Card>
+    );
+  }
+
+  const currentNode: NodeBasicInfo = node;
+
+  return (
+    <div className="grid gap-6">
+      <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur lg:hidden">
+        <CardHeader>
+          <CardTitle className="text-lg">{copy.serverList}</CardTitle>
+          <CardDescription>{copy.clickSwitchNode}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <details className="group">
+            <summary className="flex cursor-pointer list-none items-center justify-between rounded-2xl border border-border/60 bg-background/80 px-4 py-3 text-sm font-medium text-foreground">
+              <span className="truncate">{currentNode.name || currentNode.uuid}</span>
+              <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="mt-4 max-h-[50vh] overflow-y-auto">
+              <div className="grid gap-4">
+                {groupedNodes.map((group) => (
+                  <div key={group.group} className="grid gap-2">
+                    <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{group.group}</div>
+                    <div className="grid gap-1">
+                      {group.nodes.map((entry) => {
+                        const isCurrent = entry.uuid === uuid;
+                        const isEntryOnline = liveData.online.includes(entry.uuid);
+                        return (
+                          <button
+                            key={entry.uuid}
+                            className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors ${isCurrent ? "bg-primary/10 text-primary" : "hover:bg-accent hover:text-accent-foreground"}`}
+                            type="button"
+                            onClick={() => navigate(`/instance/${entry.uuid}`)}
+                          >
+                            <span className={`h-2.5 w-2.5 rounded-full ${isEntryOnline ? "bg-emerald-500" : "bg-red-500"}`} />
+                            <span className="truncate">{entry.name || entry.uuid}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </details>
+        </CardContent>
+      </Card>
+
+      <div className="grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
+        <Card className="hidden border-border/60 bg-card/70 shadow-sm backdrop-blur lg:sticky lg:top-24 lg:block lg:h-fit">
+        <CardHeader>
+          <CardTitle className="text-lg">{copy.serverList}</CardTitle>
+          <CardDescription>{copy.clickSwitchNode}</CardDescription>
+        </CardHeader>
+        <CardContent className="max-h-[70vh] overflow-y-auto">
+          <div className="grid gap-4">
+            {groupedNodes.map((group) => (
+              <div key={group.group} className="grid gap-2">
+                <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{group.group}</div>
+                <div className="grid gap-1">
+                  {group.nodes.map((entry) => {
+                    const isCurrent = entry.uuid === uuid;
+                    const isEntryOnline = liveData.online.includes(entry.uuid);
+                    return (
+                      <button
+                        key={entry.uuid}
+                        className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors ${isCurrent ? "bg-primary/10 text-primary" : "hover:bg-accent hover:text-accent-foreground"}`}
+                        type="button"
+                        onClick={() => navigate(`/instance/${entry.uuid}`)}
+                      >
+                        <span className={`h-2.5 w-2.5 rounded-full ${isEntryOnline ? "bg-emerald-500" : "bg-red-500"}`} />
+                        <span className="truncate">{entry.name || entry.uuid}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+        </Card>
+
+        <div className="grid gap-6">
+        <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
+          <CardContent className="p-6">
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+              <div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button variant="outline" size="sm" onClick={() => navigate("/")}>
+                    <ArrowLeft className="h-4 w-4" />
+                    {copy.backHome}
+                  </Button>
+                  <Badge variant={online ? "secondary" : "destructive"} className={online ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" : ""}>
+                    {online ? copy.online : copy.offline}
+                  </Badge>
+                  <Badge variant="outline">{currentNode.region || "🌐"}</Badge>
+                </div>
+                <div className="mt-4 text-3xl font-semibold tracking-tight text-foreground">{currentNode.name || currentNode.uuid}</div>
+                <div className="mt-2 text-sm text-muted-foreground">{currentNode.public_remark?.trim() || currentNode.uuid}</div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2 lg:min-w-[320px] xl:min-w-[380px]">
+                <DetailStat label={copy.billing} value={currentNode.price > 0 ? `${currentNode.currency || "$"}${currentNode.price.toFixed(2)} / ${formatBillingCycle(currentNode.billing_cycle, lang)}` : copy.free} />
+                <DetailStat label={copy.expiry} value={expiryDays === null ? copy.notSet : expiryDays < 0 ? copy.expiredAgo.replace("{d}", String(Math.abs(expiryDays))) : copy.expireIn.replace("{d}", String(expiryDays))} />
+              </div>
+            </div>
+            {error ? <div className="mt-4 rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div> : null}
+            {historyError ? <div className="mt-4 rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{historyError}</div> : null}
+          </CardContent>
+        </Card>
+
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <OverviewCard
+            icon={<Cpu className="h-4 w-4" />}
+            title={copy.cpu}
+            extra={`${currentNode.cpu_cores || 0} ${copy.cores}`}
+            metric={`${(live?.cpu.usage ?? 0).toFixed(0)}%`}
+            subMetric={copy.usage}
+            ring={<ProgressRing percent={live?.cpu.usage ?? 0} color="#3b82f6" label="CPU" />}
+          />
+          <OverviewCard
+            icon={<Activity className="h-4 w-4" />}
+            title={copy.memory}
+            metric={`${memoryUsagePercent.toFixed(0)}%`}
+            details={
+              <div className="space-y-2 text-sm">
+                <div>
+                  <div className="text-muted-foreground">RAM</div>
+                  <div className="text-muted-foreground">{formatBytes(live?.ram.used ?? 0)} / {formatBytes(currentNode.mem_total)}</div>
+                </div>
+                <div>
+                  <div className="text-muted-foreground">Swap</div>
+                  <div className="text-muted-foreground">{formatBytes(live?.swap.used ?? 0)} / {formatBytes(currentNode.swap_total)}</div>
+                </div>
+              </div>
+            }
+            ring={<DualMemoryRing ramPercent={memoryUsagePercent} swapPercent={swapUsagePercent} />}
+          />
+          <OverviewCard
+            icon={<HardDrive className="h-4 w-4" />}
+            title={copy.disk}
+            metric={`${diskUsagePercent.toFixed(0)}%`}
+            subMetric={`${formatBytes(live?.disk.used ?? 0)} / ${formatBytes(currentNode.disk_total)}`}
+            details={<div className="text-sm text-muted-foreground">{copy.load} {Number(live?.load.load1 ?? 0).toFixed(2)}</div>}
+            ring={<ProgressRing percent={diskUsagePercent} color="#f59e0b" label="DISK" />}
+          />
+          <TrafficOverviewCard
+            total={totalTraffic}
+            limit={trafficLimit}
+            downTotal={totalTrafficDown}
+            upTotal={totalTrafficUp}
+          />
+        </div>
+
+        <ChartPanel
+          title={copy.loadDetail}
+          description={copy.loadDesc}
+          series={loadSeries}
+          hours={historyHours}
+          onHoursChange={setHistoryHours}
+          ySuffix="%"
+          fixedMax={100}
+          loading={historyLoading}
+          emptyText={copy.noLoad}
+        />
+
+        <ChartPanel
+          title={copy.bandwidth}
+          description={copy.bandwidthDesc}
+          series={bandwidthSeries}
+          hours={historyHours}
+          onHoursChange={setHistoryHours}
+          ySuffix="Mbps"
+          loading={historyLoading}
+          emptyText={copy.noBandwidth}
+        />
+
+        <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
+          <CardHeader>
+            <CardTitle className="text-xl">{copy.nodeInfo}</CardTitle>
+            <CardDescription>{copy.nodeInfoDesc}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              <DetailStat label={copy.os} value={currentNode.os || "Unknown"} />
+              <DetailStat label={copy.arch} value={currentNode.arch || "Unknown"} />
+              <DetailStat label={copy.virtualization} value={currentNode.virtualization || "Unknown"} />
+              <DetailStat label={copy.cpuModel} value={`${currentNode.cpu_name || "Unknown"}${currentNode.cpu_cores > 0 ? ` (x${currentNode.cpu_cores})` : ""}`} />
+              <DetailStat label={copy.gpu} value={currentNode.gpu_name || "Unknown"} />
+              <DetailStat label={copy.kernel} value={currentNode.kernel_version || "Unknown"} />
+              <DetailStat label={copy.totalMemory} value={formatBytes(currentNode.mem_total)} />
+              <DetailStat label={copy.totalDisk} value={formatBytes(currentNode.disk_total)} />
+              <DetailStat label={copy.uptime} value={formatUptime(live?.uptime ?? 0)} />
+              <DetailStat label={copy.process} value={String(live?.process ?? latestHistory?.process ?? 0)} />
+              <DetailStat label={copy.connections} value={String(totalConnections)} />
+              <DetailStat label={copy.updatedAt} value={formatDateTime((live?.updated_at as string | number | undefined) || latestHistory?.time || currentNode.updated_at, lang)} />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+      </div>
+    </div>
+  );
+}
