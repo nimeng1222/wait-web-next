@@ -1156,10 +1156,9 @@ export function AdminClientsPage() {
             </CardHeader>
             <CardContent className="grid max-h-[calc(92vh-7rem)] gap-5 overflow-y-auto px-4 pb-4 sm:px-6 sm:pb-6">
               <div className="max-h-[72vh] overflow-y-auto pr-1">
-                <div className="grid gap-5">
-                  <div className="grid items-start gap-5 lg:grid-cols-[minmax(320px,0.95fr)_minmax(420px,1.05fr)]">
-                    <div className="grid gap-5">
-                      <FormSection title={copy.editBasics} description={copy.editBasicsDesc}>
+                <div className="grid gap-5 lg:grid-cols-[minmax(320px,1fr)_minmax(420px,1fr)]">
+                  <div className="grid gap-5">
+                    <FormSection title={copy.editBasics} description={copy.editBasicsDesc}>
                         <div className="grid gap-3">
                           <label className="grid gap-1.5 text-sm font-medium text-foreground">
                             <span className="text-muted-foreground">{copy.editName}</span>
@@ -1232,7 +1231,8 @@ export function AdminClientsPage() {
                       </FormSection>
                     </div>
 
-                    <FormSection title={copy.editBillingSection} description={copy.editBillingSectionDesc}>
+                    <div className="grid gap-5">
+                      <FormSection title={copy.editBillingSection} description={copy.editBillingSectionDesc}>
                       <div className="grid gap-3 sm:grid-cols-[160px_minmax(0,1fr)]">
                         <SelectField
                           label={copy.editCurrency}
@@ -1286,28 +1286,28 @@ export function AdminClientsPage() {
                         <div className="mt-3 text-xs leading-5 text-muted-foreground">{copy.editPurchaseDateHelp}</div>
                       </div>
                     </FormSection>
-                  </div>
 
-                  <FormSection title={copy.editNotes} description={copy.editNotesDesc}>
-                    <div className="grid gap-3 lg:grid-cols-2">
-                      <label className="grid gap-1.5 text-sm font-medium text-foreground">
-                        <span className="text-muted-foreground">{copy.editPrivateRemark}</span>
-                        <textarea
-                          className="min-h-[116px] rounded-xl border border-input bg-background px-3 py-2 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                          value={editForm.remark}
-                          onChange={(e) => setEditForm({ ...editForm, remark: e.target.value })}
-                        />
-                      </label>
-                      <label className="grid gap-1.5 text-sm font-medium text-foreground">
-                        <span className="text-muted-foreground">{copy.editPublicRemark}</span>
-                        <textarea
-                          className="min-h-[116px] rounded-xl border border-input bg-background px-3 py-2 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                          value={editForm.public_remark}
-                          onChange={(e) => setEditForm({ ...editForm, public_remark: e.target.value })}
-                        />
-                      </label>
-                    </div>
-                  </FormSection>
+                    <FormSection title={copy.editNotes} description={copy.editNotesDesc}>
+                      <div className="grid gap-3 lg:grid-cols-2">
+                        <label className="grid gap-1.5 text-sm font-medium text-foreground">
+                          <span className="text-muted-foreground">{copy.editPrivateRemark}</span>
+                          <textarea
+                            className="min-h-[116px] rounded-xl border border-input bg-background px-3 py-2 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                            value={editForm.remark}
+                            onChange={(e) => setEditForm({ ...editForm, remark: e.target.value })}
+                          />
+                        </label>
+                        <label className="grid gap-1.5 text-sm font-medium text-foreground">
+                          <span className="text-muted-foreground">{copy.editPublicRemark}</span>
+                          <textarea
+                            className="min-h-[116px] rounded-xl border border-input bg-background px-3 py-2 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                            value={editForm.public_remark}
+                            onChange={(e) => setEditForm({ ...editForm, public_remark: e.target.value })}
+                          />
+                        </label>
+                      </div>
+                    </FormSection>
+                  </div>
                 </div>
               </div>
 
