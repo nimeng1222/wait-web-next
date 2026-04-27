@@ -16,7 +16,7 @@ function parseAuditLog(value: unknown) {
 function parseLogsPayload(value: unknown): LogsPayload {
   const record = expectRecord(value, "Expected logs payload object");
   return {
-    logs: expectArray(record.logs, "Expected logs array").map(parseAuditLog),
+    logs: (record.logs === null ? [] : expectArray(record.logs, "Expected logs array")).map(parseAuditLog),
     total: expectNumber(record.total, "Expected logs total"),
   };
 }
@@ -25,7 +25,7 @@ function parseAuditExecTask(value: unknown): AuditExecTask {
   const record = expectRecord(value, "Expected audit task object");
   return {
     task_id: expectString(record.task_id, "Expected task_id"),
-    clients: expectArray(record.clients, "Expected task clients").map((item) => expectString(item, "Expected task client uuid")),
+    clients: (record.clients === null ? [] : expectArray(record.clients, "Expected task clients")).map((item) => expectString(item, "Expected task client uuid")),
     command: expectString(record.command, "Expected task command"),
     reason: expectString(record.reason, "Expected task reason"),
     risk_level: expectString(record.risk_level, "Expected task risk level"),
@@ -63,8 +63,8 @@ export async function fetchLogs(page: number, limit: number, filters: LogFilters
 
 export async function fetchSensitiveAuditSummary(): Promise<SensitiveAuditSummary> {
   const [highRiskResponse, recentTasksResponse, terminalPayload] = await Promise.all([
-    requestEnvelope<AuditExecTask[]>("/api/admin/task/all?limit=8&risk_level=high", {}, (value) => expectArray(value, "Expected high risk task list").map(parseAuditExecTask)),
-    requestEnvelope<AuditExecTask[]>("/api/admin/task/all?limit=12", {}, (value) => expectArray(value, "Expected recent task list").map(parseAuditExecTask)),
+    requestEnvelope<AuditExecTask[]>("/api/admin/task/all?limit=8&risk_level=high", {}, (value) => (value === null ? [] : expectArray(value, "Expected high risk task list")).map(parseAuditExecTask)),
+    requestEnvelope<AuditExecTask[]>("/api/admin/task/all?limit=12", {}, (value) => (value === null ? [] : expectArray(value, "Expected recent task list")).map(parseAuditExecTask)),
     fetchLogs(1, 12, { msg_type: "terminal", uuid: "", keyword: "" }),
   ]);
 
