@@ -57,7 +57,7 @@ function parseAdminClient(value: unknown): AdminClient {
     billing_cycle: expectNumber(record.billing_cycle, "Expected client billing_cycle"),
     currency: expectString(record.currency, "Expected client currency"),
     purchase_date: record.purchase_date === null ? null : optionalString(record.purchase_date),
-    expired_at: expectString(record.expired_at, "Expected client expired_at"),
+    expired_at: record.expired_at === null ? null : (optionalString(record.expired_at) ?? null),
     created_at: expectString(record.created_at, "Expected client created_at"),
     updated_at: expectString(record.updated_at, "Expected client updated_at"),
     tags: optionalString(record.tags),

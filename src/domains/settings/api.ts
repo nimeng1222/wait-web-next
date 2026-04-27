@@ -169,7 +169,10 @@ function parseMessageSenderFieldDefinition(value: unknown): MessageSenderFieldDe
 function parseMessageSenderDefinitions(value: unknown) {
   const record = expectRecord(value, "Expected message sender definition map");
   return Object.fromEntries(
-    Object.entries(record).map(([key, entry]) => [key, expectArray(entry, `Expected message sender definitions for ${key}`).map(parseMessageSenderFieldDefinition)]),
+    Object.entries(record).map(([key, entry]) => [
+      key,
+      (entry === null ? [] : expectArray(entry, `Expected message sender definitions for ${key}`)).map(parseMessageSenderFieldDefinition),
+    ]),
   ) as Record<string, MessageSenderFieldDefinition[]>;
 }
 

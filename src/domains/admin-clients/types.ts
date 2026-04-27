@@ -22,7 +22,7 @@ export type AdminClient = {
   billing_cycle: number;
   currency: string;
   purchase_date?: string | null;
-  expired_at: string;
+  expired_at: string | null;
   created_at: string;
   updated_at: string;
   tags?: string;
