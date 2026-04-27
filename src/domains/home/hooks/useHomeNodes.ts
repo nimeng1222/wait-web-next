@@ -35,6 +35,8 @@ function mapNodeBasicInfo(node: Record<string, unknown>): NodeBasicInfo {
     public_remark: String(node.public_remark ?? ""),
     traffic_limit: Number(node.traffic_limit ?? 0),
     traffic_limit_type: node.traffic_limit_type as NodeBasicInfo["traffic_limit_type"],
+    traffic_reset_type: (typeof node.traffic_reset_type === "string" ? node.traffic_reset_type : "none") as NodeBasicInfo["traffic_reset_type"],
+    purchase_date: typeof node.purchase_date === "string" ? node.purchase_date : null,
     expired_at: String(node.expired_at ?? ""),
     created_at: String(node.created_at ?? ""),
     updated_at: String(node.updated_at ?? ""),
@@ -59,6 +61,8 @@ function mapLiveRecord(record: Record<string, unknown>): LiveDataRecord {
       down: Number(record.net_in ?? 0),
       totalUp: Number(record.net_total_out ?? record.net_total_up ?? 0),
       totalDown: Number(record.net_total_in ?? record.net_total_down ?? 0),
+      cycleUp: Number(record.net_cycle_up ?? record.net_total_out ?? record.net_total_up ?? 0),
+      cycleDown: Number(record.net_cycle_down ?? record.net_total_in ?? record.net_total_down ?? 0),
     },
     connections: {
       tcp: Number(record.connections ?? 0),

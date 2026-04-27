@@ -28,6 +28,7 @@ export type AdminClient = {
   tags?: string;
   traffic_limit: number;
   traffic_limit_type: "sum" | "max" | "min" | "up" | "down";
+  traffic_reset_type: "none" | "month_start" | "purchase_day";
 };
 
 export type NewClientResponse = {

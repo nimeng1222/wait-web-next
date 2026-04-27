@@ -22,6 +22,8 @@ export type NodeBasicInfo = {
   public_remark: string;
   traffic_limit: number;
   traffic_limit_type?: "sum" | "max" | "min" | "up" | "down";
+  traffic_reset_type?: "none" | "month_start" | "purchase_day";
+  purchase_date?: string | null;
   expired_at: string;
   created_at: string;
   updated_at: string;
@@ -52,6 +54,8 @@ export type LiveDataRecord = {
     down: number;
     totalUp: number;
     totalDown: number;
+    cycleUp?: number;
+    cycleDown?: number;
   };
   connections: {
     tcp: number;

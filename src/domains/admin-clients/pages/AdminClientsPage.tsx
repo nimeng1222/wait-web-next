@@ -179,6 +179,18 @@ const TRAFFIC_TYPE_EN = [
   { label: "Min of both", value: "min" },
 ];
 
+const TRAFFIC_RESET_TYPE_ZH = [
+  { label: "不重置（累计）", value: "none" },
+  { label: "每月初重置（1号）", value: "month_start" },
+  { label: "按账单日重置", value: "purchase_day" },
+];
+
+const TRAFFIC_RESET_TYPE_EN = [
+  { label: "No reset (cumulative)", value: "none" },
+  { label: "Reset on 1st of month", value: "month_start" },
+  { label: "Reset on billing day", value: "purchase_day" },
+];
+
 type TrafficLimitUnit = "MB" | "GB" | "TB";
 
 const TRAFFIC_LIMIT_MULTIPLIERS: Record<TrafficLimitUnit, number> = {
@@ -473,6 +485,7 @@ export function AdminClientsPage() {
     traffic_limit: "",
     traffic_limit_unit: "GB" as TrafficLimitUnit,
     traffic_limit_type: "sum" as "sum" | "max" | "min" | "up" | "down",
+    traffic_reset_type: "none" as "none" | "month_start" | "purchase_day",
   });
   const [editSubmitting, setEditSubmitting] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
@@ -581,6 +594,7 @@ export function AdminClientsPage() {
         editTrafficLimitHelp: "留空或 0 表示不限制",
         editTrafficLimitExamples: "支持输入 100gb、2tb；纯数字按右侧单位换算。",
         editTrafficLimitType: "流量统计方式",
+        editTrafficResetType: "流量重置周期",
         editTrafficLimitInvalid: "请输入合法的流量阈值，例如 100gb、2tb 或纯数字。",
         editFailed: "更新节点失败",
         save: "保存",
@@ -678,6 +692,7 @@ export function AdminClientsPage() {
         editTrafficLimitHelp: "Empty or 0 = unlimited",
         editTrafficLimitExamples: "Supports values like 100gb or 2tb. Plain numbers use the selected unit.",
         editTrafficLimitType: "Traffic accounting",
+        editTrafficResetType: "Traffic reset cycle",
         editTrafficLimitInvalid: "Enter a valid traffic limit, such as 100gb, 2tb, or a plain number.",
         editFailed: "Failed to update node",
         save: "Save",
@@ -783,6 +798,7 @@ export function AdminClientsPage() {
       traffic_limit: formatTrafficLimitValue(client.traffic_limit, trafficLimitUnit),
       traffic_limit_unit: trafficLimitUnit,
       traffic_limit_type: client.traffic_limit_type || "sum",
+      traffic_reset_type: client.traffic_reset_type || "none",
     });
     setEditError(null);
     setEditOpen(true);
@@ -835,6 +851,9 @@ export function AdminClientsPage() {
       }
       if (editForm.traffic_limit_type !== (original?.traffic_limit_type || "sum")) {
         updates.traffic_limit_type = editForm.traffic_limit_type;
+      }
+      if (editForm.traffic_reset_type !== (original?.traffic_reset_type || "none")) {
+        updates.traffic_reset_type = editForm.traffic_reset_type;
       }
 
       if (Object.keys(updates).length === 0) {
@@ -1197,6 +1216,19 @@ export function AdminClientsPage() {
                           options={trafficOptions}
                           onChange={(v) => setEditForm({ ...editForm, traffic_limit_type: v as typeof editForm.traffic_limit_type })}
                         />
+                        <SelectField
+                          label={copy.editTrafficResetType}
+                          value={editForm.traffic_reset_type}
+                          options={lang === "zh" ? TRAFFIC_RESET_TYPE_ZH : TRAFFIC_RESET_TYPE_EN}
+                          onChange={(v) => setEditForm({ ...editForm, traffic_reset_type: v as typeof editForm.traffic_reset_type })}
+                        />
+                        {editForm.traffic_reset_type !== "none" ? (
+                          <div className="text-xs leading-5 text-muted-foreground">
+                            {editForm.traffic_reset_type === "month_start"
+                              ? (lang === "zh" ? "每月 1 号重置流量统计周期。" : "Resets the traffic accounting period on the 1st of each month.")
+                              : (lang === "zh" ? "按购买日期对应的日数每月重置，需配合购买日期使用。" : "Resets monthly on the purchase day; requires a valid purchase date.")}
+                          </div>
+                        ) : null}
                       </FormSection>
                     </div>
 

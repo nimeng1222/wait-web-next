@@ -63,6 +63,7 @@ function parseAdminClient(value: unknown): AdminClient {
     tags: optionalString(record.tags),
     traffic_limit: expectNumber(record.traffic_limit, "Expected client traffic_limit"),
     traffic_limit_type: expectString(record.traffic_limit_type, "Expected client traffic_limit_type") as AdminClient["traffic_limit_type"],
+    traffic_reset_type: (optionalString(record.traffic_reset_type) || "none") as AdminClient["traffic_reset_type"],
   };
 }
 

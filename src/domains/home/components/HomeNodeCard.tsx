@@ -659,7 +659,9 @@ function basicInfoEqual(prevBasic: NodeBasicInfo, nextBasic: NodeBasicInfo) {
     prevBasic.currency === nextBasic.currency &&
     prevBasic.billing_cycle === nextBasic.billing_cycle &&
     prevBasic.expired_at === nextBasic.expired_at &&
-    prevBasic.traffic_limit === nextBasic.traffic_limit
+    prevBasic.traffic_limit === nextBasic.traffic_limit &&
+    prevBasic.traffic_reset_type === nextBasic.traffic_reset_type &&
+    prevBasic.purchase_date === nextBasic.purchase_date
   );
 }
 
@@ -680,7 +682,7 @@ function HomeNodeCardComponent({ basic, live, online, rates = defaultRates }: Ho
   const remainingValueBase = basic.price > 0 ? basic.price * remainingRatio : 0;
   const remainingValueCNY = remainingValueBase > 0 ? toCNY(remainingValueBase, basic.currency || "$", rates) : 0;
   const osImage = getOSImage(basic.os);
-  const trafficUsed = liveData.network.totalUp + liveData.network.totalDown;
+  const trafficUsed = (liveData.network.cycleUp ?? liveData.network.totalUp) + (liveData.network.cycleDown ?? liveData.network.totalDown);
   const trafficPercent = basic.traffic_limit > 0 ? (trafficUsed / Math.max(basic.traffic_limit, 1)) * 100 : 0;
 
   return (
@@ -778,7 +780,13 @@ function HomeNodeCardComponent({ basic, live, online, rates = defaultRates }: Ho
               <MetricBlock
                 label="TRAFFIC"
                 value={formatBytes(trafficUsed)}
-                subValue={basic.traffic_limit > 0 ? `/ ${formatBytes(basic.traffic_limit)}` : lang === "zh" ? "/ 无限" : "/ Unlimited"}
+                subValue={
+                  basic.traffic_limit > 0
+                    ? `/ ${formatBytes(basic.traffic_limit)}`
+                    : lang === "zh"
+                      ? "/ 无限"
+                      : "/ Unlimited"
+                }
                 percentage={trafficPercent}
                 icon={<Activity className="h-3 w-3 text-amber-500" />}
                 barColor="bg-amber-500"
