@@ -335,6 +335,10 @@ function buildInstallScript(token: string) {
   return `curl -fsSL https://raw.githubusercontent.com/nimeng1222/wait-release/main/install-agent.sh -o install.sh && chmod +x install.sh && sudo ./install.sh --endpoint "${endpoint}" --token "${token}"`;
 }
 
+function buildUninstallScript() {
+  return "curl -fsSL https://raw.githubusercontent.com/nimeng1222/wait-release/main/install-agent.sh -o install.sh && chmod +x install.sh && sudo ./install.sh --uninstall";
+}
+
 function formatClientVersion(version?: string) {
   if (!version) return "—";
   return version.replace(/^v/i, "") || "—";
@@ -349,6 +353,7 @@ function ClientRow({
   active,
   onSelect,
   onCopyInstallScript,
+  onCopyUninstallScript,
   onOpenUninstall,
   onRemoveRecord,
   onEdit,
@@ -359,6 +364,7 @@ function ClientRow({
   active: boolean;
   onSelect: (client: AdminClient) => void;
   onCopyInstallScript: (client: AdminClient) => void;
+  onCopyUninstallScript: () => void;
   onOpenUninstall: (client: AdminClient) => void;
   onRemoveRecord: (client: AdminClient) => void;
   onEdit: (client: AdminClient) => void;
@@ -410,6 +416,18 @@ function ClientRow({
           >
             <Copy className="h-4 w-4" />
             {lang === "zh" ? "安装脚本" : "Install script"}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              onCopyUninstallScript();
+            }}
+          >
+            <Copy className="h-4 w-4" />
+            {lang === "zh" ? "卸载脚本" : "Uninstall script"}
           </Button>
           <Button
             variant="outline"
@@ -506,6 +524,8 @@ export function AdminClientsPage() {
         tokenMissing: "未获取到 token",
         scriptCopied: "一键安装脚本已复制",
         scriptCopyFailed: "复制安装脚本失败",
+        uninstallScriptCopied: "一键卸载脚本已复制",
+        uninstallScriptCopyFailed: "复制卸载脚本失败",
         uninstallFailed: "卸载节点失败",
         uninstallDisabled: "远程执行已关闭，当前不能发起远程卸载。",
         uninstallDialog: "远程卸载节点",
@@ -604,6 +624,8 @@ export function AdminClientsPage() {
         tokenMissing: "Token not found",
         scriptCopied: "Install script copied",
         scriptCopyFailed: "Failed to copy install script",
+        uninstallScriptCopied: "Uninstall script copied",
+        uninstallScriptCopyFailed: "Failed to copy uninstall script",
         uninstallFailed: "Failed to uninstall node",
         uninstallDisabled: "Remote execution is disabled, so remote uninstall is unavailable.",
         uninstallDialog: "Remote Uninstall",
@@ -740,6 +762,15 @@ export function AdminClientsPage() {
       window.alert(copy.scriptCopied);
     } catch {
       window.alert(copy.scriptCopyFailed);
+    }
+  }
+
+  async function handleCopyUninstallScript() {
+    try {
+      await copyText(buildUninstallScript());
+      window.alert(copy.uninstallScriptCopied);
+    } catch {
+      window.alert(copy.uninstallScriptCopyFailed);
     }
   }
 
@@ -1022,6 +1053,19 @@ export function AdminClientsPage() {
                             size="sm"
                             className="w-full"
                             type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void handleCopyUninstallScript();
+                            }}
+                          >
+                            <Copy className="h-4 w-4" />
+                            {lang === "zh" ? "卸载脚本" : "Uninstall script"}
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="w-full"
+                            type="button"
                             disabled={!settings.allow_remote_exec}
                             onClick={(event) => {
                               event.stopPropagation();
@@ -1090,6 +1134,7 @@ export function AdminClientsPage() {
                           active={activeClient?.uuid === client.uuid}
                           onSelect={setSelected}
                           onCopyInstallScript={(item) => void handleCopyInstallScript(item)}
+                          onCopyUninstallScript={() => void handleCopyUninstallScript()}
                           onOpenUninstall={(item) => openUninstallDialog(item)}
                           onRemoveRecord={(item) => void handleRemoveRecord(item)}
                           onEdit={(item) => void openEditDialog(item)}
