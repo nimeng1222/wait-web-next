@@ -1,4 +1,5 @@
 import type { AdminClient } from "../types";
+import { AlertBanner } from "@/shared/ui/AlertBanner";
 import { Button } from "@/shared/ui/Button";
 import { CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
 import { ResponsiveDialog } from "@/shared/ui/ResponsiveDialog";
@@ -94,7 +95,7 @@ export function AdminClientUninstallDialog({
           <span className="text-xs text-muted-foreground">{copy.uninstallConfirmHint}</span>
         </label>
 
-        {uninstallError ? <div className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{uninstallError}</div> : null}
+        {uninstallError ? <AlertBanner variant="error">{uninstallError}</AlertBanner> : null}
 
         <div className="grid gap-2 sm:flex sm:justify-end">
           <Button variant="outline" type="button" onClick={onClose} disabled={uninstallSubmitting}>

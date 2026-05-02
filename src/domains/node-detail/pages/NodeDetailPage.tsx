@@ -50,11 +50,11 @@ type ChartSeries = {
   points: ChartPoint[];
 };
 
-function formatDateTime(value: string | number | undefined, lang: "zh" | "en") {
+function formatDateTime(value: string | number | undefined, t: (key: string) => string) {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString(lang === "zh" ? "zh-CN" : "en-US", {
+  return date.toLocaleString(t("common.locale") === "zh" ? "zh-CN" : "en-US", {
     month: "2-digit",
     day: "2-digit",
     hour: "2-digit",
@@ -63,17 +63,17 @@ function formatDateTime(value: string | number | undefined, lang: "zh" | "en") {
   });
 }
 
-function formatBillingCycle(days: number, lang: "zh" | "en"): string {
-  if (days === -1) return lang === "zh" ? "一次性" : "One-time";
-  if (days >= 27 && days <= 32) return lang === "zh" ? "月付" : "Monthly";
-  if (days >= 87 && days <= 95) return lang === "zh" ? "季付" : "Quarterly";
-  if (days >= 175 && days <= 185) return lang === "zh" ? "半年付" : "Semiannual";
-  if (days >= 360 && days <= 370) return lang === "zh" ? "年付" : "Yearly";
-  if (days >= 720 && days <= 750) return lang === "zh" ? "两年付" : "2-year";
-  if (days >= 1080 && days <= 1150) return lang === "zh" ? "三年付" : "3-year";
-  if (days >= 1800 && days <= 1850) return lang === "zh" ? "五年付" : "5-year";
-  if (days > 0) return lang === "zh" ? `${days} 天` : `${days} days`;
-  return lang === "zh" ? "未知" : "Unknown";
+function formatBillingCycle(days: number, t: (key: string) => string): string {
+  if (days === -1) return t("nodeDetail.billing.onetime");
+  if (days >= 27 && days <= 32) return t("nodeDetail.billing.monthly");
+  if (days >= 87 && days <= 95) return t("nodeDetail.billing.quarterly");
+  if (days >= 175 && days <= 185) return t("nodeDetail.billing.semiannual");
+  if (days >= 360 && days <= 370) return t("nodeDetail.billing.yearly");
+  if (days >= 720 && days <= 750) return t("nodeDetail.billing.twoYear");
+  if (days >= 1080 && days <= 1150) return t("nodeDetail.billing.threeYear");
+  if (days >= 1800 && days <= 1850) return t("nodeDetail.billing.fiveYear");
+  if (days > 0) return `${days} ${t("nodeDetail.days")}`;
+  return t("nodeDetail.unknown");
 }
 
 function getDaysUntilExpire(expiredAt: string) {
@@ -83,12 +83,12 @@ function getDaysUntilExpire(expiredAt: string) {
   return Math.ceil((date.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
 }
 
-function getGroupedNodes(nodes: NodeBasicInfo[], online: string[], lang: "zh" | "en") {
+function getGroupedNodes(nodes: NodeBasicInfo[], online: string[], t: (key: string) => string) {
   const onlineSet = new Set(online);
   const groups = new Map<string, NodeBasicInfo[]>();
 
   nodes.forEach((node) => {
-    const key = node.group.trim() || (lang === "zh" ? "未分组" : "Ungrouped");
+    const key = node.group.trim() || t("home.table.ungrouped");
     if (!groups.has(key)) {
       groups.set(key, []);
     }
@@ -96,7 +96,7 @@ function getGroupedNodes(nodes: NodeBasicInfo[], online: string[], lang: "zh" | 
   });
 
   return Array.from(groups.entries())
-    .sort(([a], [b]) => a.localeCompare(b, lang === "zh" ? "zh-CN" : "en-US"))
+    .sort(([a], [b]) => a.localeCompare(b, t("common.locale") === "zh" ? "zh-CN" : "en-US"))
     .map(([group, list]) => ({
       group,
       nodes: [...list].sort((a, b) => {
@@ -186,8 +186,8 @@ function DualMemoryRing({ ramPercent, swapPercent }: { ramPercent: number; swapP
   );
 }
 
-function trafficUsageLabel(total: number, limit: number) {
-  if (!limit || limit <= 0) return `${formatBytes(total)} / 无限`;
+function trafficUsageLabel(total: number, limit: number, unlimitedLabel: string) {
+  if (!limit || limit <= 0) return `${formatBytes(total)} ${unlimitedLabel}`;
   return `${formatBytes(total)} / ${formatBytes(limit)}`;
 }
 
@@ -225,11 +225,19 @@ function TrafficOverviewCard({
   limit,
   downTotal,
   upTotal,
+  copy,
 }: {
   total: number;
   limit: number;
   downTotal: number;
   upTotal: number;
+  copy: {
+    networkTraffic: string;
+    trafficDown: string;
+    trafficUp: string;
+    trafficMonthly: string;
+    trafficUnlimited: string;
+  };
 }) {
   return (
     <Card className="h-full border-border/60 bg-card/70 shadow-sm backdrop-blur">
@@ -238,18 +246,18 @@ function TrafficOverviewCard({
           <div className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-500">
             <Network className="h-4 w-4" />
           </div>
-          <div className="text-lg font-semibold text-foreground">网络流量</div>
+          <div className="text-lg font-semibold text-foreground">{copy.networkTraffic}</div>
         </div>
 
         <div className="mt-3 grid gap-2">
           <TrafficTotalItem
-            direction="下行"
+            direction={copy.trafficDown}
             total={downTotal}
             icon={<ArrowDown className="h-3.5 w-3.5 text-emerald-500" />}
             className="bg-emerald-500/10"
           />
           <TrafficTotalItem
-            direction="上行"
+            direction={copy.trafficUp}
             total={upTotal}
             icon={<ArrowUp className="h-3.5 w-3.5 text-blue-500" />}
             className="bg-blue-500/10"
@@ -258,8 +266,8 @@ function TrafficOverviewCard({
 
         <div className="mt-auto pt-3">
           <div className="flex items-center justify-between text-xs">
-            <span className="text-muted-foreground">月流量</span>
-            <span className="font-semibold text-foreground">{trafficUsageLabel(total, limit)}</span>
+            <span className="text-muted-foreground">{copy.trafficMonthly}</span>
+            <span className="font-semibold text-foreground">{trafficUsageLabel(total, limit, copy.trafficUnlimited)}</span>
           </div>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-border/60">
             <div className="h-full rounded-full bg-emerald-500" style={{ width: `${trafficBarPercent(total, limit)}%` }} />
@@ -325,6 +333,7 @@ function ChartPanel({
   fixedMax,
   loading,
   emptyText,
+  hoursLabels,
 }: {
   title: string;
   description: string;
@@ -335,6 +344,7 @@ function ChartPanel({
   fixedMax?: number;
   loading: boolean;
   emptyText: string;
+  hoursLabels: { h1: string; h6: string; h24: string };
 }) {
   const visibleSeries = series.filter((item) => item.points.length > 0);
 
@@ -406,9 +416,13 @@ function ChartPanel({
           <CardDescription className="mt-2">{description}</CardDescription>
         </div>
         <div className="flex flex-wrap gap-2">
-          {[1, 6, 24].map((item) => (
-            <Button key={item} variant={hours === item ? "secondary" : "outline"} size="sm" onClick={() => onHoursChange(item as HistoryHours)}>
-              {item}h
+          {[
+            { value: 1 as HistoryHours, label: hoursLabels.h1 },
+            { value: 6 as HistoryHours, label: hoursLabels.h6 },
+            { value: 24 as HistoryHours, label: hoursLabels.h24 },
+          ].map((item) => (
+            <Button key={item.value} variant={hours === item.value ? "secondary" : "outline"} size="sm" onClick={() => onHoursChange(item.value)}>
+              {item.label}
             </Button>
           ))}
         </div>
@@ -468,7 +482,7 @@ function ChartPanel({
 }
 
 export function NodeDetailPage() {
-  const { lang } = useLang();
+  const { t } = useLang();
   const navigate = useNavigate();
   const { uuid } = useParams();
   const { call } = useRpc();
@@ -478,106 +492,70 @@ export function NodeDetailPage() {
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [historyRecords, setHistoryRecords] = useState<HistoryRecord[]>([]);
 
-  const copy = lang === "zh"
-    ? {
-        chooseNode: "请从首页选择目标节点。",
-        loadingTitle: "正在加载节点详情",
-        loadingDesc: "正在读取节点基础信息和监控数据。",
-        nodeNotFound: "未找到对应节点，请返回首页重新选择。",
-        loadHistoryFailed: "加载历史记录失败",
-        serverList: "服务器列表",
-        clickSwitchNode: "点击切换节点。",
-        backHome: "返回首页",
-        online: "在线",
-        offline: "离线",
-        billing: "账单",
-        free: "免费",
-        expiry: "到期",
-        notSet: "未设置",
-        expiredAgo: "已过期 {d} 天",
-        expireIn: "{d} 天后到期",
-        cpu: "处理器",
-        cores: "核心",
-        usage: "使用率",
-        memory: "内存",
-        disk: "硬盘",
-        load: "负载",
-        loadDetail: "负载详情",
-        loadDesc: "CPU、内存和 Swap 使用率折线图。",
-        noLoad: "暂无负载记录",
-        bandwidth: "带宽监控",
-        bandwidthDesc: "下行与上行带宽趋势。",
-        noBandwidth: "暂无带宽记录",
-        nodeInfo: "节点信息",
-        nodeInfoDesc: "保留必要信息，不展示 IP 地址。",
-        os: "系统",
-        arch: "架构",
-        virtualization: "虚拟化",
-        cpuModel: "CPU 型号",
-        gpu: "GPU",
-        kernel: "内核",
-        totalMemory: "内存总量",
-        totalDisk: "磁盘总量",
-        uptime: "运行时长",
-        process: "进程数",
-        connections: "连接数",
-        updatedAt: "最后更新",
-        ramSeries: "内存",
-        downSeries: "下行",
-        upSeries: "上行",
-      }
-    : {
-        chooseNode: "Please select a node from home.",
-        loadingTitle: "Loading node details",
-        loadingDesc: "Fetching node metadata and monitoring data.",
-        nodeNotFound: "Node not found. Please return home and select again.",
-        loadHistoryFailed: "Failed to load history records",
-        serverList: "Servers",
-        clickSwitchNode: "Click to switch node.",
-        backHome: "Back home",
-        online: "Online",
-        offline: "Offline",
-        billing: "Billing",
-        free: "Free",
-        expiry: "Expiry",
-        notSet: "Not set",
-        expiredAgo: "Expired {d} days ago",
-        expireIn: "Expires in {d} days",
-        cpu: "CPU",
-        cores: "cores",
-        usage: "Usage",
-        memory: "Memory",
-        disk: "Disk",
-        load: "Load",
-        loadDetail: "Load details",
-        loadDesc: "CPU, memory, and swap usage trend.",
-        noLoad: "No load records",
-        bandwidth: "Bandwidth",
-        bandwidthDesc: "Downlink and uplink bandwidth trend.",
-        noBandwidth: "No bandwidth records",
-        nodeInfo: "Node info",
-        nodeInfoDesc: "Keep essential info only, hide IP address.",
-        os: "OS",
-        arch: "Architecture",
-        virtualization: "Virtualization",
-        cpuModel: "CPU model",
-        gpu: "GPU",
-        kernel: "Kernel",
-        totalMemory: "Total memory",
-        totalDisk: "Total disk",
-        uptime: "Uptime",
-        process: "Processes",
-        connections: "Connections",
-        updatedAt: "Last update",
-        ramSeries: "Memory",
-        downSeries: "Down",
-        upSeries: "Up",
-      };
+  const copy = {
+    chooseNode: t("nodeDetail.chooseNode"),
+    loadingTitle: t("nodeDetail.loading.title"),
+    loadingDesc: t("nodeDetail.loading.desc"),
+    nodeNotFound: t("nodeDetail.nodeNotFound"),
+    loadHistoryFailed: t("nodeDetail.loadHistoryFailed"),
+    serverList: t("nodeDetail.serverList"),
+    clickSwitchNode: t("nodeDetail.clickSwitchNode"),
+    backHome: t("nodeDetail.backHome"),
+    online: t("nodeDetail.online"),
+    offline: t("nodeDetail.offline"),
+    billing: t("nodeDetail.billing"),
+    free: t("nodeDetail.free"),
+    expiry: t("nodeDetail.expiry"),
+    notSet: t("nodeDetail.notSet"),
+    expiredAgo: t("nodeDetail.expiredAgo"),
+    expireIn: t("nodeDetail.expireIn"),
+    cpu: t("nodeDetail.cpu"),
+    cores: t("nodeDetail.cores"),
+    usage: t("nodeDetail.usage"),
+    memory: t("nodeDetail.memory"),
+    disk: t("nodeDetail.disk"),
+    load: t("nodeDetail.load"),
+    loadDetail: t("nodeDetail.loadDetail"),
+    loadDesc: t("nodeDetail.loadDesc"),
+    noLoad: t("nodeDetail.noLoad"),
+    bandwidth: t("nodeDetail.bandwidth"),
+    bandwidthDesc: t("nodeDetail.bandwidthDesc"),
+    noBandwidth: t("nodeDetail.noBandwidth"),
+    nodeInfo: t("nodeDetail.nodeInfo"),
+    nodeInfoDesc: t("nodeDetail.nodeInfoDesc"),
+    os: t("nodeDetail.os"),
+    arch: t("nodeDetail.arch"),
+    virtualization: t("nodeDetail.virtualization"),
+    cpuModel: t("nodeDetail.cpuModel"),
+    gpu: t("nodeDetail.gpu"),
+    kernel: t("nodeDetail.kernel"),
+    totalMemory: t("nodeDetail.totalMemory"),
+    totalDisk: t("nodeDetail.totalDisk"),
+    uptime: t("nodeDetail.uptime"),
+    process: t("nodeDetail.process"),
+    connections: t("nodeDetail.connections"),
+    updatedAt: t("nodeDetail.updatedAt"),
+    ramSeries: t("nodeDetail.ramSeries"),
+    downSeries: t("nodeDetail.downSeries"),
+    upSeries: t("nodeDetail.upSeries"),
+    loadingChart: t("nodeDetail.loadingChart"),
+    networkTraffic: t("nodeDetail.networkTraffic"),
+    trafficMonthly: t("nodeDetail.trafficMonthly"),
+    trafficDown: t("nodeDetail.trafficDown"),
+    trafficUp: t("nodeDetail.trafficUp"),
+    trafficUnlimited: t("nodeDetail.trafficUnlimited"),
+    ungrouped: t("home.table.ungrouped"),
+    expiredAgoReplaced: t("nodeDetail.expiredAgo"),
+    expireInReplaced: t("nodeDetail.expireIn"),
+    hoursH1: t("nodeDetail.hours.h1"),
+    hoursH6: t("nodeDetail.hours.h6"),
+    hoursH24: t("nodeDetail.hours.h24"),
+  };
 
   const node = useMemo(() => nodes.find((item) => item.uuid === uuid), [nodes, uuid]);
   const live = uuid ? liveData.data[uuid] : undefined;
   const online = uuid ? liveData.online.includes(uuid) : false;
-  const groupedNodes = useMemo(() => getGroupedNodes(nodes, liveData.online, lang), [lang, liveData.online, nodes]);
+  const groupedNodes = useMemo(() => getGroupedNodes(nodes, liveData.online, t), [t, liveData.online, nodes]);
 
 
   useEffect(() => {
@@ -787,7 +765,7 @@ export function NodeDetailPage() {
                 <div className="mt-2 text-sm text-muted-foreground">{currentNode.public_remark?.trim() || currentNode.uuid}</div>
               </div>
               <div className="grid gap-3 sm:grid-cols-2 lg:min-w-[320px] xl:min-w-[380px]">
-                <DetailStat label={copy.billing} value={currentNode.price > 0 ? `${currentNode.currency || "$"}${currentNode.price.toFixed(2)} / ${formatBillingCycle(currentNode.billing_cycle, lang)}` : copy.free} />
+                <DetailStat label={copy.billing} value={currentNode.price > 0 ? `${currentNode.currency || "$"}${currentNode.price.toFixed(2)} / ${formatBillingCycle(currentNode.billing_cycle, t)}` : copy.free} />
                 <DetailStat label={copy.expiry} value={expiryDays === null ? copy.notSet : expiryDays < 0 ? copy.expiredAgo.replace("{d}", String(Math.abs(expiryDays))) : copy.expireIn.replace("{d}", String(expiryDays))} />
               </div>
             </div>
@@ -836,6 +814,13 @@ export function NodeDetailPage() {
             limit={trafficLimit}
             downTotal={totalTrafficDown}
             upTotal={totalTrafficUp}
+            copy={{
+              networkTraffic: copy.networkTraffic,
+              trafficDown: copy.trafficDown,
+              trafficUp: copy.trafficUp,
+              trafficMonthly: copy.trafficMonthly,
+              trafficUnlimited: copy.trafficUnlimited,
+            }}
           />
         </div>
 
@@ -849,6 +834,7 @@ export function NodeDetailPage() {
           fixedMax={100}
           loading={historyLoading}
           emptyText={copy.noLoad}
+          hoursLabels={{ h1: copy.hoursH1, h6: copy.hoursH6, h24: copy.hoursH24 }}
         />
 
         <ChartPanel
@@ -860,6 +846,7 @@ export function NodeDetailPage() {
           ySuffix="Mbps"
           loading={historyLoading}
           emptyText={copy.noBandwidth}
+          hoursLabels={{ h1: copy.hoursH1, h6: copy.hoursH6, h24: copy.hoursH24 }}
         />
 
         <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
@@ -880,7 +867,7 @@ export function NodeDetailPage() {
               <DetailStat label={copy.uptime} value={formatUptime(live?.uptime ?? 0)} />
               <DetailStat label={copy.process} value={String(live?.process ?? latestHistory?.process ?? 0)} />
               <DetailStat label={copy.connections} value={String(totalConnections)} />
-              <DetailStat label={copy.updatedAt} value={formatDateTime((live?.updated_at as string | number | undefined) || latestHistory?.time || currentNode.updated_at, lang)} />
+              <DetailStat label={copy.updatedAt} value={formatDateTime((live?.updated_at as string | number | undefined) || latestHistory?.time || currentNode.updated_at, t)} />
             </div>
           </CardContent>
         </Card>

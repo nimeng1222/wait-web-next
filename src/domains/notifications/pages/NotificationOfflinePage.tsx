@@ -5,6 +5,8 @@ import { ApiError } from "@/shared/utils/http";
 import { Badge } from "@/shared/ui/Badge";
 import { Button } from "@/shared/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
+import { AlertBanner } from "@/shared/ui/AlertBanner";
+import { EmptyState } from "@/shared/ui/EmptyState";
 import { LoadingView } from "@/shared/ui/LoadingView";
 import { ResponsiveDataView } from "@/shared/ui/ResponsiveDataView";
 import { useNodeDirectory } from "@/domains/home/hooks/useHomeNodes";
@@ -54,56 +56,31 @@ function normalizeRecord(uuid: string, records: OfflineNotificationRecord[]) {
 }
 
 export function NotificationOfflinePage() {
-  const { lang } = useLang();
-  const copy = lang === "zh"
-    ? {
-        loadErrorFallback: "加载离线通知配置失败",
-        loadingTitle: "正在加载离线通知",
-        loadingDesc: "正在读取节点与离线通知配置。",
-        subtitle: "Offline Notification",
-        title: "离线通知",
-        description: "管理节点级离线通知开关与宽限期，支持批量编辑。",
-        searchLabel: "搜索节点",
-        searchPlaceholder: "搜索节点名称或 UUID",
-        batchEnable: "批量启用",
-        batchDisable: "批量禁用",
-        nodeListTitle: "节点列表",
-        selectedCount: (count: number) => `已选中 ${count} 个节点。`,
-        enabled: "启用",
-        disabled: "禁用",
-        statusLabel: "状态",
-        gracePeriodLabel: "宽限期（秒）",
-        lastNotifiedLabel: "上次通知",
-        actionsLabel: "操作",
-        nodeLabel: "节点",
-        noMatch: "没有匹配的节点",
-        batchUpdateError: "批量更新离线通知失败",
-        singleUpdateError: "更新离线通知失败",
-      }
-    : {
-        loadErrorFallback: "Failed to load offline notification configuration",
-        loadingTitle: "Loading offline notifications",
-        loadingDesc: "Reading node and offline notification configurations.",
-        subtitle: "Offline Notification",
-        title: "Offline Notification Settings",
-        description: "Manage per-node offline notification toggles and grace periods, with batch editing support.",
-        searchLabel: "Search nodes",
-        searchPlaceholder: "Search by node name or UUID",
-        batchEnable: "Batch Enable",
-        batchDisable: "Batch Disable",
-        nodeListTitle: "Node List",
-        selectedCount: (count: number) => `${count} node(s) selected.`,
-        enabled: "Enabled",
-        disabled: "Disabled",
-        statusLabel: "Status",
-        gracePeriodLabel: "Grace Period (seconds)",
-        lastNotifiedLabel: "Last Notified",
-        actionsLabel: "Actions",
-        nodeLabel: "Node",
-        noMatch: "No matching nodes",
-        batchUpdateError: "Failed to batch update offline notifications",
-        singleUpdateError: "Failed to update offline notification",
-      };
+  const { t } = useLang();
+  const copy = {
+    loadErrorFallback: t("notificationOffline.loadErrorFallback"),
+    loadingTitle: t("notificationOffline.loading.title"),
+    loadingDesc: t("notificationOffline.loading.desc"),
+    subtitle: t("notificationOffline.subtitle"),
+    title: t("notificationOffline.title"),
+    description: t("notificationOffline.description"),
+    searchLabel: t("notificationOffline.searchLabel"),
+    searchPlaceholder: t("notificationOffline.searchPlaceholder"),
+    batchEnable: t("notificationOffline.batchEnable"),
+    batchDisable: t("notificationOffline.batchDisable"),
+    nodeListTitle: t("notificationOffline.nodeListTitle"),
+    selectedCount: (count: number) => t("notificationOffline.selectedCount").replace("{count}", String(count)),
+    enabled: t("notificationOffline.enabled"),
+    disabled: t("notificationOffline.disabled"),
+    statusLabel: t("notificationOffline.statusLabel"),
+    gracePeriodLabel: t("notificationOffline.gracePeriodLabel"),
+    lastNotifiedLabel: t("notificationOffline.lastNotifiedLabel"),
+    actionsLabel: t("notificationOffline.actionsLabel"),
+    nodeLabel: t("notificationOffline.nodeLabel"),
+    noMatch: t("notificationOffline.noMatch"),
+    batchUpdateError: t("notificationOffline.batchUpdateError"),
+    singleUpdateError: t("notificationOffline.singleUpdateError"),
+  };
   const { nodes, loading: nodesLoading } = useNodeDirectory();
   const { records, loading, error, reload } = useOfflineNotifications(copy.loadErrorFallback);
   const [search, setSearch] = useState("");
@@ -195,8 +172,8 @@ export function NotificationOfflinePage() {
         </CardContent>
       </Card>
 
-      {error ? <div className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div> : null}
-      {submitError ? <div className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{submitError}</div> : null}
+      {error ? <AlertBanner variant="error">{error}</AlertBanner> : null}
+      {submitError ? <AlertBanner variant="error">{submitError}</AlertBanner> : null}
 
       <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
         <CardHeader>
@@ -258,7 +235,7 @@ export function NotificationOfflinePage() {
                   );
                 })}
                 {filteredNodes.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-border/60 px-4 py-12 text-center text-sm text-muted-foreground">{copy.noMatch}</div>
+                  <EmptyState>{copy.noMatch}</EmptyState>
                 ) : null}
               </div>
             )}

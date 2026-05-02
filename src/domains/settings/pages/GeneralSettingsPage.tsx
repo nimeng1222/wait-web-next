@@ -6,7 +6,9 @@ import { ApiError } from "@/shared/utils/http";
 import { Badge } from "@/shared/ui/Badge";
 import { Button } from "@/shared/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
+import { AlertBanner } from "@/shared/ui/AlertBanner";
 import { LoadingView } from "@/shared/ui/LoadingView";
+import { StatCard } from "@/shared/ui/StatCard";
 import { useSiteSettings } from "../hooks/useSiteSettings";
 import { testGeoIp, updateGeoIpDatabase, type GeoIpProvider } from "../api";
 import type { SiteSettings } from "../types";
@@ -92,124 +94,69 @@ function ToggleRow({ checked, label, onChange }: { checked: boolean; label: stri
 }
 
 export function GeneralSettingsPage() {
-  const { lang } = useLang();
+  const { t } = useLang();
   const geoIpProviders: Array<{ value: GeoIpProvider; label: string }> = [
-    { value: "empty", label: lang === "zh" ? "不使用" : "Not used" },
+    { value: "empty", label: t("generalSettings.notUsed") },
     { value: "mmdb", label: "MaxMind" },
     { value: "ip-api", label: "ip-api.com" },
     { value: "geojs", label: "geojs.io" },
     { value: "ipinfo", label: "ipinfo.io" },
   ];
-  const copy = lang === "zh" ? {
-    loadingTitle: "正在加载通用设置",
-    loadingDesc: "正在读取自动发现、GeoIP 与记录保留配置。",
-    saveFallback: "保存通用设置失败",
-    sectionLabel: "通用设置",
-    sectionTitle: "通用设置",
-    sectionDesc: "管理自动发现、GeoIP、记录保留和哪吒兼容相关配置。",
-    geoIpBadge: "GeoIP",
-    recordBadge: "记录功能",
-    nezhaBadge: "哪吒兼容",
-    enabled: "已启用",
-    disabled: "未启用",
-    autoDiscoverySection: "自动发现",
-    autoDiscoveryDesc: "用于客户端自动注册或发现流程，可手动输入或快速生成随机密钥。",
-    autoDiscoveryKeyLabel: "自动发现密钥",
-    autoDiscoveryPlaceholder: "至少 12 个字符",
-    generateKey: "生成随机密钥",
-    generateKeyFailed: "无法生成安全随机密钥",
-    saveAutoDiscovery: "保存自动发现密钥",
-    keyMinLength: "自动发现密钥至少需要 12 个字符",
-    geoIpSectionTitle: "GeoIP",
-    geoIpDesc: "控制归属地解析、提供商选择、数据库更新与查询测试。",
-    enableGeoIp: "启用 GeoIP 解析",
-    geoIpProviderLabel: "GeoIP 提供商",
-    saveGeoIp: "保存 GeoIP 配置",
-    updateGeoIpDb: "更新 GeoIP 数据库",
-    geoIpTestIpLabel: "GeoIP 测试 IP",
-    geoIpTestPlaceholder: "1.1.1.1 或 2606:4700:4700::1111",
-    testGeoIp: "测试 GeoIP",
-    geoIpTestFailed: "GeoIP 测试失败",
-    geoIpDbUpdated: "GeoIP 数据库已更新",
-    updateGeoIpFailed: "更新 GeoIP 数据库失败",
-    saving: "保存中...",
-    updating: "更新中...",
-    testing: "测试中...",
-    retentionSection: "记录保留",
-    retentionDesc: "控制历史记录采集开关、记录保留时长和预计存储占用。",
-    enableRecord: "启用记录功能",
-    recordPreserveLabel: "记录保留时长（小时）",
-    pingPreserveLabel: "Ping 记录保留时长（小时）",
-    estimatedUsage: "预计占用",
-    estimatedNote: "按旧版页面的估算规则计算，仅作为粗略参考。",
-    saveRecord: "保存记录设置",
-    recordPreserveError: "记录保留时长必须是非负整数",
-    nezhaSection: "哪吒兼容",
-    nezhaDesc: "保留兼容监听开关和监听地址配置，便于继续对接旧 agent / 兼容端。",
-    enableNezha: "启用哪吒兼容模式",
-    listenAddressLabel: "监听地址",
-    listenPlaceholder: "0.0.0.0:5555",
-    saveNezha: "保存哪吒兼容设置",
-    safetySection: "敏感能力控制",
-    safetyDesc: "对远程执行与网页终端提供独立总开关。默认保持开启，关闭后后端会直接拒绝新的敏感操作请求。",
-    remoteExecLabel: "允许远程执行",
-    terminalAccessLabel: "允许网页终端",
-    safetyHint: "适合在维护窗口、受限环境或仅需观测不需远程控制时临时关闭。",
-  } : {
-    loadingTitle: "Loading General Settings",
-    loadingDesc: "Reading auto discovery, GeoIP and record retention configuration.",
-    saveFallback: "Failed to save general settings",
-    sectionLabel: "General Settings",
-    sectionTitle: "General Settings",
-    sectionDesc: "Manage auto discovery, GeoIP, record retention and Nezha compatibility configuration.",
-    geoIpBadge: "GeoIP",
-    recordBadge: "Records",
-    nezhaBadge: "Nezha Compat",
-    enabled: "Enabled",
-    disabled: "Disabled",
-    autoDiscoverySection: "Auto Discovery",
-    autoDiscoveryDesc: "Used for client auto-registration or discovery. Manually enter or generate a random key.",
-    autoDiscoveryKeyLabel: "Auto Discovery Key",
-    autoDiscoveryPlaceholder: "At least 12 characters",
-    generateKey: "Generate Random Key",
-    generateKeyFailed: "Failed to generate a secure random key",
-    saveAutoDiscovery: "Save Auto Discovery Key",
-    keyMinLength: "Auto discovery key must be at least 12 characters",
-    geoIpSectionTitle: "GeoIP",
-    geoIpDesc: "Control location resolution, provider selection, database updates and query testing.",
-    enableGeoIp: "Enable GeoIP Resolution",
-    geoIpProviderLabel: "GeoIP Provider",
-    saveGeoIp: "Save GeoIP Configuration",
-    updateGeoIpDb: "Update GeoIP Database",
-    geoIpTestIpLabel: "GeoIP Test IP",
-    geoIpTestPlaceholder: "1.1.1.1 or 2606:4700:4700::1111",
-    testGeoIp: "Test GeoIP",
-    geoIpTestFailed: "GeoIP test failed",
-    geoIpDbUpdated: "GeoIP database updated",
-    updateGeoIpFailed: "Failed to update GeoIP database",
-    saving: "Saving...",
-    updating: "Updating...",
-    testing: "Testing...",
-    retentionSection: "Retention",
-    retentionDesc: "Control record collection, retention periods and estimated storage usage.",
-    enableRecord: "Enable Records",
-    recordPreserveLabel: "Record Retention (hours)",
-    pingPreserveLabel: "Ping Retention (hours)",
-    estimatedUsage: "Estimated Usage",
-    estimatedNote: "Calculated using legacy estimation rules, for rough reference only.",
-    saveRecord: "Save Record Settings",
-    recordPreserveError: "Record retention must be a non-negative integer",
-    nezhaSection: "Nezha Compatibility",
-    nezhaDesc: "Retain compatibility listen switch and address for legacy agent integration.",
-    enableNezha: "Enable Nezha Compatibility Mode",
-    listenAddressLabel: "Listen Address",
-    listenPlaceholder: "0.0.0.0:5555",
-    saveNezha: "Save Nezha Compatibility Settings",
-    safetySection: "Sensitive Capability Controls",
-    safetyDesc: "Provide independent master switches for remote execution and web terminal access. They stay enabled by default, and the backend rejects new sensitive requests after disablement.",
-    remoteExecLabel: "Allow Remote Execution",
-    terminalAccessLabel: "Allow Web Terminal",
-    safetyHint: "Useful during maintenance windows, restricted environments, or read-only operation periods.",
+  const copy = {
+    loadingTitle: t("generalSettings.loadingTitle"),
+    loadingDesc: t("generalSettings.loadingDesc"),
+    saveFallback: t("generalSettings.saveFallback"),
+    sectionLabel: t("generalSettings.sectionLabel"),
+    sectionTitle: t("generalSettings.sectionTitle"),
+    sectionDesc: t("generalSettings.sectionDesc"),
+    geoIpBadge: t("generalSettings.geoIpBadge"),
+    recordBadge: t("generalSettings.recordBadge"),
+    nezhaBadge: t("generalSettings.nezhaBadge"),
+    enabled: t("generalSettings.enabled"),
+    disabled: t("generalSettings.disabled"),
+    autoDiscoverySection: t("generalSettings.autoDiscoverySection"),
+    autoDiscoveryDesc: t("generalSettings.autoDiscoveryDesc"),
+    autoDiscoveryKeyLabel: t("generalSettings.autoDiscoveryKeyLabel"),
+    autoDiscoveryPlaceholder: t("generalSettings.autoDiscoveryPlaceholder"),
+    generateKey: t("generalSettings.generateKey"),
+    generateKeyFailed: t("generalSettings.generateKeyFailed"),
+    saveAutoDiscovery: t("generalSettings.saveAutoDiscovery"),
+    keyMinLength: t("generalSettings.keyMinLength"),
+    geoIpSectionTitle: t("generalSettings.geoIpSectionTitle"),
+    geoIpDesc: t("generalSettings.geoIpDesc"),
+    enableGeoIp: t("generalSettings.enableGeoIp"),
+    geoIpProviderLabel: t("generalSettings.geoIpProviderLabel"),
+    saveGeoIp: t("generalSettings.saveGeoIp"),
+    updateGeoIpDb: t("generalSettings.updateGeoIpDb"),
+    geoIpTestIpLabel: t("generalSettings.geoIpTestIpLabel"),
+    geoIpTestPlaceholder: t("generalSettings.geoIpTestPlaceholder"),
+    testGeoIp: t("generalSettings.testGeoIp"),
+    geoIpTestFailed: t("generalSettings.geoIpTestFailed"),
+    geoIpDbUpdated: t("generalSettings.geoIpDbUpdated"),
+    updateGeoIpFailed: t("generalSettings.updateGeoIpFailed"),
+    saving: t("generalSettings.saving"),
+    updating: t("generalSettings.updating"),
+    testing: t("generalSettings.testing"),
+    retentionSection: t("generalSettings.retentionSection"),
+    retentionDesc: t("generalSettings.retentionDesc"),
+    enableRecord: t("generalSettings.enableRecord"),
+    recordPreserveLabel: t("generalSettings.recordPreserveLabel"),
+    pingPreserveLabel: t("generalSettings.pingPreserveLabel"),
+    estimatedUsage: t("generalSettings.estimatedUsage"),
+    estimatedNote: t("generalSettings.estimatedNote"),
+    saveRecord: t("generalSettings.saveRecord"),
+    recordPreserveError: t("generalSettings.recordPreserveError"),
+    nezhaSection: t("generalSettings.nezhaSection"),
+    nezhaDesc: t("generalSettings.nezhaDesc"),
+    enableNezha: t("generalSettings.enableNezha"),
+    listenAddressLabel: t("generalSettings.listenAddressLabel"),
+    listenPlaceholder: t("generalSettings.listenPlaceholder"),
+    saveNezha: t("generalSettings.saveNezha"),
+    safetySection: t("generalSettings.safetySection"),
+    safetyDesc: t("generalSettings.safetyDesc"),
+    remoteExecLabel: t("generalSettings.remoteExecLabel"),
+    terminalAccessLabel: t("generalSettings.terminalAccessLabel"),
+    safetyHint: t("generalSettings.safetyHint"),
   };
   const { settings, loading, error, saving, save } = useSiteSettings();
   const [autoDiscoveryKey, setAutoDiscoveryKey] = useState("");
@@ -334,24 +281,21 @@ export function GeneralSettingsPage() {
           <CardDescription className="mt-2">{copy.sectionDesc}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.geoIpBadge}</div>
-            <div className="mt-2"><Badge variant={settings.geo_ip_enabled ? "default" : "outline"}>{settings.geo_ip_enabled ? copy.enabled : copy.disabled}</Badge></div>
-          </div>
-          <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.recordBadge}</div>
-            <div className="mt-2"><Badge variant={settings.record_enabled ? "default" : "outline"}>{settings.record_enabled ? copy.enabled : copy.disabled}</Badge></div>
-          </div>
-          <div className="rounded-2xl border border-border/60 bg-background/70 p-4 sm:col-span-2 lg:col-span-1">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.nezhaBadge}</div>
-            <div className="mt-2"><Badge variant={settings.nezha_compat_enabled ? "default" : "outline"}>{settings.nezha_compat_enabled ? copy.enabled : copy.disabled}</Badge></div>
-          </div>
+          <StatCard label={copy.geoIpBadge}>
+            <Badge variant={settings.geo_ip_enabled ? "default" : "outline"}>{settings.geo_ip_enabled ? copy.enabled : copy.disabled}</Badge>
+          </StatCard>
+          <StatCard label={copy.recordBadge}>
+            <Badge variant={settings.record_enabled ? "default" : "outline"}>{settings.record_enabled ? copy.enabled : copy.disabled}</Badge>
+          </StatCard>
+          <StatCard label={copy.nezhaBadge} className="sm:col-span-2 lg:col-span-1">
+            <Badge variant={settings.nezha_compat_enabled ? "default" : "outline"}>{settings.nezha_compat_enabled ? copy.enabled : copy.disabled}</Badge>
+          </StatCard>
         </CardContent>
       </Card>
 
-      {error ? <div className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div> : null}
-      {submitError ? <div className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{submitError}</div> : null}
-      {actionState ? <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-600 dark:text-emerald-400">{actionState}</div> : null}
+      {error ? <AlertBanner variant="error">{error}</AlertBanner> : null}
+      {submitError ? <AlertBanner variant="error">{submitError}</AlertBanner> : null}
+      {actionState ? <AlertBanner variant="success">{actionState}</AlertBanner> : null}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="h-full border-border/60 bg-card/70 shadow-sm backdrop-blur flex flex-col">
@@ -429,11 +373,10 @@ export function GeneralSettingsPage() {
                 <input className="h-11 rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" value={pingRecordPreserveTime} onChange={(event) => setPingRecordPreserveTime(event.target.value)} />
               </Field>
             </div>
-            <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-              <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.estimatedUsage}</div>
-              <div className="mt-2 text-lg font-semibold text-foreground">{expectedUsage}</div>
-              <div className="mt-1 text-sm text-muted-foreground">{copy.estimatedNote}</div>
-            </div>
+            <StatCard label={copy.estimatedUsage} valueClassName="text-lg">
+              {expectedUsage}
+              <div className="mt-1 text-sm font-normal text-muted-foreground">{copy.estimatedNote}</div>
+            </StatCard>
             <div className="mt-auto grid gap-2 sm:flex sm:justify-end">
               <Button type="button" disabled={saving} onClick={() => void handleRecordSave()}>{saving ? copy.saving : copy.saveRecord}</Button>
             </div>

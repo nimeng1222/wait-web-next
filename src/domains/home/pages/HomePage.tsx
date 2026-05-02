@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Search, Activity } from "lucide-react";
 import { useRpc } from "@/app/providers/RpcProvider";
+import { AlertBanner } from "@/shared/ui/AlertBanner";
 import { LoadingView } from "@/shared/ui/LoadingView";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
 import { useLocalStorageState } from "@/shared/utils/storage";
@@ -13,10 +14,12 @@ import { RenewalAlerts } from "@/domains/subscriptions/components/RenewalAlerts"
 import { useLang } from "@/shared/i18n/LangProvider";
 import { useIsMobile } from "@/shared/utils/useMediaQuery";
 
-function DashboardHero({ connectionState, liveReady, lang }: { connectionState: string; liveReady: boolean; lang: "zh" | "en" }) {
-  const copy = lang === "zh"
-    ? { title: "系统概览", ready: "就绪", pending: "等待" }
-    : { title: "System overview", ready: "ready", pending: "pending" };
+function DashboardHero({ connectionState, liveReady, t }: { connectionState: string; liveReady: boolean; t: (key: string, params?: Record<string, string>) => string }) {
+  const copy = {
+    title: t("home.hero.title"),
+    ready: t("home.hero.ready"),
+    pending: t("home.hero.pending"),
+  };
 
   return (
     <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/60 bg-card/70 px-3 py-2 shadow-sm backdrop-blur">
@@ -36,10 +39,11 @@ function DashboardHero({ connectionState, liveReady, lang }: { connectionState: 
   );
 }
 
-function EmptyNodesState({ lang }: { lang: "zh" | "en" }) {
-  const copy = lang === "zh"
-    ? { title: "未找到匹配的节点", desc: "尝试调整搜索关键词、切换分组，或检查数据源是否已经同步。" }
-    : { title: "No matching nodes", desc: "Try another keyword, switch groups, or check whether data has synced." };
+function EmptyNodesState({ t }: { t: (key: string, params?: Record<string, string>) => string }) {
+  const copy = {
+    title: t("home.empty.title"),
+    desc: t("home.empty.desc"),
+  };
 
   return (
     <Card className="border-border/60 bg-card/80 shadow-sm">
@@ -59,7 +63,7 @@ function HomePageSectionWrapper({ children }: { children: React.ReactNode }) {
 }
 
 export function HomePage() {
-  const { lang } = useLang();
+  const { t } = useLang();
   const isMobile = useIsMobile();
   const { connectionState, connectionError } = useRpc();
   const { nodes, liveData, loading, error, liveReady, stats } = useHomeNodes();
@@ -107,18 +111,18 @@ export function HomePage() {
   }, [filteredNodes, liveData.online]);
 
   if (loading) {
-    return <LoadingView title={lang === "zh" ? "正在加载首页节点数据" : "Loading home nodes"} description={lang === "zh" ? "正在通过 RPC2 读取节点基础信息和实时状态。" : "Fetching node metadata and realtime status via RPC2."} />;
+    return <LoadingView title={t("home.loading.title")} description={t("home.loading.desc")} />;
   }
 
   if (error && nodes.length === 0) {
     return (
       <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
         <CardHeader>
-          <CardTitle className="text-3xl">{lang === "zh" ? "首页" : "Home"}</CardTitle>
-          <CardDescription>{lang === "zh" ? "首页节点数据加载失败。" : "Failed to load home node data."}</CardDescription>
+          <CardTitle className="text-3xl">{t("home.error.title")}</CardTitle>
+          <CardDescription>{t("home.error.desc")}</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div>
+          <AlertBanner variant="error">{error}</AlertBanner>
         </CardContent>
       </Card>
     );
@@ -126,12 +130,10 @@ export function HomePage() {
 
   return (
     <HomePageSectionWrapper>
-      <DashboardHero connectionState={connectionState} liveReady={liveReady} lang={lang} />
+      <DashboardHero connectionState={connectionState} liveReady={liveReady} t={t} />
 
       {connectionError ? (
-        <div className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-          {connectionError}
-        </div>
+        <AlertBanner variant="error">{connectionError}</AlertBanner>
       ) : null}
 
       <HomeStatusPanel
@@ -160,10 +162,10 @@ export function HomePage() {
         tableSupported={!isMobile}
       />
 
-      {error ? <div className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div> : null}
+      {error ? <AlertBanner variant="error">{error}</AlertBanner> : null}
 
       {filteredNodes.length === 0 ? (
-        <EmptyNodesState lang={lang} />
+        <EmptyNodesState t={t} />
       ) : effectiveViewMode === "grid" ? (
         <HomeNodeGrid nodes={filteredNodes} liveData={liveData} />
       ) : (

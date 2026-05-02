@@ -11,32 +11,21 @@ import { useLang } from "@/shared/i18n/LangProvider";
 export function PublicLayout() {
   const { publicInfo, session } = useAppState();
   const { resolvedTheme, setTheme } = useTheme();
-  const { lang, setLang } = useLang();
+  const { t, lang, setLang } = useLang();
   const [mounted, setMounted] = useState(false);
   const sitename = typeof publicInfo?.sitename === "string" && publicInfo.sitename.trim() ? publicInfo.sitename : "wait-web-next";
   const isPrivateSite = !!publicInfo?.private_site;
   const isDark = mounted && resolvedTheme === "dark";
-  const copy = lang === "zh"
-    ? {
-        brandSubtitle: "基础设施监控",
-        admin: "后台",
-        privateSite: "私有站点",
-        light: "白天",
-        dark: "夜间",
-        toggleTheme: "切换主题",
-        privateTitle: "私有站点",
-        privateDesc: "当前站点已启用私有访问，请先登录后再查看页面内容。",
-      }
-    : {
-        brandSubtitle: "Infrastructure Monitor",
-        admin: "Admin",
-        privateSite: "Private",
-        light: "Light",
-        dark: "Dark",
-        toggleTheme: "Toggle theme",
-        privateTitle: "Private site",
-        privateDesc: "This site requires login before viewing content.",
-      };
+  const copy = {
+    brandSubtitle: t("publicLayout.brandSubtitle"),
+    admin: t("publicLayout.admin"),
+    privateSite: t("publicLayout.privateSite"),
+    light: t("publicLayout.light"),
+    dark: t("publicLayout.dark"),
+    toggleTheme: t("publicLayout.toggleTheme"),
+    privateTitle: t("publicLayout.privateTitle"),
+    privateDesc: t("publicLayout.privateDesc"),
+  };
 
   useEffect(() => {
     setMounted(true);

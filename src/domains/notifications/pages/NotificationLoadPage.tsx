@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useLang } from "@/shared/i18n/LangProvider";
 import { ApiError } from "@/shared/utils/http";
+import { AlertBanner } from "@/shared/ui/AlertBanner";
 import { Button } from "@/shared/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
+import { EmptyState } from "@/shared/ui/EmptyState";
 import { LoadingView } from "@/shared/ui/LoadingView";
 import { ResponsiveDataView } from "@/shared/ui/ResponsiveDataView";
 import { ResponsiveDialog } from "@/shared/ui/ResponsiveDialog";
@@ -82,108 +84,57 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 export function NotificationLoadPage() {
-  const { lang } = useLang();
-  const copy = lang === "zh"
-    ? {
-        loadErrorFallback: "加载负载通知失败",
-        loadingTitle: "正在加载负载通知",
-        loadingDesc: "正在读取负载告警规则与节点列表。",
-        subtitle: "Load Notification",
-        title: "负载通知",
-        description: "管理负载告警规则的新增、编辑、删除与节点绑定。",
-        addRule: "新增规则",
-        searchLabel: "搜索规则",
-        searchPlaceholder: "搜索规则名或节点 UUID",
-        ruleListTitle: "规则列表",
-        ruleListDesc: "支持 CPU / RAM / Disk / Net In / Net Out 指标。",
-        colName: "名称",
-        colNodes: "节点",
-        colMetric: "指标",
-        colThreshold: "阈值",
-        colRatio: "达标比",
-        colInterval: "间隔(分钟)",
-        colActions: "操作",
-        edit: "编辑",
-        delete: "删除",
-        noRules: "暂无负载告警规则",
-        ruleDefaultName: (id: number) => `规则 #${id}`,
-        confirmDelete: (name: string) => `确认删除负载通知规则 ${name} 吗？`,
-        deleteError: "删除负载通知失败",
-        selectNodesError: "至少选择一个节点",
-        thresholdNumberError: "阈值必须是数字",
-        ratioRangeError: "达标时间比必须在 0 到 1 之间",
-        intervalRangeError: "间隔必须在 1 到 240 分钟之间",
-        saveError: "保存负载通知失败",
-        editDialogTitle: "编辑负载规则",
-        createDialogTitle: "新增负载规则",
-        dialogDesc: "支持 CPU / RAM / Disk / Net In / Net Out 指标。",
-        close: "关闭",
-        fieldName: "名称",
-        fieldMetric: "指标",
-        fieldThreshold: "阈值",
-        fieldRatio: "达标比 (0~1)",
-        fieldInterval: "间隔（分钟）",
-        selectNodes: "选择节点",
-        selectNodesDesc: "勾选需要应用该规则的节点。",
-        cancel: "取消",
-        saving: "保存中...",
-        save: "保存",
-        metricCPU: "CPU",
-        metricRAM: "RAM",
-        metricDisk: "Disk",
-        metricNetIn: "Net In",
-        metricNetOut: "Net Out",
-      }
-    : {
-        loadErrorFallback: "Failed to load load notifications",
-        loadingTitle: "Loading load notifications",
-        loadingDesc: "Reading load alert rules and node list.",
-        subtitle: "Load Notification",
-        title: "Load Notification Settings",
-        description: "Manage creation, editing, deletion of load alert rules and node bindings.",
-        addRule: "Add Rule",
-        searchLabel: "Search rules",
-        searchPlaceholder: "Search by rule name or node UUID",
-        ruleListTitle: "Rule List",
-        ruleListDesc: "Supports CPU / RAM / Disk / Net In / Net Out metrics.",
-        colName: "Name",
-        colNodes: "Nodes",
-        colMetric: "Metric",
-        colThreshold: "Threshold",
-        colRatio: "Ratio",
-        colInterval: "Interval (min)",
-        colActions: "Actions",
-        edit: "Edit",
-        delete: "Delete",
-        noRules: "No load alert rules yet",
-        ruleDefaultName: (id: number) => `Rule #${id}`,
-        confirmDelete: (name: string) => `Confirm deleting load notification rule ${name}?`,
-        deleteError: "Failed to delete load notification",
-        selectNodesError: "Select at least one node",
-        thresholdNumberError: "Threshold must be a number",
-        ratioRangeError: "Ratio must be between 0 and 1",
-        intervalRangeError: "Interval must be between 1 and 240 minutes",
-        saveError: "Failed to save load notification",
-        editDialogTitle: "Edit Load Rule",
-        createDialogTitle: "New Load Rule",
-        dialogDesc: "Supports CPU / RAM / Disk / Net In / Net Out metrics.",
-        close: "Close",
-        fieldName: "Name",
-        fieldMetric: "Metric",
-        fieldThreshold: "Threshold",
-        fieldRatio: "Ratio (0~1)",
-        fieldInterval: "Interval (minutes)",
-        selectNodes: "Select Nodes",
-        selectNodesDesc: "Check the nodes to apply this rule to.",
-        cancel: "Cancel",
-        saving: "Saving...",
-        save: "Save",
-        metricCPU: "CPU",
-        metricRAM: "RAM",
-        metricDisk: "Disk",
-        metricNetIn: "Net In",
-        metricNetOut: "Net Out",
-      };
+  const { t } = useLang();
+  const copy = {
+    loadErrorFallback: t("notificationLoad.loadErrorFallback"),
+    loadingTitle: t("notificationLoad.loading.title"),
+    loadingDesc: t("notificationLoad.loading.desc"),
+    subtitle: t("notificationLoad.subtitle"),
+    title: t("notificationLoad.title"),
+    description: t("notificationLoad.description"),
+    addRule: t("notificationLoad.addRule"),
+    searchLabel: t("notificationLoad.searchLabel"),
+    searchPlaceholder: t("notificationLoad.searchPlaceholder"),
+    ruleListTitle: t("notificationLoad.ruleListTitle"),
+    ruleListDesc: t("notificationLoad.ruleListDesc"),
+    colName: t("notificationLoad.colName"),
+    colNodes: t("notificationLoad.colNodes"),
+    colMetric: t("notificationLoad.colMetric"),
+    colThreshold: t("notificationLoad.colThreshold"),
+    colRatio: t("notificationLoad.colRatio"),
+    colInterval: t("notificationLoad.colInterval"),
+    colActions: t("notificationLoad.colActions"),
+    edit: t("notificationLoad.edit"),
+    delete: t("notificationLoad.delete"),
+    noRules: t("notificationLoad.noRules"),
+    ruleDefaultName: (id: number) => t("notificationLoad.ruleDefaultName").replace("{id}", String(id)),
+    confirmDelete: (name: string) => t("notificationLoad.confirmDelete").replace("{name}", name),
+    deleteError: t("notificationLoad.deleteError"),
+    selectNodesError: t("notificationLoad.selectNodesError"),
+    thresholdNumberError: t("notificationLoad.thresholdNumberError"),
+    ratioRangeError: t("notificationLoad.ratioRangeError"),
+    intervalRangeError: t("notificationLoad.intervalRangeError"),
+    saveError: t("notificationLoad.saveError"),
+    editDialogTitle: t("notificationLoad.editDialogTitle"),
+    createDialogTitle: t("notificationLoad.createDialogTitle"),
+    dialogDesc: t("notificationLoad.dialogDesc"),
+    close: t("notificationLoad.close"),
+    fieldName: t("notificationLoad.fieldName"),
+    fieldMetric: t("notificationLoad.fieldMetric"),
+    fieldThreshold: t("notificationLoad.fieldThreshold"),
+    fieldRatio: t("notificationLoad.fieldRatio"),
+    fieldInterval: t("notificationLoad.fieldInterval"),
+    selectNodes: t("notificationLoad.selectNodes"),
+    selectNodesDesc: t("notificationLoad.selectNodesDesc"),
+    cancel: t("notificationLoad.cancel"),
+    saving: t("notificationLoad.saving"),
+    save: t("notificationLoad.save"),
+    metricCPU: t("notificationLoad.metricCPU"),
+    metricRAM: t("notificationLoad.metricRAM"),
+    metricDisk: t("notificationLoad.metricDisk"),
+    metricNetIn: t("notificationLoad.metricNetIn"),
+    metricNetOut: t("notificationLoad.metricNetOut"),
+  };
   const { nodes, loading: nodesLoading } = useNodeDirectory();
   const { records, loading, error, reload } = useLoadNotifications(copy.loadErrorFallback);
   const [search, setSearch] = useState("");
@@ -337,8 +288,8 @@ export function NotificationLoadPage() {
         </CardContent>
       </Card>
 
-      {error ? <div className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div> : null}
-      {submitError ? <div className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{submitError}</div> : null}
+      {error ? <AlertBanner variant="error">{error}</AlertBanner> : null}
+      {submitError ? <AlertBanner variant="error">{submitError}</AlertBanner> : null}
 
       <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
         <CardHeader>
@@ -371,7 +322,7 @@ export function NotificationLoadPage() {
                   </div>
                 ))}
                 {filteredRecords.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-border/60 px-4 py-12 text-center text-sm text-muted-foreground">{copy.noRules}</div>
+                  <EmptyState>{copy.noRules}</EmptyState>
                 ) : null}
               </div>
             )}

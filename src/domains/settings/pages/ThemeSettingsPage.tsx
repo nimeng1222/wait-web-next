@@ -6,7 +6,10 @@ import { ApiError } from "@/shared/utils/http";
 import { Badge } from "@/shared/ui/Badge";
 import { Button } from "@/shared/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
+import { AlertBanner } from "@/shared/ui/AlertBanner";
+import { EmptyState } from "@/shared/ui/EmptyState";
 import { LoadingView } from "@/shared/ui/LoadingView";
+import { StatCardSmall } from "@/shared/ui/StatCard";
 import { useLang } from "@/shared/i18n/LangProvider";
 import { useSiteSettings } from "../hooks/useSiteSettings";
 import {
@@ -37,118 +40,58 @@ function themePreviewUrl(theme: ThemeInfo) {
   return `/themes/${theme.short}/${theme.preview}`;
 }
 
-function InfoTile({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-      <div className="text-xs uppercase tracking-wide text-muted-foreground">{label}</div>
-      <div className="mt-2 text-sm font-semibold text-foreground">{value}</div>
-    </div>
-  );
-}
-
 export function ThemeSettingsPage() {
-  const { lang } = useLang();
-  const copy = lang === "zh"
-    ? {
-      sectionLabel: "Theme Settings",
-      title: "主题设置",
-      description: "管理主题列表、切换、上传、更新、删除与远程导入。",
-      loadingTitle: "正在加载主题设置",
-      loadingDescription: "正在读取主题列表与当前主题状态。",
-      currentTheme: "当前主题",
-      themeCount: "主题数量",
-      manageable: "可管理配置",
-      yes: "是",
-      no: "否",
-      themeListTitle: "主题列表",
-      themeListDescription: "默认主题不可删除。更新会使用主题中已有 URL 或自动推断 GitHub 最新 release。",
-      uploadButton: "上传主题 ZIP",
-      manageCurrentThemeLink: "管理当前主题配置",
-      noThemes: "暂无主题，请先上传或导入。",
-      noPreview: "无预览",
-      current: "当前",
-      author: "作者",
-      version: "版本",
-      unknown: "unknown",
-      setAsCurrent: "设为当前",
-      setting: "切换中...",
-      updating: "更新中...",
-      update: "更新",
-      deleting: "删除中...",
-      delete: "删除",
-      remoteImportLabel: "Remote Import",
-      remoteImportTitle: "远程导入",
-      remoteImportDescription: "支持 GitHub 仓库地址或直接 ZIP 地址。可先预览，再确认安装。",
-      themeUrlLabel: "主题 URL",
-      previewing: "预览中...",
-      previewImport: "预览导入",
-      importing: "导入中...",
-      confirmImport: "确认导入",
-      alreadyExists: "已存在同名主题，导入将覆盖",
-      notFound: "未发现同名主题",
-      loadThemesError: "加载主题列表失败",
-      actionError: "主题操作失败",
-      themeSetSuccess: (short: string) => `主题已切换为 ${short}`,
-      uploadExtError: "仅支持上传 .zip 主题包",
-      uploadSuccess: "主题上传成功",
-      defaultDeleteError: "默认主题不能删除",
-      confirmDelete: (short: string) => `确认删除主题 ${short} 吗？`,
-      deleteSuccess: (short: string) => `主题 ${short} 已删除`,
-      updateSuccess: (short: string) => `主题 ${short} 已更新`,
-      previewImportError: "预览导入主题失败",
-      importSuccess: "主题导入成功",
-      importError: "导入主题失败",
-    }
-    : {
-      sectionLabel: "Theme Settings",
-      title: "Theme Settings",
-      description: "Manage theme list, switch, upload, update, delete, and remote import.",
-      loadingTitle: "Loading Theme Settings",
-      loadingDescription: "Reading theme list and current theme status.",
-      currentTheme: "Current Theme",
-      themeCount: "Theme Count",
-      manageable: "Manageable Config",
-      yes: "Yes",
-      no: "No",
-      themeListTitle: "Theme List",
-      themeListDescription: "The default theme cannot be deleted. Updates will use existing URLs in the theme or automatically infer the latest GitHub release.",
-      uploadButton: "Upload Theme ZIP",
-      manageCurrentThemeLink: "Manage Current Theme Config",
-      noThemes: "No themes yet. Please upload or import first.",
-      noPreview: "No Preview",
-      current: "Active",
-      author: "Author",
-      version: "Version",
-      unknown: "unknown",
-      setAsCurrent: "Set as Active",
-      setting: "Switching...",
-      updating: "Updating...",
-      update: "Update",
-      deleting: "Deleting...",
-      delete: "Delete",
-      remoteImportLabel: "Remote Import",
-      remoteImportTitle: "Remote Import",
-      remoteImportDescription: "Supports GitHub repository URLs or direct ZIP links. Preview before installing.",
-      themeUrlLabel: "Theme URL",
-      previewing: "Previewing...",
-      previewImport: "Preview Import",
-      importing: "Importing...",
-      confirmImport: "Confirm Import",
-      alreadyExists: "A theme with this name already exists. Importing will overwrite it.",
-      notFound: "No existing theme with this name.",
-      loadThemesError: "Failed to load theme list",
-      actionError: "Theme operation failed",
-      themeSetSuccess: (short: string) => `Theme switched to ${short}`,
-      uploadExtError: "Only .zip theme packages are supported",
-      uploadSuccess: "Theme uploaded successfully",
-      defaultDeleteError: "Cannot delete the default theme",
-      confirmDelete: (short: string) => `Are you sure you want to delete theme ${short}?`,
-      deleteSuccess: (short: string) => `Theme ${short} has been deleted`,
-      updateSuccess: (short: string) => `Theme ${short} has been updated`,
-      previewImportError: "Failed to preview import theme",
-      importSuccess: "Theme imported successfully",
-      importError: "Failed to import theme",
-    };
+  const { t } = useLang();
+  const copy = {
+    sectionLabel: t("themeSettings.sectionLabel"),
+    title: t("themeSettings.title"),
+    description: t("themeSettings.description"),
+    loadingTitle: t("themeSettings.loadingTitle"),
+    loadingDescription: t("themeSettings.loadingDescription"),
+    currentTheme: t("themeSettings.currentTheme"),
+    themeCount: t("themeSettings.themeCount"),
+    manageable: t("themeSettings.manageable"),
+    yes: t("themeSettings.yes"),
+    no: t("themeSettings.no"),
+    themeListTitle: t("themeSettings.themeListTitle"),
+    themeListDescription: t("themeSettings.themeListDescription"),
+    uploadButton: t("themeSettings.uploadButton"),
+    manageCurrentThemeLink: t("themeSettings.manageCurrentThemeLink"),
+    noThemes: t("themeSettings.noThemes"),
+    noPreview: t("themeSettings.noPreview"),
+    current: t("themeSettings.current"),
+    author: t("themeSettings.author"),
+    version: t("themeSettings.version"),
+    unknown: t("themeSettings.unknown"),
+    setAsCurrent: t("themeSettings.setAsCurrent"),
+    setting: t("themeSettings.setting"),
+    updating: t("themeSettings.updating"),
+    update: t("themeSettings.update"),
+    deleting: t("themeSettings.deleting"),
+    delete: t("themeSettings.delete"),
+    remoteImportLabel: t("themeSettings.remoteImportLabel"),
+    remoteImportTitle: t("themeSettings.remoteImportTitle"),
+    remoteImportDescription: t("themeSettings.remoteImportDescription"),
+    themeUrlLabel: t("themeSettings.themeUrlLabel"),
+    previewing: t("themeSettings.previewing"),
+    previewImport: t("themeSettings.previewImport"),
+    importing: t("themeSettings.importing"),
+    confirmImport: t("themeSettings.confirmImport"),
+    alreadyExists: t("themeSettings.alreadyExists"),
+    notFound: t("themeSettings.notFound"),
+    loadThemesError: t("themeSettings.loadThemesError"),
+    actionError: t("themeSettings.actionError"),
+    themeSetSuccess: (short: string) => t("themeSettings.themeSetSuccess").replace("{short}", short),
+    uploadExtError: t("themeSettings.uploadExtError"),
+    uploadSuccess: t("themeSettings.uploadSuccess"),
+    defaultDeleteError: t("themeSettings.defaultDeleteError"),
+    confirmDelete: (short: string) => t("themeSettings.confirmDelete").replace("{short}", short),
+    deleteSuccess: (short: string) => t("themeSettings.deleteSuccess").replace("{short}", short),
+    updateSuccess: (short: string) => t("themeSettings.updateSuccess").replace("{short}", short),
+    previewImportError: t("themeSettings.previewImportError"),
+    importSuccess: t("themeSettings.importSuccess"),
+    importError: t("themeSettings.importError"),
+  };
   const { settings, loading, error, reload } = useSiteSettings();
   const [themes, setThemes] = useState<ThemeInfo[]>([]);
   const [themesLoading, setThemesLoading] = useState(true);
@@ -310,15 +253,15 @@ export function ThemeSettingsPage() {
           <CardDescription className="mt-2">{copy.description}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <InfoTile label={copy.currentTheme} value={activeThemeShort} />
-          <InfoTile label={copy.themeCount} value={String(themes.length)} />
-          <InfoTile label={copy.manageable} value={canManageActiveTheme ? copy.yes : copy.no} />
+          <StatCardSmall label={copy.currentTheme} value={activeThemeShort} />
+          <StatCardSmall label={copy.themeCount} value={String(themes.length)} />
+          <StatCardSmall label={copy.manageable} value={canManageActiveTheme ? copy.yes : copy.no} />
         </CardContent>
       </Card>
 
-      {error ? <div className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div> : null}
-      {submitError ? <div className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{submitError}</div> : null}
-      {actionState ? <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-600 dark:text-emerald-400">{actionState}</div> : null}
+      {error ? <AlertBanner variant="error">{error}</AlertBanner> : null}
+      {submitError ? <AlertBanner variant="error">{submitError}</AlertBanner> : null}
+      {actionState ? <AlertBanner variant="success">{actionState}</AlertBanner> : null}
 
       <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
         <CardHeader className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
@@ -352,7 +295,7 @@ export function ThemeSettingsPage() {
         </CardHeader>
         <CardContent>
           {themes.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-border/60 px-4 py-12 text-center text-sm text-muted-foreground">{copy.noThemes}</div>
+            <EmptyState>{copy.noThemes}</EmptyState>
           ) : (
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               {themes.map((theme) => {
@@ -382,7 +325,7 @@ export function ThemeSettingsPage() {
                         </div>
                         <div className="mt-2 text-sm text-muted-foreground">{theme.description || "—"}</div>
                         {theme.short !== "default"
-                          ? <div className="mt-2 text-xs text-muted-foreground">{copy.author}：{theme.author || copy.unknown} · {copy.version}：{theme.version || "—"}</div>
+                          ? <div className="mt-2 text-xs text-muted-foreground">{copy.author}: {theme.author || copy.unknown} / {copy.version}: {theme.version || "—"}</div>
                           : null}
                       </div>
                       <div className="flex flex-wrap gap-2">
@@ -421,7 +364,7 @@ export function ThemeSettingsPage() {
           {importPreview ? (
             <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
               <div className="text-sm font-semibold text-foreground">{importPreview.theme.name} ({importPreview.theme.short})</div>
-              <div className="mt-2 text-sm text-muted-foreground">{copy.author}：{importPreview.theme.author || copy.unknown} · {copy.version}：{importPreview.theme.version || "—"}</div>
+              <div className="mt-2 text-sm text-muted-foreground">{copy.author}: {importPreview.theme.author || copy.unknown} / {copy.version}: {importPreview.theme.version || "—"}</div>
               <div className="mt-1 text-sm text-muted-foreground">{importPreview.exists ? copy.alreadyExists : copy.notFound}</div>
             </div>
           ) : null}

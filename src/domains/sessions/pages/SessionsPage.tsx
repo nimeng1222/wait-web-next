@@ -3,12 +3,15 @@ import { Clock3, ShieldCheck, Trash2 } from "lucide-react";
 
 import { ApiError } from "@/shared/utils/http";
 import { useAppState } from "@/app/providers/AppStateProvider";
+import { AlertBanner } from "@/shared/ui/AlertBanner";
 import { Badge } from "@/shared/ui/Badge";
 import { Button } from "@/shared/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
+import { EmptyState } from "@/shared/ui/EmptyState";
 import { LoadingView } from "@/shared/ui/LoadingView";
 import { useLang } from "@/shared/i18n/LangProvider";
 import { ResponsiveDataView } from "@/shared/ui/ResponsiveDataView";
+import { StatCard, StatCardSmall } from "@/shared/ui/StatCard";
 import { useSessions } from "../hooks/useSessions";
 import type { SessionRecord } from "../types";
 
@@ -16,25 +19,20 @@ type SessionDetailProps = {
   session: SessionRecord;
   current: string;
   copy: { [key: string]: string };
+  t: (key: string) => string;
 };
 
-function formatSessionAge(dateText: string, lang: string) {
+function formatSessionAge(dateText: string, t: (key: string) => string) {
   const diff = Date.now() - new Date(dateText).getTime();
   const seconds = Math.floor(Math.max(diff, 0) / 1000);
   const minutes = Math.floor(seconds / 60);
   const hours = Math.floor(minutes / 60);
   const days = Math.floor(hours / 24);
 
-  if (lang === "zh") {
-    if (seconds < 60) return "刚刚";
-    if (days > 0) return `${days} 天前`;
-    if (hours > 0) return `${hours} 小时前`;
-    return `${minutes} 分钟前`;
-  }
-  if (seconds < 60) return "just now";
-  if (days > 0) return `${days} day${days > 1 ? "s" : ""} ago`;
-  if (hours > 0) return `${hours} hour${hours > 1 ? "s" : ""} ago`;
-  return `${minutes} minute${minutes > 1 ? "s" : ""} ago`;
+  if (seconds < 60) return t("sessions.age.justNow");
+  if (days > 0) return (days === 1 ? t("sessions.age.dayAgo") : t("sessions.age.daysAgo").replace("{n}", String(days)));
+  if (hours > 0) return (hours === 1 ? t("sessions.age.hourAgo") : t("sessions.age.hoursAgo").replace("{n}", String(hours)));
+  return (minutes === 1 ? t("sessions.age.minuteAgo") : t("sessions.age.minutesAgo").replace("{n}", String(minutes)));
 }
 
 function describeUserAgent(value: string) {
@@ -54,7 +52,7 @@ function formatSessionId(value: string) {
   return `${value.slice(0, 12)}...${value.slice(-6)}`;
 }
 
-function SessionDetail({ session, current, copy }: SessionDetailProps) {
+function SessionDetail({ session, current, copy, t }: SessionDetailProps) {
   const isCurrent = session.session === current;
 
   return (
@@ -65,116 +63,65 @@ function SessionDetail({ session, current, copy }: SessionDetailProps) {
         { label: copy.loginMethodLabel, value: session.login_method || copy.dash },
         { label: copy.createdAtLabel, value: new Date(session.created_at).toLocaleString() },
         { label: copy.expiresAtLabel, value: new Date(session.expires).toLocaleString() },
-        { label: copy.latestOnlineLabel, value: `${new Date(session.latest_online).toLocaleString()} (${formatSessionAge(session.latest_online, copy._lang)})` },
+        { label: copy.latestOnlineLabel, value: `${new Date(session.latest_online).toLocaleString()} (${formatSessionAge(session.latest_online, t)})` },
         { label: copy.loginIpLabel, value: session.ip || copy.dash },
         { label: copy.latestIpLabel, value: session.latest_ip || copy.dash },
         { label: copy.userAgentLabel, value: session.user_agent || copy.dash },
         { label: copy.latestUserAgentLabel, value: session.latest_user_agent || copy.dash },
       ].map((item) => (
-        <div key={item.label} className="rounded-2xl border border-border/60 bg-background/70 p-4">
-          <div className="text-[11px] uppercase tracking-[0.2em] text-muted-foreground">{item.label}</div>
-          <div className="mt-2 break-all text-sm font-semibold text-foreground">{item.value}</div>
-        </div>
+        <StatCardSmall key={item.label} label={item.label} value={item.value} />
       ))}
     </div>
   );
 }
 
 export function SessionsPage() {
-  const { lang } = useLang();
-  const copy = lang === "zh"
-    ? {
-        statusLabel: "状态",
-        currentSession: "当前会话",
-        otherSession: "其他会话",
-        loginMethodLabel: "登录方式",
-        createdAtLabel: "创建时间",
-        expiresAtLabel: "过期时间",
-        latestOnlineLabel: "最近在线",
-        loginIpLabel: "登录 IP",
-        latestIpLabel: "最近 IP",
-        userAgentLabel: "User Agent",
-        latestUserAgentLabel: "最近 User Agent",
-        dropConfirm: (id: string) => `确定删除会话 ${id} 吗？`,
-        dropAllConfirm: "确定删除全部会话吗？当前登录也会失效。",
-        dropError: "删除会话失败",
-        dropAllError: "删除全部会话失败",
-        loadingTitle: "正在加载会话管理",
-        loadingDesc: "正在读取后台会话列表与当前登录信息。",
-        headerEyebrow: "Sessions",
-        headerTitle: "会话管理",
-        headerDesc: "查看活动会话、识别当前登录，并支持单个删除或全部下线。",
-        dropAllBtn: "全部下线",
-        statTotal: "会话总数",
-        statCurrent: "当前会话",
-        statDetail: "当前详情面板",
-        noSessions: "暂无会话",
-        listTitle: "活动会话",
-        listDesc: "点击行可在右侧查看完整来源与时间信息。",
-        thSession: "Session",
-        thDevice: "设备",
-        thLoginIp: "登录 IP",
-        thLatestIp: "最近 IP",
-        thLatestOnline: "最近在线",
-        thExpires: "过期时间",
-        thActions: "操作",
-        badgeCurrent: "当前",
-        badgeOther: "其他",
-        deleteBtn: "删除",
-        emptySessions: "暂无活动会话",
-        detailEyebrow: "Session Detail",
-        detailTitle: "会话详情",
-        detailDesc: "显示当前选中会话的来源、生命周期和最近活动轨迹。",
-        emptyDetail: "暂无详情",
-        dash: "—",
-        _lang: "zh",
-      }
-    : {
-        statusLabel: "Status",
-        currentSession: "Current Session",
-        otherSession: "Other Session",
-        loginMethodLabel: "Login Method",
-        createdAtLabel: "Created At",
-        expiresAtLabel: "Expires At",
-        latestOnlineLabel: "Latest Online",
-        loginIpLabel: "Login IP",
-        latestIpLabel: "Latest IP",
-        userAgentLabel: "User Agent",
-        latestUserAgentLabel: "Latest User Agent",
-        dropConfirm: (id: string) => `Are you sure you want to delete session ${id}?`,
-        dropAllConfirm: "Are you sure you want to delete all sessions? Your current login will also be invalidated.",
-        dropError: "Failed to delete session",
-        dropAllError: "Failed to delete all sessions",
-        loadingTitle: "Loading Session Management",
-        loadingDesc: "Reading backend session list and current login information.",
-        headerEyebrow: "Sessions",
-        headerTitle: "Session Management",
-        headerDesc: "View active sessions, identify current login, and support individual deletion or logout all.",
-        dropAllBtn: "Logout All",
-        statTotal: "Total Sessions",
-        statCurrent: "Current Session",
-        statDetail: "Detail Panel",
-        noSessions: "No sessions",
-        listTitle: "Active Sessions",
-        listDesc: "Click a row to view full source and time information on the right.",
-        thSession: "Session",
-        thDevice: "Device",
-        thLoginIp: "Login IP",
-        thLatestIp: "Latest IP",
-        thLatestOnline: "Latest Online",
-        thExpires: "Expires At",
-        thActions: "Actions",
-        badgeCurrent: "Current",
-        badgeOther: "Other",
-        deleteBtn: "Delete",
-        emptySessions: "No active sessions",
-        detailEyebrow: "Session Detail",
-        detailTitle: "Session Detail",
-        detailDesc: "Shows the source, lifecycle, and recent activity of the selected session.",
-        emptyDetail: "No details",
-        dash: "—",
-        _lang: "en",
-      };
+  const { t } = useLang();
+    const copy = {
+    statusLabel: t("sessions.statusLabel"),
+    currentSession: t("sessions.currentSession"),
+    otherSession: t("sessions.otherSession"),
+    loginMethodLabel: t("sessions.loginMethodLabel"),
+    createdAtLabel: t("sessions.createdAtLabel"),
+    expiresAtLabel: t("sessions.expiresAtLabel"),
+    latestOnlineLabel: t("sessions.latestOnlineLabel"),
+    loginIpLabel: t("sessions.loginIpLabel"),
+    latestIpLabel: t("sessions.latestIpLabel"),
+    userAgentLabel: t("sessions.userAgentLabel"),
+    latestUserAgentLabel: t("sessions.latestUserAgentLabel"),
+    dropConfirm: (id: string) => t("sessions.dropConfirm").replace("{id}", id),
+    dropAllConfirm: t("sessions.dropAllConfirm"),
+    dropError: t("sessions.dropError"),
+    dropAllError: t("sessions.dropAllError"),
+    loadingTitle: t("sessions.loadingTitle"),
+    loadingDesc: t("sessions.loadingDesc"),
+    headerEyebrow: t("sessions.headerEyebrow"),
+    headerTitle: t("sessions.headerTitle"),
+    headerDesc: t("sessions.headerDesc"),
+    dropAllBtn: t("sessions.dropAllBtn"),
+    statTotal: t("sessions.statTotal"),
+    statCurrent: t("sessions.statCurrent"),
+    statDetail: t("sessions.statDetail"),
+    noSessions: t("sessions.noSessions"),
+    listTitle: t("sessions.listTitle"),
+    listDesc: t("sessions.listDesc"),
+    thSession: t("sessions.thSession"),
+    thDevice: t("sessions.thDevice"),
+    thLoginIp: t("sessions.thLoginIp"),
+    thLatestIp: t("sessions.thLatestIp"),
+    thLatestOnline: t("sessions.thLatestOnline"),
+    thExpires: t("sessions.thExpires"),
+    thActions: t("sessions.thActions"),
+    badgeCurrent: t("sessions.badgeCurrent"),
+    badgeOther: t("sessions.badgeOther"),
+    deleteBtn: t("sessions.deleteBtn"),
+    emptySessions: t("sessions.emptySessions"),
+    detailEyebrow: t("sessions.detailEyebrow"),
+    detailTitle: t("sessions.detailTitle"),
+    detailDesc: t("sessions.detailDesc"),
+    emptyDetail: t("sessions.emptyDetail"),
+    dash: t("sessions.dash"),
+  };
   const { logout } = useAppState();
   const { sessions, loading, error, busy, dropSession, dropAllSessions } = useSessions();
   const [selected, setSelected] = useState<SessionRecord | null>(null);
@@ -239,23 +186,14 @@ export function SessionsPage() {
           </Button>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.statTotal}</div>
-            <div className="mt-2 text-2xl font-semibold text-foreground">{sessions.data.length}</div>
-          </div>
-          <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.statCurrent}</div>
-            <div className="mt-2 font-mono text-sm font-semibold text-foreground">{sessions.current ? formatSessionId(sessions.current) : copy.dash}</div>
-          </div>
-          <div className="rounded-2xl border border-border/60 bg-background/70 p-4 sm:col-span-2 lg:col-span-1">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.statDetail}</div>
-            <div className="mt-2 text-sm font-semibold text-foreground">{selectedSession ? describeUserAgent(selectedSession.latest_user_agent || selectedSession.user_agent || "") : copy.noSessions}</div>
-          </div>
+          <StatCard label={copy.statTotal}>{sessions.data.length}</StatCard>
+          <StatCard label={copy.statCurrent} valueClassName="font-mono text-sm">{sessions.current ? formatSessionId(sessions.current) : copy.dash}</StatCard>
+          <StatCard label={copy.statDetail} valueClassName="text-sm" className="sm:col-span-2 lg:col-span-1">{selectedSession ? describeUserAgent(selectedSession.latest_user_agent || selectedSession.user_agent || "") : copy.noSessions}</StatCard>
         </CardContent>
       </Card>
 
-      {error ? <div className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div> : null}
-      {submitError ? <div className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{submitError}</div> : null}
+      {error ? <AlertBanner variant="error">{error}</AlertBanner> : null}
+      {submitError ? <AlertBanner variant="error">{submitError}</AlertBanner> : null}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
@@ -293,7 +231,7 @@ export function SessionsPage() {
                             </div>
                             <div className="mt-2 text-sm text-muted-foreground">{describeUserAgent(session.user_agent)}</div>
                           </div>
-                          <div className="text-right text-xs text-muted-foreground">{formatSessionAge(session.latest_online, lang)}</div>
+                          <div className="text-right text-xs text-muted-foreground">{formatSessionAge(session.latest_online, t)}</div>
                         </div>
                         <div className="mt-3 grid gap-2 text-xs text-muted-foreground">
                           <span>{copy.loginIpLabel}: {session.ip || copy.dash}</span>
@@ -319,9 +257,7 @@ export function SessionsPage() {
                     );
                   })}
                   {sessions.data.length === 0 ? (
-                    <div className="rounded-2xl border border-dashed border-border/60 px-4 py-12 text-center text-sm text-muted-foreground">
-                      {copy.emptySessions}
-                    </div>
+                    <EmptyState>{copy.emptySessions}</EmptyState>
                   ) : null}
                 </div>
               )}
@@ -362,7 +298,7 @@ export function SessionsPage() {
                             <td className="px-4 py-3">{describeUserAgent(session.user_agent)}</td>
                             <td className="px-4 py-3">{session.ip || copy.dash}</td>
                             <td className="px-4 py-3">{session.latest_ip || copy.dash}</td>
-                            <td className="px-4 py-3">{formatSessionAge(session.latest_online, lang)}</td>
+                            <td className="px-4 py-3">{formatSessionAge(session.latest_online, t)}</td>
                             <td className="px-4 py-3">{new Date(session.expires).toLocaleString()}</td>
                             <td className="px-4 py-3">
                               <Button
@@ -413,17 +349,17 @@ export function SessionsPage() {
                     <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.latestOnlineLabel}</div>
                     <div className="mt-2 flex items-center gap-2 text-sm font-semibold text-foreground">
                       <Clock3 className="h-4 w-4 text-primary" />
-                      {formatSessionAge(selectedSession.latest_online, lang)}
+                      {formatSessionAge(selectedSession.latest_online, t)}
                     </div>
                   </div>
                   <Badge variant={selectedSession.session === sessions.current ? "default" : "secondary"}>
                     {selectedSession.session === sessions.current ? copy.currentSession : copy.otherSession}
                   </Badge>
                 </div>
-                <SessionDetail session={selectedSession} current={sessions.current} copy={copy as unknown as { [key: string]: string }} />
+                <SessionDetail session={selectedSession} current={sessions.current} copy={copy as unknown as { [key: string]: string }} t={t} />
               </>
             ) : (
-              <div className="rounded-2xl border border-dashed border-border/60 px-4 py-12 text-center text-sm text-muted-foreground">{copy.emptyDetail}</div>
+              <EmptyState>{copy.emptyDetail}</EmptyState>
             )}
           </CardContent>
         </Card>

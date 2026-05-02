@@ -2,9 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { FileText, ListFilter, RotateCcw, Search } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 
+import { AlertBanner } from "@/shared/ui/AlertBanner";
 import { Badge } from "@/shared/ui/Badge";
 import { Button } from "@/shared/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
+import { EmptyState } from "@/shared/ui/EmptyState";
 import { LoadingView } from "@/shared/ui/LoadingView";
 import { ResponsiveDataView } from "@/shared/ui/ResponsiveDataView";
 import { cn } from "@/shared/utils/cn";
@@ -13,6 +15,7 @@ import { buildLogSearchParams, emptyLogFilters, normalizeLogFilters, parseLogFil
 import { useLogs } from "../hooks/useLogs";
 import { useSensitiveAuditSummary } from "../hooks/useSensitiveAuditSummary";
 import type { AuditLog, LogFilters } from "../types";
+import { StatCard, StatCardSmall } from "@/shared/ui/StatCard";
 
 function clampPage(value: number, totalPages: number) {
   return Math.min(Math.max(value, 1), Math.max(totalPages, 1));
@@ -103,10 +106,7 @@ function LogDetail({ log, copy }: LogDetailProps) {
         { label: copy.uuidLabel, value: log.uuid || copy.dash },
         { label: copy.messageLabel, value: log.message || copy.dash },
       ].map((item) => (
-        <div key={item.label} className="rounded-2xl border border-border/60 bg-background/70 p-4">
-          <div className="text-[11px] uppercase tracking-[0.2em] text-muted-foreground">{item.label}</div>
-          <div className="mt-2 break-all text-sm font-semibold text-foreground">{item.value}</div>
-        </div>
+        <StatCardSmall key={item.label} label={item.label} value={item.value} />
       ))}
     </div>
   );
@@ -114,138 +114,72 @@ function LogDetail({ log, copy }: LogDetailProps) {
 
 export function LogsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { lang } = useLang();
-  const copy = useMemo(() => lang === "zh"
-    ? {
-        logTypeLabel: "类型",
-        timeLabel: "时间",
-        ipLabel: "IP",
-        uuidLabel: "UUID",
-        messageLabel: "消息",
-        loadingTitle: "正在加载日志",
-        loadingDesc: "正在读取系统日志与分页信息。",
-        headerEyebrow: "Logs",
-        headerTitle: "日志",
-        headerDesc: "查看分页日志列表、类型标签和右侧完整详情。",
-        pageSizeLabel: "每页条数",
-        summaryTitle: "敏感操作摘要",
-        summaryDesc: "聚合最近高风险远程执行、执行任务和终端审计，先看风险，再下钻日志。",
-        summaryHighRisk: "最近高风险执行",
-        summaryPending: "待完成执行",
-        summaryTerminal: "最近终端事件",
-        summaryLatest: "最近敏感事件",
-        summaryLatestEmpty: "暂无",
-        summaryRefresh: "刷新摘要",
-        summaryLoading: "正在加载敏感操作摘要...",
-        summaryLoadFailed: "加载敏感操作摘要失败",
-        summaryRecentTitle: "最近敏感事件",
-        summaryRecentDesc: "可直接带筛选跳到下方日志列表。",
-        summaryEmpty: "暂无敏感事件",
-        summaryOpenLogs: "查看日志",
-        summaryKindExec: "远程执行",
-        summaryKindHighRisk: "高风险执行",
-        summaryKindTerminal: "终端",
-        summaryNodes: (count: number) => `${count} 个节点`,
-        filterTitle: "日志筛选",
-        filterDesc: "按类型、UUID 或关键词缩小结果范围，方便快速定位远程执行和终端相关审计。",
-        filterType: "日志类型",
-        filterUuid: "关联 UUID",
-        filterKeyword: "关键词",
-        filterKeywordPlaceholder: "例如: exec task created / request terminal",
-        filterTypeAll: "全部类型",
-        filterApply: "应用筛选",
-        filterClear: "清空筛选",
-        quickFilters: "快捷筛选",
-        quickTerminal: "终端",
-        quickExec: "远程执行",
-        quickWarn: "告警",
-        quickError: "错误",
-        statFilters: "筛选条件",
-        statTotal: "日志总数",
-        statPage: "当前页",
-        statRecords: "当前页记录",
-        listTitle: "日志列表",
-        listDesc: "点击日志行可查看完整消息、来源 IP 和关联 UUID；筛选结果会同步影响总数与分页。",
-        thId: "ID",
-        thType: "类型",
-        thIp: "IP",
-        thMessage: "消息",
-        thTime: "时间",
-        emptyLogs: "暂无日志",
-        pageInfo: (page: number, totalPages: number) => `第 ${page} 页，共 ${totalPages} 页`,
-        prevPage: "上一页",
-        nextPage: "下一页",
-        detailEyebrow: "Log Detail",
-        detailTitle: "日志详情",
-        detailDesc: "保留原有真实数据链路，只统一到新的详情面板视觉语言。",
-        emptyDetail: "暂无详情",
-        dash: "—",
-      }
-    : {
-        logTypeLabel: "Type",
-        timeLabel: "Time",
-        ipLabel: "IP",
-        uuidLabel: "UUID",
-        messageLabel: "Message",
-        loadingTitle: "Loading Logs",
-        loadingDesc: "Reading system logs and pagination information.",
-        headerEyebrow: "Logs",
-        headerTitle: "Logs",
-        headerDesc: "View paginated log list, type badges, and full details on the right.",
-        pageSizeLabel: "Items per page",
-        summaryTitle: "Sensitive Audit Summary",
-        summaryDesc: "Aggregate recent high-risk remote execution, execution tasks, and terminal audits before drilling into raw logs.",
-        summaryHighRisk: "Recent High-Risk Exec",
-        summaryPending: "Pending Exec Tasks",
-        summaryTerminal: "Recent Terminal Events",
-        summaryLatest: "Latest Sensitive Event",
-        summaryLatestEmpty: "None",
-        summaryRefresh: "Refresh Summary",
-        summaryLoading: "Loading sensitive audit summary...",
-        summaryLoadFailed: "Failed to load sensitive audit summary",
-        summaryRecentTitle: "Recent Sensitive Events",
-        summaryRecentDesc: "Jump into the log list below with one-click filters.",
-        summaryEmpty: "No sensitive events yet",
-        summaryOpenLogs: "View Logs",
-        summaryKindExec: "Remote Exec",
-        summaryKindHighRisk: "High-Risk Exec",
-        summaryKindTerminal: "Terminal",
-        summaryNodes: (count: number) => `${count} nodes`,
-        filterTitle: "Log Filters",
-        filterDesc: "Narrow results by type, UUID, or keyword to quickly locate remote execution and terminal audit events.",
-        filterType: "Log Type",
-        filterUuid: "Related UUID",
-        filterKeyword: "Keyword",
-        filterKeywordPlaceholder: "e.g. exec task created / request terminal",
-        filterTypeAll: "All Types",
-        filterApply: "Apply Filters",
-        filterClear: "Clear Filters",
-        quickFilters: "Quick Filters",
-        quickTerminal: "Terminal",
-        quickExec: "Remote Exec",
-        quickWarn: "Warn",
-        quickError: "Error",
-        statFilters: "Active Filters",
-        statTotal: "Total Logs",
-        statPage: "Current Page",
-        statRecords: "Current Page Records",
-        listTitle: "Log List",
-        listDesc: "Click a log row to view full message, source IP, and associated UUID. Filters also affect total count and pagination.",
-        thId: "ID",
-        thType: "Type",
-        thIp: "IP",
-        thMessage: "Message",
-        thTime: "Time",
-        emptyLogs: "No logs",
-        pageInfo: (page: number, totalPages: number) => `Page ${page} of ${totalPages}`,
-        prevPage: "Previous",
-        nextPage: "Next",
-        detailEyebrow: "Log Detail",
-        detailTitle: "Log Detail",
-        detailDesc: "Preserves the original data pipeline with a unified detail panel visual language.",
-        emptyDetail: "No details",
-        dash: "—",
-      }, [lang]);
+  const { t } = useLang();
+  const copy = useMemo(() => ({
+    logTypeLabel: t("logs.logTypeLabel"),
+    timeLabel: t("logs.timeLabel"),
+    ipLabel: t("logs.ipLabel"),
+    uuidLabel: t("logs.uuidLabel"),
+    messageLabel: t("logs.messageLabel"),
+    loadingTitle: t("logs.loadingTitle"),
+    loadingDesc: t("logs.loadingDesc"),
+    headerEyebrow: t("logs.headerEyebrow"),
+    headerTitle: t("logs.headerTitle"),
+    headerDesc: t("logs.headerDesc"),
+    pageSizeLabel: t("logs.pageSizeLabel"),
+    summaryTitle: t("logs.summaryTitle"),
+    summaryDesc: t("logs.summaryDesc"),
+    summaryHighRisk: t("logs.summaryHighRisk"),
+    summaryPending: t("logs.summaryPending"),
+    summaryTerminal: t("logs.summaryTerminal"),
+    summaryLatest: t("logs.summaryLatest"),
+    summaryLatestEmpty: t("logs.summaryLatestEmpty"),
+    summaryRefresh: t("logs.summaryRefresh"),
+    summaryLoading: t("logs.summaryLoading"),
+    summaryLoadFailed: t("logs.summaryLoadFailed"),
+    summaryRecentTitle: t("logs.summaryRecentTitle"),
+    summaryRecentDesc: t("logs.summaryRecentDesc"),
+    summaryEmpty: t("logs.summaryEmpty"),
+    summaryOpenLogs: t("logs.summaryOpenLogs"),
+    summaryKindExec: t("logs.summaryKindExec"),
+    summaryKindHighRisk: t("logs.summaryKindHighRisk"),
+    summaryKindTerminal: t("logs.summaryKindTerminal"),
+    summaryNodes: (count: number | string) => t("logs.summaryNodes").replace("{count}", String(count)),
+    filterTitle: t("logs.filterTitle"),
+    filterDesc: t("logs.filterDesc"),
+    filterType: t("logs.filterType"),
+    filterUuid: t("logs.filterUuid"),
+    filterKeyword: t("logs.filterKeyword"),
+    filterKeywordPlaceholder: t("logs.filterKeywordPlaceholder"),
+    filterTypeAll: t("logs.filterTypeAll"),
+    filterApply: t("logs.filterApply"),
+    filterClear: t("logs.filterClear"),
+    quickFilters: t("logs.quickFilters"),
+    quickTerminal: t("logs.quickTerminal"),
+    quickExec: t("logs.quickExec"),
+    quickWarn: t("logs.quickWarn"),
+    quickError: t("logs.quickError"),
+    statFilters: t("logs.statFilters"),
+    statTotal: t("logs.statTotal"),
+    statPage: t("logs.statPage"),
+    statRecords: t("logs.statRecords"),
+    listTitle: t("logs.listTitle"),
+    listDesc: t("logs.listDesc"),
+    thId: t("logs.thId"),
+    thType: t("logs.thType"),
+    thIp: t("logs.thIp"),
+    thMessage: t("logs.thMessage"),
+    thTime: t("logs.thTime"),
+    emptyLogs: t("logs.emptyLogs"),
+    pageInfo: (page: number | string, total: number | string) => t("logs.pageInfo").replace("{page}", String(page)).replace("{total}", String(total)),
+    prevPage: t("logs.prevPage"),
+    nextPage: t("logs.nextPage"),
+    detailEyebrow: t("logs.detailEyebrow"),
+    detailTitle: t("logs.detailTitle"),
+    detailDesc: t("logs.detailDesc"),
+    emptyDetail: t("logs.emptyDetail"),
+    dash: t("logs.dash"),
+  }), [t]);
   const urlFilters = useMemo(() => parseLogFiltersFromSearchParams(searchParams), [searchParams]);
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
@@ -282,17 +216,17 @@ export function LogsPage() {
   const formatTaskStatus = useCallback((status: string) => {
     switch (status.toLowerCase()) {
       case "success":
-        return lang === "zh" ? "成功" : "Success";
+        return t("logs.taskStatus.success");
       case "failed":
-        return lang === "zh" ? "失败" : "Failed";
+        return t("logs.taskStatus.failed");
       case "partial":
-        return lang === "zh" ? "部分失败" : "Partial Failure";
+        return t("logs.taskStatus.partial");
       case "running":
-        return lang === "zh" ? "执行中" : "Running";
+        return t("logs.taskStatus.running");
       default:
-        return lang === "zh" ? "待执行" : "Pending";
+        return t("logs.taskStatus.pending");
     }
-  }, [lang]);
+  }, [t]);
 
   const recentSensitiveItems = useMemo(() => {
     type SensitiveItem = {
@@ -416,22 +350,10 @@ export function LogsPage() {
           </div>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.statTotal}</div>
-            <div className="mt-2 text-2xl font-semibold text-foreground">{payload.total}</div>
-          </div>
-          <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.statPage}</div>
-            <div className="mt-2 text-2xl font-semibold text-foreground">{page} / {totalPages}</div>
-          </div>
-          <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.statRecords}</div>
-            <div className="mt-2 text-2xl font-semibold text-foreground">{payload.logs.length}</div>
-          </div>
-          <div className="rounded-2xl border border-border/60 bg-background/70 p-4 sm:col-span-2 lg:col-span-3">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.statFilters}</div>
-            <div className="mt-2 text-2xl font-semibold text-foreground">{activeFilterCount}</div>
-          </div>
+          <StatCard label={copy.statTotal}>{payload.total}</StatCard>
+          <StatCard label={copy.statPage}>{page} / {totalPages}</StatCard>
+          <StatCard label={copy.statRecords}>{payload.logs.length}</StatCard>
+          <StatCard label={copy.statFilters} valueClassName="text-3xl" className="sm:col-span-2 lg:col-span-3">{activeFilterCount}</StatCard>
         </CardContent>
       </Card>
 
@@ -449,32 +371,18 @@ export function LogsPage() {
         </CardHeader>
         <CardContent className="grid gap-4">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-              <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.summaryHighRisk}</div>
-              <div className="mt-2 text-2xl font-semibold text-foreground">{summary.highRiskTasks.length}</div>
-            </div>
-            <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-              <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.summaryPending}</div>
-              <div className="mt-2 text-2xl font-semibold text-foreground">{pendingExecCount}</div>
-            </div>
-            <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-              <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.summaryTerminal}</div>
-              <div className="mt-2 text-2xl font-semibold text-foreground">{summary.terminalLogs.length}</div>
-            </div>
-            <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-              <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.summaryLatest}</div>
-              <div className="mt-2 text-sm font-semibold text-foreground">{latestSensitiveTime || copy.summaryLatestEmpty}</div>
-            </div>
+            <StatCard label={copy.summaryHighRisk}>{summary.highRiskTasks.length}</StatCard>
+            <StatCard label={copy.summaryPending}>{pendingExecCount}</StatCard>
+            <StatCard label={copy.summaryTerminal}>{summary.terminalLogs.length}</StatCard>
+            <StatCard label={copy.summaryLatest} valueClassName="text-sm">{latestSensitiveTime || copy.summaryLatestEmpty}</StatCard>
           </div>
 
           {summaryError ? (
-            <div className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-              {copy.summaryLoadFailed}: {summaryError}
-            </div>
+            <AlertBanner variant="error">{copy.summaryLoadFailed}: {summaryError}</AlertBanner>
           ) : null}
 
           {summaryLoading ? (
-            <div className="rounded-2xl border border-border/60 bg-background/70 px-4 py-6 text-sm text-muted-foreground">
+            <div className="rounded-2xl border border-border/60 bg-background/70 px-4 py-6 text-center text-sm text-muted-foreground">
               {copy.summaryLoading}
             </div>
           ) : (
@@ -484,9 +392,7 @@ export function LogsPage() {
                 <div className="mt-1 text-sm text-muted-foreground">{copy.summaryRecentDesc}</div>
               </div>
               {recentSensitiveItems.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-border/60 px-4 py-10 text-center text-sm text-muted-foreground">
-                  {copy.summaryEmpty}
-                </div>
+                <EmptyState>{copy.summaryEmpty}</EmptyState>
               ) : (
                 <div className="grid gap-3">
                   {recentSensitiveItems.map((item) => (
@@ -601,7 +507,7 @@ export function LogsPage() {
         </CardContent>
       </Card>
 
-      {error ? <div className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div> : null}
+      {error ? <AlertBanner variant="error">{error}</AlertBanner> : null}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
@@ -644,9 +550,7 @@ export function LogsPage() {
                     );
                   })}
                   {payload.logs.length === 0 ? (
-                    <div className="rounded-2xl border border-dashed border-border/60 px-4 py-12 text-center text-sm text-muted-foreground">
-                      {copy.emptyLogs}
-                    </div>
+                    <EmptyState>{copy.emptyLogs}</EmptyState>
                   ) : null}
                 </div>
               )}
@@ -721,7 +625,7 @@ export function LogsPage() {
             {selectedLog ? (
               <LogDetail log={selectedLog} copy={copy as unknown as { [key: string]: string }} />
             ) : (
-              <div className="rounded-2xl border border-dashed border-border/60 px-4 py-12 text-center text-sm text-muted-foreground">{copy.emptyDetail}</div>
+              <EmptyState>{copy.emptyDetail}</EmptyState>
             )}
           </CardContent>
         </Card>

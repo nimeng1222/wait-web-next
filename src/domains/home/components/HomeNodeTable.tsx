@@ -12,45 +12,26 @@ type HomeNodeTableProps = {
 };
 
 export function HomeNodeTable({ nodes, liveData }: HomeNodeTableProps) {
-  const { lang } = useLang();
+  const { t } = useLang();
   const onlineSet = new Set(liveData.online);
-  const copy = lang === "zh"
-    ? {
-        tableView: "表格视图",
-        node: "节点",
-        region: "地区",
-        status: "状态",
-        memory: "内存",
-        disk: "磁盘",
-        speed: "网速",
-        traffic: "流量",
-        billing: "账单",
-        expiry: "到期",
-        uptime: "运行时长",
-        free: "免费",
-        expired: "已到期",
-        day: "天",
-        online: "在线",
-        offline: "离线",
-      }
-    : {
-        tableView: "Table view",
-        node: "Node",
-        region: "Region",
-        status: "Status",
-        memory: "Memory",
-        disk: "Disk",
-        speed: "Speed",
-        traffic: "Traffic",
-        billing: "Billing",
-        expiry: "Expiry",
-        uptime: "Uptime",
-        free: "Free",
-        expired: "Expired",
-        day: "d",
-        online: "Online",
-        offline: "Offline",
-      };
+  const copy = {
+    tableView: t("home.table.title"),
+    node: t("home.table.node"),
+    region: t("home.table.region"),
+    status: t("home.table.status"),
+    memory: t("home.table.memory"),
+    disk: t("home.table.disk"),
+    speed: t("home.table.speed"),
+    traffic: t("home.table.traffic"),
+    billing: t("home.table.billing"),
+    expiry: t("home.table.expiry"),
+    uptime: t("home.table.uptime"),
+    online: t("home.table.online"),
+    offline: t("home.table.offline"),
+    day: t("home.table.day"),
+    free: t("home.card.free"),
+    expired: t("home.card.expired"),
+  };
 
   return (
     <Card className="border-border/60 bg-card/80 shadow-sm">

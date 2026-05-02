@@ -3,74 +3,47 @@ import { LayoutDashboard, Package2, ShieldCheck } from "lucide-react";
 
 import { useAppState } from "@/app/providers/AppStateProvider";
 import { useLang } from "@/shared/i18n/LangProvider";
+import { AlertBanner } from "@/shared/ui/AlertBanner";
 import { Badge } from "@/shared/ui/Badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
 import { LoadingView } from "@/shared/ui/LoadingView";
+import { StatCard, StatCardSmall } from "@/shared/ui/StatCard";
 import { fetchVersion, type VersionPayload } from "../api";
 
 export function AboutPage() {
-  const { lang } = useLang();
+  const { t } = useLang();
   const { publicInfo } = useAppState();
   const [version, setVersion] = useState<VersionPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const copy = lang === "zh"
-    ? {
-        loadingTitle: "正在加载关于页",
-        loadingDesc: "正在读取站点版本与公开配置摘要。",
-        loadError: "加载版本信息失败",
-        headerLabel: "关于",
-        headerTitle: "关于",
-        headerDesc: "查看当前部署环境、版本摘要与开源依赖概览。",
-        siteName: "站点名称",
-        version: "版本",
-        buildHash: "构建哈希",
-        siteOverviewLabel: "站点摘要",
-        siteOverviewTitle: "站点摘要",
-        siteOverviewDesc: "直接展示公开配置里的关键状态，便于快速核对部署环境。",
-        desc: "描述",
-        theme: "主题",
-        privateSite: "私有站点",
-        oauth: "OAuth",
-        recordPreserve: "记录保留",
-        pingRecordPreserve: "Ping 记录保留",
-        enabled: "已启用",
-        disabled: "未启用",
-        hours: "小时",
-        ossLabel: "开源依赖",
-        ossTitle: "开源依赖摘要",
-        ossDesc: "保留精简摘要，集中展示当前站点依赖概览。",
-        mitGroup: "MIT / UI & Tooling",
-        goGroup: "Go 后端依赖",
-      }
-    : {
-        loadingTitle: "Loading About",
-        loadingDesc: "Reading site version and public configuration summary.",
-        loadError: "Failed to load version info",
-        headerLabel: "About",
-        headerTitle: "About",
-        headerDesc: "View deployment environment, version summary, and open source dependency overview.",
-        siteName: "Site Name",
-        version: "Version",
-        buildHash: "Build Hash",
-        siteOverviewLabel: "Site Overview",
-        siteOverviewTitle: "Site Summary",
-        siteOverviewDesc: "Displays key status from public config for quick deployment verification.",
-        desc: "Description",
-        theme: "Theme",
-        privateSite: "Private Site",
-        oauth: "OAuth",
-        recordPreserve: "Record Retention",
-        pingRecordPreserve: "Ping Record Retention",
-        enabled: "Enabled",
-        disabled: "Disabled",
-        hours: "hours",
-        ossLabel: "Dependencies",
-        ossTitle: "Open Source Dependencies",
-        ossDesc: "Condensed summary of current site dependencies.",
-        mitGroup: "MIT / UI & Tooling",
-        goGroup: "Go Backend Dependencies",
-      };
+  const copy = {
+    loadingTitle: t("about.loading.title"),
+    loadingDesc: t("about.loading.desc"),
+    loadError: t("about.loadError"),
+    headerLabel: t("about.header.label"),
+    headerTitle: t("about.header.title"),
+    headerDesc: t("about.header.desc"),
+    siteName: t("about.siteName"),
+    version: t("about.version"),
+    buildHash: t("about.buildHash"),
+    siteOverviewLabel: t("about.siteOverview.label"),
+    siteOverviewTitle: t("about.siteOverview.title"),
+    siteOverviewDesc: t("about.siteOverview.desc"),
+    desc: t("about.desc"),
+    theme: t("about.theme"),
+    privateSite: t("about.privateSite"),
+    oauth: t("about.oauth"),
+    recordPreserve: t("about.recordPreserve"),
+    pingRecordPreserve: t("about.pingRecordPreserve"),
+    enabled: t("about.enabled"),
+    disabled: t("about.disabled"),
+    hours: t("about.hours"),
+    ossLabel: t("about.oss.label"),
+    ossTitle: t("about.oss.title"),
+    ossDesc: t("about.oss.desc"),
+    mitGroup: t("about.group.mit"),
+    goGroup: t("about.group.go"),
+  };
 
   const licenseGroups = [
     {
@@ -116,22 +89,13 @@ export function AboutPage() {
           <CardDescription className="mt-2">{copy.headerDesc}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.siteName}</div>
-            <div className="mt-2 text-lg font-semibold text-foreground">{publicInfo?.sitename || "wait"}</div>
-          </div>
-          <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.version}</div>
-            <div className="mt-2 text-lg font-semibold text-foreground">{version?.version || "unknown"}</div>
-          </div>
-          <div className="rounded-2xl border border-border/60 bg-background/70 p-4 sm:col-span-2 lg:col-span-1">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.buildHash}</div>
-            <div className="mt-2 font-mono text-sm font-semibold text-foreground">{version?.hash || "unknown"}</div>
-          </div>
+          <StatCard label={copy.siteName} valueClassName="text-lg">{publicInfo?.sitename || "wait"}</StatCard>
+          <StatCard label={copy.version} valueClassName="text-lg">{version?.version || "unknown"}</StatCard>
+          <StatCard label={copy.buildHash} valueClassName="font-mono text-sm" className="sm:col-span-2 lg:col-span-1">{version?.hash || "unknown"}</StatCard>
         </CardContent>
       </Card>
 
-      {error ? <div className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div> : null}
+      {error ? <AlertBanner variant="error">{error}</AlertBanner> : null}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
         <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
@@ -152,10 +116,7 @@ export function AboutPage() {
               { label: copy.recordPreserve, value: typeof publicInfo?.record_preserve_time === "number" ? `${publicInfo.record_preserve_time} ${copy.hours}` : "—" },
               { label: copy.pingRecordPreserve, value: typeof publicInfo?.ping_record_preserve_time === "number" ? `${publicInfo.ping_record_preserve_time} ${copy.hours}` : "—" },
             ].map((item) => (
-              <div key={item.label} className="rounded-2xl border border-border/60 bg-background/70 p-4">
-                <div className="text-[11px] uppercase tracking-[0.2em] text-muted-foreground">{item.label}</div>
-                <div className="mt-2 text-sm font-semibold text-foreground">{item.value}</div>
-              </div>
+              <StatCardSmall key={item.label} label={item.label} value={item.value} />
             ))}
           </CardContent>
         </Card>

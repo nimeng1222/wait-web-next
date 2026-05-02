@@ -12,7 +12,7 @@ type HomeNodeGridProps = {
 const defaultRates: RateMap = { CNY: 1 };
 
 export function HomeNodeGrid({ nodes, liveData }: HomeNodeGridProps) {
-  const { lang } = useLang();
+  const { t } = useLang();
   const onlineSet = new Set(liveData.online);
   const [rates, setRates] = useState<RateMap>(defaultRates);
   const needsFxRates = useMemo(
@@ -40,7 +40,7 @@ export function HomeNodeGrid({ nodes, liveData }: HomeNodeGridProps) {
   }, [needsFxRates]);
 
   if (nodes.length === 0) {
-    return <section className="empty-card">{lang === "zh" ? "暂无节点数据" : "No node data"}</section>;
+    return <section className="empty-card">{t("home.grid.empty")}</section>;
   }
 
   return (

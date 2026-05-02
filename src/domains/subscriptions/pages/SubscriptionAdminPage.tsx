@@ -3,24 +3,17 @@ import { CreditCard, Pencil, Plus, Trash2 } from "lucide-react";
 
 import { ApiError } from "@/shared/utils/http";
 import { useLang } from "@/shared/i18n/LangProvider";
+import { AlertBanner } from "@/shared/ui/AlertBanner";
 import { Badge } from "@/shared/ui/Badge";
 import { Button } from "@/shared/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
+import { EmptyState } from "@/shared/ui/EmptyState";
 import { ResponsiveDataView } from "@/shared/ui/ResponsiveDataView";
 import { ResponsiveDialog } from "@/shared/ui/ResponsiveDialog";
+import { StatCard } from "@/shared/ui/StatCard";
 import { useSubscriptions } from "../hooks/useSubscriptions";
 import { emptySubscriptionForm, type CurrencyStat, type Subscription, type SubscriptionFormData } from "../types";
 import { formatBillingCycle, formatDate, getRenewalStatus } from "../utils";
-
-function StatCard({ title, value, subtitle }: { title: string; value: string; subtitle?: string }) {
-  return (
-    <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-      <div className="text-xs uppercase tracking-wide text-muted-foreground">{title}</div>
-      <div className="mt-2 text-2xl font-semibold text-foreground">{value}</div>
-      {subtitle ? <div className="mt-1 text-xs text-muted-foreground">{subtitle}</div> : null}
-    </div>
-  );
-}
 
 function RenewalBadge({ status, copy }: { status: ReturnType<typeof getRenewalStatus>; copy: { [key: string]: string } }) {
   if (status === "expired") return <Badge className="bg-red-500/10 text-red-600 dark:text-red-400">{copy.statusExpired}</Badge>;
@@ -99,7 +92,7 @@ function SubscriptionDialog({
             <input type="checkbox" checked={form.auto_renewal} onChange={(event) => setForm((prev) => ({ ...prev, auto_renewal: event.target.checked }))} className="h-4 w-4" />
           </label>
 
-          {error ? <div className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div> : null}
+          {error ? <AlertBanner variant="error">{error}</AlertBanner> : null}
 
           <div className="grid gap-2 sm:flex sm:justify-end">
             <Button variant="outline" type="button" onClick={onClose} disabled={submitting}>{copy.btnCancel}</Button>
@@ -111,120 +104,62 @@ function SubscriptionDialog({
 }
 
 export function SubscriptionAdminPage() {
-  const { lang } = useLang();
-  const copy = useMemo(() => (
-    lang === "zh"
-      ? {
-        pageTitle: "订阅续费管理",
-        pageDesc: "保留订阅功能语义与真实 CRUD，只统一到新的 dashboard 视觉语言。",
-        loadingDesc: "正在加载订阅管理数据。",
-        addBtn: "新增订阅",
-        sectionLabel: "Subscription",
-        tableSectionLabel: "Subscription Table",
-        tableTitle: "订阅列表",
-        tableDesc: "支持编辑、删除、自动续费开关与到期状态展示。",
-        expiredAlert: (n: number) => `${n} 个订阅已过期`,
-        expiringAlert: (n: number) => `${n} 个订阅将在 7 天内续费`,
-        totalSubs: "总订阅数",
-        expiringSoon: "即将续费",
-        expired: "已过期",
-        monthlyCost: (c: string) => `${c} 月成本`,
-        yearlyCost: (c: string) => `年成本 ${c}`,
-        thName: "订阅名称",
-        thPlan: "套餐名称",
-        thPrice: "续费价格",
-        thCycle: "计费周期",
-        thAutoRenew: "自动续费",
-        thNextRenewal: "下次续费",
-        thStatus: "状态",
-        thActions: "操作",
-        emptyDash: "—",
-        on: "开启",
-        off: "关闭",
-        edit: "编辑",
-        delete: "删除",
-        emptyTable: "暂无订阅数据",
-        dialogEditTitle: "编辑订阅",
-        dialogCreateTitle: "新增订阅",
-        dialogDesc: "保留当前订阅管理语义，接入真实 CRUD。",
-        dialogClose: "关闭",
-        fieldSubName: "订阅名称",
-        fieldPlanName: "套餐名称",
-        fieldPrice: "续费价格",
-        fieldCurrency: "币种",
-        fieldCycle: "计费周期（天）",
-        fieldNextRenewal: "下次续费",
-        autoRenewLabel: "自动续费",
-        autoRenewDesc: "到期后自动按计费周期顺延下一次续费时间",
-        btnCancel: "取消",
-        btnSave: "保存修改",
-        btnCreate: "创建订阅",
-        saving: "保存中...",
-        errEmptyName: "订阅名称不能为空",
-        errInvalidPrice: "续费价格必须是有效的非负数字",
-        errInvalidCycle: "计费周期必须是有效数字",
-        errSaveFailed: "保存失败",
-        confirmDelete: (name: string) => `确定要删除订阅 "${name}" 吗？此操作不可撤销。`,
-        statusExpired: "已过期",
-        statusExpiring: "即将续费",
-        statusNormal: "正常",
-      }
-      : {
-        pageTitle: "Subscription Management",
-        pageDesc: "Retains subscription CRUD semantics with unified dashboard design language.",
-        loadingDesc: "Loading subscription management data.",
-        addBtn: "Add Subscription",
-        sectionLabel: "Subscription",
-        tableSectionLabel: "Subscription Table",
-        tableTitle: "Subscriptions",
-        tableDesc: "Edit, delete, auto-renewal toggle, and expiry status.",
-        expiredAlert: (n: number) => `${n} subscription(s) expired`,
-        expiringAlert: (n: number) => `${n} subscription(s) expiring within 7 days`,
-        totalSubs: "Total",
-        expiringSoon: "Expiring Soon",
-        expired: "Expired",
-        monthlyCost: (c: string) => `${c} Monthly`,
-        yearlyCost: (c: string) => `Yearly ${c}`,
-        thName: "Name",
-        thPlan: "Plan",
-        thPrice: "Price",
-        thCycle: "Billing Cycle",
-        thAutoRenew: "Auto Renew",
-        thNextRenewal: "Next Renewal",
-        thStatus: "Status",
-        thActions: "Actions",
-        emptyDash: "—",
-        on: "On",
-        off: "Off",
-        edit: "Edit",
-        delete: "Delete",
-        emptyTable: "No subscriptions yet",
-        dialogEditTitle: "Edit Subscription",
-        dialogCreateTitle: "Add Subscription",
-        dialogDesc: "Manage subscription with full CRUD support.",
-        dialogClose: "Close",
-        fieldSubName: "Subscription Name",
-        fieldPlanName: "Plan Name",
-        fieldPrice: "Renewal Price",
-        fieldCurrency: "Currency",
-        fieldCycle: "Billing Cycle (days)",
-        fieldNextRenewal: "Next Renewal",
-        autoRenewLabel: "Auto Renewal",
-        autoRenewDesc: "Automatically extend the next renewal by the billing cycle upon expiry",
-        btnCancel: "Cancel",
-        btnSave: "Save Changes",
-        btnCreate: "Create Subscription",
-        saving: "Saving...",
-        errEmptyName: "Subscription name is required",
-        errInvalidPrice: "Renewal price must be a valid non-negative number",
-        errInvalidCycle: "Billing cycle must be a valid number",
-        errSaveFailed: "Save failed",
-        confirmDelete: (name: string) => `Are you sure you want to delete "${name}"? This cannot be undone.`,
-        statusExpired: "Expired",
-        statusExpiring: "Expiring Soon",
-        statusNormal: "Active",
-      }
-  ), [lang]);
+  const { t } = useLang();
+  const copy = useMemo(() => ({
+    pageTitle: t("subscriptionAdmin.pageTitle"),
+    pageDesc: t("subscriptionAdmin.pageDesc"),
+    loadingDesc: t("subscriptionAdmin.loadingDesc"),
+    addBtn: t("subscriptionAdmin.addBtn"),
+    sectionLabel: t("subscriptionAdmin.sectionLabel"),
+    tableSectionLabel: t("subscriptionAdmin.tableSectionLabel"),
+    tableTitle: t("subscriptionAdmin.tableTitle"),
+    tableDesc: t("subscriptionAdmin.tableDesc"),
+    expiredAlert: (n: number) => t("subscriptionAdmin.expiredAlert").replace("{n}", String(n)),
+    expiringAlert: (n: number) => t("subscriptionAdmin.expiringAlert").replace("{n}", String(n)),
+    totalSubs: t("subscriptionAdmin.totalSubs"),
+    expiringSoon: t("subscriptionAdmin.expiringSoon"),
+    expired: t("subscriptionAdmin.expired"),
+    monthlyCost: (c: string) => t("subscriptionAdmin.monthlyCost").replace("{c}", String(c)),
+    yearlyCost: (c: string) => t("subscriptionAdmin.yearlyCost").replace("{c}", String(c)),
+    thName: t("subscriptionAdmin.thName"),
+    thPlan: t("subscriptionAdmin.thPlan"),
+    thPrice: t("subscriptionAdmin.thPrice"),
+    thCycle: t("subscriptionAdmin.thCycle"),
+    thAutoRenew: t("subscriptionAdmin.thAutoRenew"),
+    thNextRenewal: t("subscriptionAdmin.thNextRenewal"),
+    thStatus: t("subscriptionAdmin.thStatus"),
+    thActions: t("subscriptionAdmin.thActions"),
+    emptyDash: t("subscriptionAdmin.emptyDash"),
+    on: t("subscriptionAdmin.on"),
+    off: t("subscriptionAdmin.off"),
+    edit: t("subscriptionAdmin.edit"),
+    delete: t("subscriptionAdmin.delete"),
+    emptyTable: t("subscriptionAdmin.emptyTable"),
+    dialogEditTitle: t("subscriptionAdmin.dialogEditTitle"),
+    dialogCreateTitle: t("subscriptionAdmin.dialogCreateTitle"),
+    dialogDesc: t("subscriptionAdmin.dialogDesc"),
+    dialogClose: t("subscriptionAdmin.dialogClose"),
+    fieldSubName: t("subscriptionAdmin.fieldSubName"),
+    fieldPlanName: t("subscriptionAdmin.fieldPlanName"),
+    fieldPrice: t("subscriptionAdmin.fieldPrice"),
+    fieldCurrency: t("subscriptionAdmin.fieldCurrency"),
+    fieldCycle: t("subscriptionAdmin.fieldCycle"),
+    fieldNextRenewal: t("subscriptionAdmin.fieldNextRenewal"),
+    autoRenewLabel: t("subscriptionAdmin.autoRenewLabel"),
+    autoRenewDesc: t("subscriptionAdmin.autoRenewDesc"),
+    btnCancel: t("subscriptionAdmin.btnCancel"),
+    btnSave: t("subscriptionAdmin.btnSave"),
+    btnCreate: t("subscriptionAdmin.btnCreate"),
+    saving: t("subscriptionAdmin.saving"),
+    errEmptyName: t("subscriptionAdmin.errEmptyName"),
+    errInvalidPrice: t("subscriptionAdmin.errInvalidPrice"),
+    errInvalidCycle: t("subscriptionAdmin.errInvalidCycle"),
+    errSaveFailed: t("subscriptionAdmin.errSaveFailed"),
+    confirmDelete: (name: string) => t("subscriptionAdmin.confirmDelete").replace("{name}", String(name)),
+    statusExpired: t("subscriptionAdmin.statusExpired"),
+    statusExpiring: t("subscriptionAdmin.statusExpiring"),
+    statusNormal: t("subscriptionAdmin.statusNormal"),
+  }), [t]);
   const { subscriptions, stats, loading, error, create, update, remove } = useSubscriptions();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Subscription | null>(null);
@@ -373,19 +308,22 @@ export function SubscriptionAdminPage() {
         <CardContent className="grid gap-4">
           {(expiredCount > 0 || expiringCount > 0) ? (
             <div className="grid gap-3 md:grid-cols-2">
-              {expiredCount > 0 ? <div className="rounded-2xl border border-red-500/20 bg-red-500/5 px-4 py-3 text-sm text-red-600 dark:text-red-400">{copy.expiredAlert(expiredCount)}</div> : null}
-              {expiringCount > 0 ? <div className="rounded-2xl border border-amber-500/20 bg-amber-500/5 px-4 py-3 text-sm text-amber-600 dark:text-amber-400">{copy.expiringAlert(expiringCount)}</div> : null}
+              {expiredCount > 0 ? <AlertBanner variant="error">{copy.expiredAlert(expiredCount)}</AlertBanner> : null}
+              {expiringCount > 0 ? <AlertBanner variant="warning">{copy.expiringAlert(expiringCount)}</AlertBanner> : null}
             </div>
           ) : null}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             {summaryCards.map((card) => (
-              <StatCard key={`${card.title}-${card.value}`} title={card.title} value={card.value} subtitle={card.subtitle} />
+              <StatCard key={`${card.title}-${card.value}`} label={card.title}>
+                {card.value}
+                {card.subtitle ? <div className="mt-1 text-xs font-normal text-muted-foreground">{card.subtitle}</div> : null}
+              </StatCard>
             ))}
           </div>
         </CardContent>
       </Card>
 
-      {error ? <div className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div> : null}
+      {error ? <AlertBanner variant="error">{error}</AlertBanner> : null}
 
       <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
         <CardHeader>
@@ -435,7 +373,7 @@ export function SubscriptionAdminPage() {
                   );
                 })}
                 {subscriptions.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-border/60 px-4 py-12 text-center text-sm text-muted-foreground">{copy.emptyTable}</div>
+                  <EmptyState>{copy.emptyTable}</EmptyState>
                 ) : null}
               </div>
             )}

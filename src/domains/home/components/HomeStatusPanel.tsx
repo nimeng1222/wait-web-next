@@ -52,7 +52,7 @@ function getStatusValue(key: (typeof statusCards)[number]["key"], props: HomeSta
 }
 
 export function HomeStatusPanel(props: HomeStatusPanelProps) {
-  const { lang } = useLang();
+  const { t } = useLang();
   const [currentTime, setCurrentTime] = useState(() => new Date().toLocaleTimeString());
 
   useEffect(() => {
@@ -65,15 +65,13 @@ export function HomeStatusPanel(props: HomeStatusPanelProps) {
     };
   }, []);
 
-  const cards = lang === "zh"
-    ? statusCards.map((card, index) => ({
-        ...card,
-        label: ["当前时间", "在线节点", "在线地区", "总流量", "实时网速"][index] || card.label,
-      }))
-    : statusCards.map((card, index) => ({
-        ...card,
-        label: ["Current time", "Online nodes", "Online regions", "Traffic", "Realtime speed"][index] || card.label,
-      }));
+  const cards = [
+    { ...statusCards[0], label: t("home.status.currentTime") },
+    { ...statusCards[1], label: t("home.status.onlineNodes") },
+    { ...statusCards[2], label: t("home.status.onlineRegions") },
+    { ...statusCards[3], label: t("home.status.traffic") },
+    { ...statusCards[4], label: t("home.status.realtimeSpeed") },
+  ];
 
   return (
     <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">

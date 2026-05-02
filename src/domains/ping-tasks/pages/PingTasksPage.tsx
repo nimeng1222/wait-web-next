@@ -3,11 +3,14 @@ import { ListChecks, Plus, Settings2, Trash2 } from "lucide-react";
 
 import { ApiError } from "@/shared/utils/http";
 import { useLang } from "@/shared/i18n/LangProvider";
+import { AlertBanner } from "@/shared/ui/AlertBanner";
 import { Button } from "@/shared/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
+import { EmptyState } from "@/shared/ui/EmptyState";
 import { LoadingView } from "@/shared/ui/LoadingView";
 import { ResponsiveDataView } from "@/shared/ui/ResponsiveDataView";
 import { ResponsiveDialog } from "@/shared/ui/ResponsiveDialog";
+import { StatCardSmall } from "@/shared/ui/StatCard";
 import { useNodeDirectory } from "@/domains/home/hooks/useHomeNodes";
 import { usePingTasks } from "../hooks/usePingTasks";
 import type { PingTask, PingTaskForm } from "../types";
@@ -33,116 +36,57 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-function DetailTile({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-      <div className="text-[11px] uppercase tracking-[0.2em] text-muted-foreground">{label}</div>
-      <div className="mt-2 break-words text-sm font-semibold text-foreground">{value}</div>
-    </div>
-  );
-}
-
 export function PingTasksPage() {
-  const { lang } = useLang();
-  const copy = lang === "zh"
-    ? {
-        loadingTitle: "正在加载 Ping 任务",
-        loadingDesc: "正在读取 Ping 任务和节点列表。",
-        sectionLabel: "Ping Tasks",
-        pageTitle: "Ping 任务",
-        pageDesc: "管理任务列表、新增、编辑、删除与节点绑定。",
-        addBtn: "新增任务",
-        totalTasks: "任务总数",
-        totalNodes: "节点总数",
-        detailPanel: "当前详情面板",
-        noTask: "暂无任务",
-        taskListTitle: "任务列表",
-        taskListDesc: "点击行查看详情，保留原有真实 CRUD 行为。",
-        thName: "名称",
-        thType: "类型",
-        thTarget: "目标",
-        thNodes: "节点数",
-        thInterval: "间隔",
-        thActions: "操作",
-        edit: "编辑",
-        delete: "删除",
-        emptyTable: "暂无 Ping 任务",
-        taskDetailSectionLabel: "Task Detail",
-        taskDetailTitle: "任务详情",
-        taskDetailDesc: "查看目标、间隔和绑定节点。",
-        detailName: "名称",
-        detailType: "类型",
-        detailTarget: "目标",
-        detailInterval: "间隔",
-        detailNodes: "绑定节点",
-        emptyDetail: "暂无详情",
-        dialogEditTitle: "编辑任务",
-        dialogCreateTitle: "新增任务",
-        dialogDesc: "支持 ICMP / TCP / HTTP 任务的基础字段和节点绑定。",
-        dialogClose: "关闭",
-        fieldName: "任务名称",
-        fieldType: "类型",
-        fieldTarget: "目标",
-        fieldInterval: "间隔（秒）",
-        bindNodesTitle: "绑定节点",
-        bindNodesDesc: "勾选需要执行该 Ping 任务的节点。",
-        btnCancel: "取消",
-        btnSave: "保存任务",
-        btnCreate: "创建任务",
-        saving: "保存中...",
-        errSaveFailed: "保存 Ping 任务失败",
-        errDeleteFailed: "删除 Ping 任务失败",
-        confirmDelete: (name: string) => `确定删除 Ping 任务 "${name}" 吗？`,
-      }
-    : {
-        loadingTitle: "Loading Ping Tasks",
-        loadingDesc: "Reading ping tasks and node list.",
-        sectionLabel: "Ping Tasks",
-        pageTitle: "Ping Tasks",
-        pageDesc: "Manage tasks, create, edit, delete, and node binding.",
-        addBtn: "Add Task",
-        totalTasks: "Total Tasks",
-        totalNodes: "Total Nodes",
-        detailPanel: "Detail Panel",
-        noTask: "No tasks",
-        taskListTitle: "Task List",
-        taskListDesc: "Click a row to view details.",
-        thName: "Name",
-        thType: "Type",
-        thTarget: "Target",
-        thNodes: "Nodes",
-        thInterval: "Interval",
-        thActions: "Actions",
-        edit: "Edit",
-        delete: "Delete",
-        emptyTable: "No ping tasks yet",
-        taskDetailSectionLabel: "Task Detail",
-        taskDetailTitle: "Task Detail",
-        taskDetailDesc: "View target, interval, and bound nodes.",
-        detailName: "Name",
-        detailType: "Type",
-        detailTarget: "Target",
-        detailInterval: "Interval",
-        detailNodes: "Bound Nodes",
-        emptyDetail: "No detail available",
-        dialogEditTitle: "Edit Task",
-        dialogCreateTitle: "Add Task",
-        dialogDesc: "Basic fields and node binding for ICMP / TCP / HTTP tasks.",
-        dialogClose: "Close",
-        fieldName: "Task Name",
-        fieldType: "Type",
-        fieldTarget: "Target",
-        fieldInterval: "Interval (seconds)",
-        bindNodesTitle: "Bound Nodes",
-        bindNodesDesc: "Select nodes to run this ping task on.",
-        btnCancel: "Cancel",
-        btnSave: "Save Task",
-        btnCreate: "Create Task",
-        saving: "Saving...",
-        errSaveFailed: "Failed to save ping task",
-        errDeleteFailed: "Failed to delete ping task",
-        confirmDelete: (name: string) => `Delete ping task "${name}"?`,
-      };
+  const { t } = useLang();
+    const copy = {
+    loadingTitle: t("pingTasks.loadingTitle"),
+    loadingDesc: t("pingTasks.loadingDesc"),
+    sectionLabel: t("pingTasks.sectionLabel"),
+    pageTitle: t("pingTasks.pageTitle"),
+    pageDesc: t("pingTasks.pageDesc"),
+    addBtn: t("pingTasks.addBtn"),
+    totalTasks: t("pingTasks.totalTasks"),
+    totalNodes: t("pingTasks.totalNodes"),
+    detailPanel: t("pingTasks.detailPanel"),
+    noTask: t("pingTasks.noTask"),
+    taskListTitle: t("pingTasks.taskListTitle"),
+    taskListDesc: t("pingTasks.taskListDesc"),
+    thName: t("pingTasks.thName"),
+    thType: t("pingTasks.thType"),
+    thTarget: t("pingTasks.thTarget"),
+    thNodes: t("pingTasks.thNodes"),
+    thInterval: t("pingTasks.thInterval"),
+    thActions: t("pingTasks.thActions"),
+    edit: t("pingTasks.edit"),
+    delete: t("pingTasks.delete"),
+    emptyTable: t("pingTasks.emptyTable"),
+    taskDetailSectionLabel: t("pingTasks.taskDetailSectionLabel"),
+    taskDetailTitle: t("pingTasks.taskDetailTitle"),
+    taskDetailDesc: t("pingTasks.taskDetailDesc"),
+    detailName: t("pingTasks.detailName"),
+    detailType: t("pingTasks.detailType"),
+    detailTarget: t("pingTasks.detailTarget"),
+    detailInterval: t("pingTasks.detailInterval"),
+    detailNodes: t("pingTasks.detailNodes"),
+    emptyDetail: t("pingTasks.emptyDetail"),
+    dialogEditTitle: t("pingTasks.dialogEditTitle"),
+    dialogCreateTitle: t("pingTasks.dialogCreateTitle"),
+    dialogDesc: t("pingTasks.dialogDesc"),
+    dialogClose: t("pingTasks.dialogClose"),
+    fieldName: t("pingTasks.fieldName"),
+    fieldType: t("pingTasks.fieldType"),
+    fieldTarget: t("pingTasks.fieldTarget"),
+    fieldInterval: t("pingTasks.fieldInterval"),
+    bindNodesTitle: t("pingTasks.bindNodesTitle"),
+    bindNodesDesc: t("pingTasks.bindNodesDesc"),
+    btnCancel: t("pingTasks.btnCancel"),
+    btnSave: t("pingTasks.btnSave"),
+    btnCreate: t("pingTasks.btnCreate"),
+    saving: t("pingTasks.saving"),
+    errSaveFailed: t("pingTasks.errSaveFailed"),
+    errDeleteFailed: t("pingTasks.errDeleteFailed"),
+    confirmDelete: (name: string) => t("pingTasks.confirmDelete").replace("{name}", name),
+  };
   const { nodes, loading: nodesLoading } = useNodeDirectory();
   const { tasks, loading, error, busy, create, update, remove } = usePingTasks();
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -232,23 +176,14 @@ export function PingTasksPage() {
           </Button>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.totalTasks}</div>
-            <div className="mt-2 text-2xl font-semibold text-foreground">{tasks.length}</div>
-          </div>
-          <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.totalNodes}</div>
-            <div className="mt-2 text-2xl font-semibold text-foreground">{nodes.length}</div>
-          </div>
-          <div className="rounded-2xl border border-border/60 bg-background/70 p-4 sm:col-span-2 lg:col-span-1">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.detailPanel}</div>
-            <div className="mt-2 text-sm font-semibold text-foreground">{selectedTask?.name || copy.noTask}</div>
-          </div>
+          <StatCardSmall label={copy.totalTasks} value={String(tasks.length)} />
+          <StatCardSmall label={copy.totalNodes} value={String(nodes.length)} />
+          <StatCardSmall label={copy.detailPanel} value={selectedTask?.name || copy.noTask} className="sm:col-span-2 lg:col-span-1" />
         </CardContent>
       </Card>
 
-      {error ? <div className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div> : null}
-      {submitError ? <div className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{submitError}</div> : null}
+      {error ? <AlertBanner variant="error">{error}</AlertBanner> : null}
+      {submitError ? <AlertBanner variant="error">{submitError}</AlertBanner> : null}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
@@ -318,7 +253,7 @@ export function PingTasksPage() {
                     </div>
                   ))}
                   {tasks.length === 0 ? (
-                    <div className="rounded-2xl border border-dashed border-border/60 px-4 py-12 text-center text-sm text-muted-foreground">{copy.emptyTable}</div>
+                    <EmptyState>{copy.emptyTable}</EmptyState>
                   ) : null}
                 </div>
               )}
@@ -403,14 +338,14 @@ export function PingTasksPage() {
           <CardContent>
             {selectedTask ? (
               <div className="grid gap-3">
-                <DetailTile label={copy.detailName} value={selectedTask.name} />
-                <DetailTile label={copy.detailType} value={selectedTask.type} />
-                <DetailTile label={copy.detailTarget} value={selectedTask.target} />
-                <DetailTile label={copy.detailInterval} value={`${selectedTask.interval}s`} />
-                <DetailTile label={copy.detailNodes} value={selectedTask.clients?.length ? selectedTask.clients.map((uuid) => buildClientLabel(uuid, nodes)).join(", ") : "—"} />
+                <StatCardSmall label={copy.detailName} value={selectedTask.name} />
+                <StatCardSmall label={copy.detailType} value={selectedTask.type} />
+                <StatCardSmall label={copy.detailTarget} value={selectedTask.target} />
+                <StatCardSmall label={copy.detailInterval} value={`${selectedTask.interval}s`} />
+                <StatCardSmall label={copy.detailNodes} value={selectedTask.clients?.length ? selectedTask.clients.map((uuid) => buildClientLabel(uuid, nodes)).join(", ") : "—"} />
               </div>
             ) : (
-              <div className="rounded-2xl border border-dashed border-border/60 px-4 py-12 text-center text-sm text-muted-foreground">{copy.emptyDetail}</div>
+              <EmptyState>{copy.emptyDetail}</EmptyState>
             )}
           </CardContent>
         </Card>

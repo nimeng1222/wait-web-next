@@ -7,17 +7,15 @@ export type ClientBrief = {
 
 export type ConnectionStatus = "idle" | "connecting" | "connected" | "closed" | "error";
 
-export function statusLabel(status: ConnectionStatus, lang: "zh" | "en") {
-  const copy = lang === "zh"
-    ? { connecting: "连接中", connected: "已连接", closed: "已断开", error: "连接错误", idle: "未连接" }
-    : { connecting: "Connecting", connected: "Connected", closed: "Disconnected", error: "Connection Error", idle: "Not Connected" };
-  switch (status) {
-    case "connecting": return copy.connecting;
-    case "connected": return copy.connected;
-    case "closed": return copy.closed;
-    case "error": return copy.error;
-    default: return copy.idle;
-  }
+export function statusLabel(status: ConnectionStatus, langOrT: "zh" | "en" | ((key: string) => string)) {
+  const copy: Record<ConnectionStatus, string> = {
+    connecting: typeof langOrT === "function" ? langOrT("terminal.status.connecting") : langOrT === "zh" ? "\xe8\xbf\x9e\xe6\x8e\xa5\xe4\xb8\xad" : "Connecting",
+    connected: typeof langOrT === "function" ? langOrT("terminal.status.connected") : langOrT === "zh" ? "\xe5\xb7\xb2\xe8\xbf\x9e\xe6\x8e\xa5" : "Connected",
+    closed: typeof langOrT === "function" ? langOrT("terminal.status.closed") : langOrT === "zh" ? "\xe5\xb7\xb2\xe6\x96\xad\xe5\xbc\x80" : "Disconnected",
+    error: typeof langOrT === "function" ? langOrT("terminal.status.error") : langOrT === "zh" ? "\xe8\xbf\x9e\xe6\x8e\xa5\xe9\x94\x99\xe8\xaf\xaf" : "Connection Error",
+    idle: typeof langOrT === "function" ? langOrT("terminal.status.idle") : langOrT === "zh" ? "\xe6\x9c\xaa\xe8\xbf\x9e\xe6\x8e\xa5" : "Not Connected",
+  };
+  return copy[status];
 }
 
 export function nowTime() {
@@ -41,22 +39,15 @@ export function shouldAutoReconnectByCloseCode(code: number) {
   return true;
 }
 
-export function describeTerminalCloseCode(code: number, lang: "zh" | "en") {
-  const messages = lang === "zh"
-    ? {
-      4000: "被控端连接超时，服务端已关闭本次终端会话",
-      4008: "终端空闲超时，服务端已关闭本次会话",
-      4009: "终端会话超过最大时长，服务端已关闭本次会话",
-      4010: "终端会话触发并发限制，服务端已拒绝本次连接",
-    }
-    : {
-      4000: "Agent connection timed out, and the server closed this terminal session",
-      4008: "Terminal idle timeout reached, and the server closed this session",
-      4009: "Terminal session exceeded the maximum duration, and the server closed this session",
-      4010: "Terminal session limit reached, and the server rejected this connection",
-    };
-
-  return messages[code as keyof typeof messages] ?? null;
+export function describeTerminalCloseCode(code: number, langOrT: "zh" | "en" | ((key: string) => string)) {
+  const isZh = typeof langOrT === "function" ? langOrT("common.locale") === "zh" : langOrT === "zh";
+  const messages: Record<number, string> = {
+    4000: isZh ? "\xe8\xa2\xab\xe6\x8e\xa7\xe7\xab\xaf\xe8\xbf\x9e\xe6\x8e\xa5\xe8\xb6\x85\xe6\x97\xb6\xef\xbc\x8c\xe6\x9c\x8d\xe5\x8a\xa1\xe7\xab\xaf\xe5\xb7\xb2\xe5\x85\xb3\xe9\x97\xa8\xe6\x9c\xac\xe6\xac\xa1\xe7\xbb\x88\xe7\xab\xaf\xe4\xbc\x9a\xe8\xaf\x9d" : "Agent connection timed out, and the server closed this terminal session",
+    4008: isZh ? "\xe7\xbb\x88\xe7\xab\xaf\xe7\xa9\xba\xe9\x97\xb2\xe8\xb6\x85\xe6\x97\xb6\xef\xbc\x8c\xe6\x9c\x8d\xe5\x8a\xa1\xe7\xab\xaf\xe5\xb7\xb2\xe5\x85\xb3\xe9\x97\xa8\xe6\x9c\xac\xe6\xac\xa1\xe4\xbc\x9a\xe8\xaf\x9d" : "Terminal idle timeout reached, and the server closed this session",
+    4009: isZh ? "\xe7\xbb\x88\xe7\xab\xaf\xe4\xbc\x9a\xe8\xaf\x9d\xe8\xb6\x85\xe8\xbf\x87\xe6\x9c\x80\xe5\xa4\xa7\xe6\x97\xb6\xe9\x95\xbf\xef\xbc\x8c\xe6\x9c\x8d\xe5\x8a\xa1\xe7\xab\xaf\xe5\xb7\xb2\xe5\x85\xb3\xe9\x97\xa8\xe6\x9c\xac\xe6\xac\xa1\xe4\xbc\x9a\xe8\xaf\x9d" : "Terminal session exceeded the maximum duration, and the server closed this session",
+    4010: isZh ? "\xe7\xbb\x88\xe7\xab\xaf\xe4\xbc\x9a\xe8\xaf\x9d\xe8\xa7\xa6\xe5\x8f\x91\xe5\xb9\xb6\xe5\x8f\x91\xe9\x99\x90\xe5\x88\xb6\xef\xbc\x8c\xe6\x9c\x8d\xe5\x8a\xa1\xe7\xab\xaf\xe5\xb7\xb2\xe6\x8b\x92\xe7\xbb\x9d\xe6\x9c\xac\xe6\xac\xa1\xe8\xbf\x9e\xe6\x8e\xa5" : "Terminal session limit reached, and the server rejected this connection",
+  };
+  return messages[code] ?? null;
 }
 
 export function statusBadgeClass(status: ConnectionStatus) {

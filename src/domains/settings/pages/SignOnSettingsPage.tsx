@@ -5,7 +5,9 @@ import { ApiError } from "@/shared/utils/http";
 import { Badge } from "@/shared/ui/Badge";
 import { Button } from "@/shared/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
+import { AlertBanner } from "@/shared/ui/AlertBanner";
 import { LoadingView } from "@/shared/ui/LoadingView";
+import { StatCard } from "@/shared/ui/StatCard";
 import { useLang } from "@/shared/i18n/LangProvider";
 import { useSiteSettings } from "../hooks/useSiteSettings";
 import {
@@ -67,79 +69,43 @@ function ToggleRow({ checked, label, onChange }: { checked: boolean; label: stri
 }
 
 export function SignOnSettingsPage() {
-  const { lang } = useLang();
-  const copy = lang === "zh" ? {
-    loadingTitle: "正在加载登录设置",
-    loadingDesc: "正在读取密码登录、SSO 与 OIDC Provider 配置。",
-    signOnEn: "Sign-On Settings",
-    signOnZh: "登录设置",
-    headerDesc: "管理密码登录、单点登录、OIDC Provider 与 API Key。",
-    passwordLogin: "密码登录",
-    sso: "单点登录",
-    currentProvider: "当前 Provider",
-    disabled: "已禁用",
-    enabled: "已启用",
-    notEnabled: "未启用",
-    loginMethodsEn: "Login Methods",
-    loginMethodsZh: "登录方式",
-    loginMethodsDesc: "控制密码登录与单点登录启用状态。",
-    disablePasswordLogin: "禁用密码登录",
-    enableSso: "启用单点登录",
-    apiKeyEn: "API Key",
-    apiKeyDesc: "保留旧版 API Key 设置入口，可手动输入或生成随机值。",
-    apiKeyLabel: "API Key",
-    apiKeyPlaceholder: "wait-...",
-    generateApiKey: "生成随机 API Key",
-    saving: "保存中...",
-    saveApiKey: "保存 API Key",
-    ssoProviderEn: "SSO Provider",
-    ssoProviderDesc: "动态读取后端暴露的 Provider 字段定义，保存当前消息配置。",
-    oauthCallback: "OAuth 回调地址：",
-    loadingProviderConfig: "正在加载 Provider 配置。",
-    saveProviderConfig: "保存 Provider 配置",
-    providerSaved: (name: string) => `${name} 配置已保存`,
-    saveSignOnFailed: "保存登录设置失败",
-    loadOidcProvidersFailed: "加载 OIDC Provider 列表失败",
-    loadProviderConfigFailed: "加载 Provider 配置失败",
-    saveProviderFailed: "保存 Provider 配置失败",
-    apiKeyMinLength: "API Key 至少需要 12 个字符",
-    pleaseFill: (name: string) => `请填写 ${name}`,
-  } : {
-    loadingTitle: "Loading Sign-On Settings",
-    loadingDesc: "Reading password login, SSO, and OIDC Provider configuration.",
-    signOnEn: "Sign-On Settings",
-    signOnZh: "Sign-On Settings",
-    headerDesc: "Manage password login, single sign-on, OIDC Provider, and API Key.",
-    passwordLogin: "Password Login",
-    sso: "Single Sign-On",
-    currentProvider: "Current Provider",
-    disabled: "Disabled",
-    enabled: "Enabled",
-    notEnabled: "Not Enabled",
-    loginMethodsEn: "Login Methods",
-    loginMethodsZh: "Login Methods",
-    loginMethodsDesc: "Control password login and single sign-on enable status.",
-    disablePasswordLogin: "Disable Password Login",
-    enableSso: "Enable Single Sign-On",
-    apiKeyEn: "API Key",
-    apiKeyDesc: "Legacy API Key settings entry. Enter manually or generate a random value.",
-    apiKeyLabel: "API Key",
-    apiKeyPlaceholder: "wait-...",
-    generateApiKey: "Generate Random API Key",
-    saving: "Saving...",
-    saveApiKey: "Save API Key",
-    ssoProviderEn: "SSO Provider",
-    ssoProviderDesc: "Dynamically read Provider field definitions exposed by the backend and save the current message configuration.",
-    oauthCallback: "OAuth Callback URL: ",
-    loadingProviderConfig: "Loading Provider configuration.",
-    saveProviderConfig: "Save Provider Config",
-    providerSaved: (name: string) => `${name} configuration saved`,
-    saveSignOnFailed: "Failed to save sign-on settings",
-    loadOidcProvidersFailed: "Failed to load OIDC Provider list",
-    loadProviderConfigFailed: "Failed to load Provider configuration",
-    saveProviderFailed: "Failed to save Provider configuration",
-    apiKeyMinLength: "API Key must be at least 12 characters",
-    pleaseFill: (name: string) => `Please fill in ${name}`,
+  const { t } = useLang();
+  const copy = {
+    loadingTitle: t("signOn.loadingTitle"),
+    loadingDesc: t("signOn.loadingDesc"),
+    signOnEn: t("signOn.signOnEn"),
+    signOnZh: t("signOn.signOnZh"),
+    headerDesc: t("signOn.headerDesc"),
+    passwordLogin: t("signOn.passwordLogin"),
+    sso: t("signOn.sso"),
+    currentProvider: t("signOn.currentProvider"),
+    disabled: t("signOn.disabled"),
+    enabled: t("signOn.enabled"),
+    notEnabled: t("signOn.notEnabled"),
+    loginMethodsEn: t("signOn.loginMethodsEn"),
+    loginMethodsZh: t("signOn.loginMethodsZh"),
+    loginMethodsDesc: t("signOn.loginMethodsDesc"),
+    disablePasswordLogin: t("signOn.disablePasswordLogin"),
+    enableSso: t("signOn.enableSso"),
+    apiKeyEn: t("signOn.apiKeyEn"),
+    apiKeyDesc: t("signOn.apiKeyDesc"),
+    apiKeyLabel: t("signOn.apiKeyLabel"),
+    apiKeyPlaceholder: t("signOn.apiKeyPlaceholder"),
+    generateApiKey: t("signOn.generateApiKey"),
+    saving: t("signOn.saving"),
+    saveApiKey: t("signOn.saveApiKey"),
+    ssoProviderEn: t("signOn.ssoProviderEn"),
+    ssoProviderDesc: t("signOn.ssoProviderDesc"),
+    oauthCallback: t("signOn.oauthCallback"),
+    loadingProviderConfig: t("signOn.loadingProviderConfig"),
+    saveProviderConfig: t("signOn.saveProviderConfig"),
+    providerSaved: (name: string) => t("signOn.providerSaved").replace("{name}", name),
+    saveSignOnFailed: t("signOn.saveSignOnFailed"),
+    loadOidcProvidersFailed: t("signOn.loadOidcProvidersFailed"),
+    loadProviderConfigFailed: t("signOn.loadProviderConfigFailed"),
+    saveProviderFailed: t("signOn.saveProviderFailed"),
+    apiKeyMinLength: t("signOn.apiKeyMinLength"),
+    pleaseFill: (name: string) => t("signOn.pleaseFill").replace("{name}", name),
   };
   const { settings, loading, error, saving, save } = useSiteSettings();
   const [apiKey, setApiKey] = useState("");
@@ -307,24 +273,19 @@ export function SignOnSettingsPage() {
           <CardDescription className="mt-2">{copy.headerDesc}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.passwordLogin}</div>
-            <div className="mt-2"><Badge variant={!settings.disable_password_login ? "default" : "outline"}>{settings.disable_password_login ? copy.disabled : copy.enabled}</Badge></div>
-          </div>
-          <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.sso}</div>
-            <div className="mt-2"><Badge variant={settings.o_auth_enabled ? "default" : "outline"}>{settings.o_auth_enabled ? copy.enabled : copy.notEnabled}</Badge></div>
-          </div>
-          <div className="rounded-2xl border border-border/60 bg-background/70 p-4 sm:col-span-2 lg:col-span-1">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.currentProvider}</div>
-            <div className="mt-2 text-sm font-semibold text-foreground">{settings.o_auth_provider || "—"}</div>
-          </div>
+          <StatCard label={copy.passwordLogin}>
+            <Badge variant={!settings.disable_password_login ? "default" : "outline"}>{settings.disable_password_login ? copy.disabled : copy.enabled}</Badge>
+          </StatCard>
+          <StatCard label={copy.sso}>
+            <Badge variant={settings.o_auth_enabled ? "default" : "outline"}>{settings.o_auth_enabled ? copy.enabled : copy.notEnabled}</Badge>
+          </StatCard>
+          <StatCard label={copy.currentProvider} className="sm:col-span-2 lg:col-span-1" valueClassName="text-sm">{settings.o_auth_provider || "—"}</StatCard>
         </CardContent>
       </Card>
 
-      {error ? <div className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div> : null}
-      {submitError ? <div className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{submitError}</div> : null}
-      {actionState ? <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-600 dark:text-emerald-400">{actionState}</div> : null}
+      {error ? <AlertBanner variant="error">{error}</AlertBanner> : null}
+      {submitError ? <AlertBanner variant="error">{submitError}</AlertBanner> : null}
+      {actionState ? <AlertBanner variant="success">{actionState}</AlertBanner> : null}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">

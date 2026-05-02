@@ -6,9 +6,12 @@ import { ApiError } from "@/shared/utils/http";
 import { Badge } from "@/shared/ui/Badge";
 import { Button } from "@/shared/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
+import { AlertBanner } from "@/shared/ui/AlertBanner";
+import { EmptyState } from "@/shared/ui/EmptyState";
 import { LoadingView } from "@/shared/ui/LoadingView";
 import { ResponsiveDataView } from "@/shared/ui/ResponsiveDataView";
 import { ResponsiveDialog } from "@/shared/ui/ResponsiveDialog";
+import { StatCard } from "@/shared/ui/StatCard";
 import { useLang } from "@/shared/i18n/LangProvider";
 import { useSiteSettings } from "@/domains/settings/hooks/useSiteSettings";
 import { AdminClientCreateDialog } from "./AdminClientCreateDialog";
@@ -17,17 +20,17 @@ import { AdminClientUninstallDialog } from "./AdminClientUninstallDialog";
 import { useAdminClients } from "../hooks/useAdminClients";
 import type { AdminClient } from "../types";
 
-function formatBillingCycle(days: number, lang: "zh" | "en"): string {
-  if (days === -1) return lang === "zh" ? "一次性" : "One-time";
-  if (days >= 27 && days <= 32) return lang === "zh" ? "月付" : "Monthly";
-  if (days >= 87 && days <= 95) return lang === "zh" ? "季付" : "Quarterly";
-  if (days >= 175 && days <= 185) return lang === "zh" ? "半年付" : "Semiannual";
-  if (days >= 360 && days <= 370) return lang === "zh" ? "年付" : "Yearly";
-  if (days >= 720 && days <= 750) return lang === "zh" ? "两年付" : "2-year";
-  if (days >= 1080 && days <= 1150) return lang === "zh" ? "三年付" : "3-year";
-  if (days >= 1800 && days <= 1850) return lang === "zh" ? "五年付" : "5-year";
-  if (days > 0) return lang === "zh" ? `${days} 天` : `${days} days`;
-  return lang === "zh" ? "未知" : "Unknown";
+function formatBillingCycle(days: number, t: (key: string) => string): string {
+  if (days === -1) return t("home.card.billingCycle.onetime");
+  if (days >= 27 && days <= 32) return t("home.card.billingCycle.month");
+  if (days >= 87 && days <= 95) return t("home.card.billingCycle.quarter");
+  if (days >= 175 && days <= 185) return t("home.card.billingCycle.halfyear");
+  if (days >= 360 && days <= 370) return t("home.card.billingCycle.year");
+  if (days >= 720 && days <= 750) return t("home.card.billingCycle.years2");
+  if (days >= 1080 && days <= 1150) return t("home.card.billingCycle.years3");
+  if (days >= 1800 && days <= 1850) return t("home.card.billingCycle.years5");
+  if (days > 0) return `${days} ${t("home.table.day")}`;
+  return t("home.table.day") === "天" ? "未知" : "Unknown";
 }
 
 function formatDateParts(date: Date) {
@@ -69,14 +72,14 @@ function parseDateInputValue(value: string) {
   return date;
 }
 
-function formatDisplayDate(value: string | null | undefined, lang: "zh" | "en") {
+function formatDisplayDate(value: string | null | undefined, t: (key: string) => string) {
   if (!value) return "—";
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) {
     const dateOnly = formatDateInputValue(value);
     return dateOnly || "—";
   }
-  return parsed.toLocaleDateString(lang === "zh" ? "zh-CN" : "en-US", {
+  return parsed.toLocaleDateString(t("common.locale") === "zh" ? "zh-CN" : "en-US", {
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -108,88 +111,6 @@ function calculateDerivedExpiryDate(purchaseDate: string, billingCycle: number) 
 
   return formatDateParts(derived);
 }
-
-type BillingCycleOption = { label: string; days: number };
-
-const BILLING_OPTIONS_ZH: BillingCycleOption[] = [
-  { label: "一次性", days: -1 },
-  { label: "月付（30天）", days: 30 },
-  { label: "季付（90天）", days: 90 },
-  { label: "半年付（180天）", days: 180 },
-  { label: "年付（365天）", days: 365 },
-  { label: "两年付（730天）", days: 730 },
-  { label: "三年付（1095天）", days: 1095 },
-  { label: "五年付（1825天）", days: 1825 },
-];
-
-const BILLING_OPTIONS_EN: BillingCycleOption[] = [
-  { label: "One-time", days: -1 },
-  { label: "Monthly (30d)", days: 30 },
-  { label: "Quarterly (90d)", days: 90 },
-  { label: "Semiannual (180d)", days: 180 },
-  { label: "Yearly (365d)", days: 365 },
-  { label: "2-year (730d)", days: 730 },
-  { label: "3-year (1095d)", days: 1095 },
-  { label: "5-year (1825d)", days: 1825 },
-];
-
-const CURRENCY_OPTIONS_ZH = [
-  { label: "美元（$）", value: "$" },
-  { label: "人民币（¥）", value: "¥" },
-  { label: "欧元（€）", value: "€" },
-  { label: "英镑（£）", value: "£" },
-  { label: "日元（¥）", value: "JPY" },
-  { label: "港元（HKD）", value: "HKD" },
-  { label: "韩元（₩）", value: "KRW" },
-  { label: "新台币（TWD）", value: "TWD" },
-  { label: "新加坡元（SGD）", value: "SGD" },
-  { label: "澳元（AUD）", value: "AUD" },
-  { label: "加元（CAD）", value: "CAD" },
-  { label: "瑞士法郎（CHF）", value: "CHF" },
-];
-
-const CURRENCY_OPTIONS_EN = [
-  { label: "USD ($)", value: "$" },
-  { label: "CNY (¥)", value: "¥" },
-  { label: "EUR (€)", value: "€" },
-  { label: "GBP (£)", value: "£" },
-  { label: "JPY (¥)", value: "JPY" },
-  { label: "HKD", value: "HKD" },
-  { label: "KRW (₩)", value: "KRW" },
-  { label: "TWD", value: "TWD" },
-  { label: "SGD", value: "SGD" },
-  { label: "AUD", value: "AUD" },
-  { label: "CAD", value: "CAD" },
-  { label: "CHF", value: "CHF" },
-];
-
-const TRAFFIC_TYPE_ZH = [
-  { label: "总和（上下行合计）", value: "sum" },
-  { label: "仅下行流量", value: "down" },
-  { label: "仅上行流量", value: "up" },
-  { label: "取最大值", value: "max" },
-  { label: "取最小值", value: "min" },
-];
-
-const TRAFFIC_TYPE_EN = [
-  { label: "Total (up + down)", value: "sum" },
-  { label: "Download only", value: "down" },
-  { label: "Upload only", value: "up" },
-  { label: "Max of both", value: "max" },
-  { label: "Min of both", value: "min" },
-];
-
-const TRAFFIC_RESET_TYPE_ZH = [
-  { label: "不重置（累计）", value: "none" },
-  { label: "每月初重置（1号）", value: "month_start" },
-  { label: "按账单日重置", value: "purchase_day" },
-];
-
-const TRAFFIC_RESET_TYPE_EN = [
-  { label: "No reset (cumulative)", value: "none" },
-  { label: "Reset on 1st of month", value: "month_start" },
-  { label: "Reset on billing day", value: "purchase_day" },
-];
 
 type TrafficLimitUnit = "MB" | "GB" | "TB";
 
@@ -357,7 +278,8 @@ function ClientRow({
   onOpenUninstall,
   onRemoveRecord,
   onEdit,
-  lang,
+  t,
+  copy,
   uninstallDisabled,
 }: {
   client: AdminClient;
@@ -368,7 +290,15 @@ function ClientRow({
   onOpenUninstall: (client: AdminClient) => void;
   onRemoveRecord: (client: AdminClient) => void;
   onEdit: (client: AdminClient) => void;
-  lang: "zh" | "en";
+  t: (key: string) => string;
+  copy: {
+    free: string;
+    terminal: string;
+    installScript: string;
+    uninstallScript: string;
+    uninstall: string;
+    remove: string;
+  };
   uninstallDisabled: boolean;
 }) {
   return (
@@ -388,8 +318,8 @@ function ClientRow({
       <td className="max-w-[260px] px-4 py-3">{client.remark || "—"}</td>
       <td className="px-4 py-3">
         {client.price > 0
-          ? `${client.currency || "$"}${client.price.toFixed(2)} / ${formatBillingCycle(client.billing_cycle, lang)}`
-          : lang === "zh" ? "免费" : "Free"}
+          ? `${client.currency || "$"}${client.price.toFixed(2)} / ${formatBillingCycle(client.billing_cycle, t)}`
+          : copy.free}
       </td>
       <td className="px-4 py-3">
         <div className="flex flex-wrap gap-2">
@@ -403,7 +333,7 @@ function ClientRow({
             }}
           >
             <TerminalSquare className="h-4 w-4" />
-            {lang === "zh" ? "终端" : "Terminal"}
+            {copy.terminal}
           </Button>
           <Button
             variant="outline"
@@ -415,7 +345,7 @@ function ClientRow({
             }}
           >
             <Copy className="h-4 w-4" />
-            {lang === "zh" ? "安装脚本" : "Install script"}
+            {copy.installScript}
           </Button>
           <Button
             variant="outline"
@@ -427,7 +357,7 @@ function ClientRow({
             }}
           >
             <Copy className="h-4 w-4" />
-            {lang === "zh" ? "卸载脚本" : "Uninstall script"}
+            {copy.uninstallScript}
           </Button>
           <Button
             variant="outline"
@@ -440,7 +370,7 @@ function ClientRow({
             }}
           >
             <Power className="h-4 w-4" />
-            {lang === "zh" ? "卸载" : "Uninstall"}
+            {copy.uninstall}
           </Button>
           <Button
             variant="outline"
@@ -452,7 +382,7 @@ function ClientRow({
             }}
           >
             <Trash2 className="h-4 w-4" />
-            {lang === "zh" ? "删除记录" : "Remove"}
+            {copy.remove}
           </Button>
           <Button
             variant="outline"
@@ -472,7 +402,7 @@ function ClientRow({
 }
 
 export function AdminClientsPage() {
-  const { lang } = useLang();
+  const { t } = useLang();
   const { settings } = useSiteSettings();
   const pageSize = 50;
   const [searchTerm, setSearchTerm] = useState("");
@@ -513,212 +443,151 @@ export function AdminClientsPage() {
   const [uninstallSubmitting, setUninstallSubmitting] = useState(false);
   const [uninstallError, setUninstallError] = useState<string | null>(null);
 
-  const billingOptions = lang === "zh" ? BILLING_OPTIONS_ZH : BILLING_OPTIONS_EN;
-  const currencyOptions = lang === "zh" ? CURRENCY_OPTIONS_ZH : CURRENCY_OPTIONS_EN;
-  const trafficOptions = lang === "zh" ? TRAFFIC_TYPE_ZH : TRAFFIC_TYPE_EN;
+  const billingOptions = [
+    { label: t("home.card.billingCycle.onetime"), days: -1 },
+    { label: `${t("home.card.billingCycle.month")} (30d)`, days: 30 },
+    { label: `${t("home.card.billingCycle.quarter")} (90d)`, days: 90 },
+    { label: `${t("home.card.billingCycle.halfyear")} (180d)`, days: 180 },
+    { label: `${t("home.card.billingCycle.year")} (365d)`, days: 365 },
+    { label: `${t("home.card.billingCycle.years2")} (730d)`, days: 730 },
+    { label: `${t("home.card.billingCycle.years3")} (1095d)`, days: 1095 },
+    { label: `${t("home.card.billingCycle.years5")} (1825d)`, days: 1825 },
+  ];
+  const currencyOptions = [
+    { label: "USD ($)", value: "$" },
+    { label: "CNY (¥)", value: "¥" },
+    { label: "EUR (€)", value: "€" },
+    { label: "GBP (£)", value: "£" },
+    { label: "JPY (¥)", value: "JPY" },
+    { label: "HKD", value: "HKD" },
+    { label: "KRW (₩)", value: "KRW" },
+    { label: "TWD", value: "TWD" },
+    { label: "SGD", value: "SGD" },
+    { label: "AUD", value: "AUD" },
+    { label: "CAD", value: "CAD" },
+    { label: "CHF", value: "CHF" },
+  ];
+  const trafficOptions = [
+    { label: `${t("nodeDetail.trafficDown")}+${t("nodeDetail.trafficUp")}`, value: "sum" },
+    { label: t("nodeDetail.trafficDown"), value: "down" },
+    { label: t("nodeDetail.trafficUp"), value: "up" },
+    { label: "Max of both", value: "max" },
+    { label: "Min of both", value: "min" },
+  ];
   const uninstallRequiredPhrase = "EXECUTE HIGH RISK";
 
-  const copy = lang === "zh"
-    ? {
-        createFailed: "创建节点失败",
-        tokenMissing: "未获取到 token",
-        scriptCopied: "一键安装脚本已复制",
-        scriptCopyFailed: "复制安装脚本失败",
-        uninstallScriptCopied: "一键卸载脚本已复制",
-        uninstallScriptCopyFailed: "复制卸载脚本失败",
-        uninstallFailed: "卸载节点失败",
-        uninstallDisabled: "远程执行已关闭，当前不能发起远程卸载。",
-        uninstallDialog: "远程卸载节点",
-        uninstallDialogDesc: "该操作会在目标节点上执行卸载脚本。节点记录不会自动删除，若需要移除列表记录，请单独执行“删除记录”。",
-        uninstallReasonLabel: "卸载原因",
-        uninstallReasonPlaceholder: "填写变更单、维护窗口或处置原因，至少 8 个字符。",
-        uninstallConfirmLabel: "确认短语",
-        uninstallConfirmPlaceholder: "输入上方显示的确认短语",
-        uninstallConfirmHint: `请输入确认短语：${uninstallRequiredPhrase}`,
-        uninstallSubmit: "发起卸载",
-        uninstallSubmitting: "提交中...",
-        uninstallSuccess: "已创建远程卸载任务",
-        removeFailed: "删除节点记录失败",
-        removeConfirm: (name: string) => `确认仅删除节点记录 "${name}" 吗？这不会向节点发送卸载命令。`,
-        loadingTitle: "正在加载节点管理",
-        loadingDesc: "正在读取节点列表与筛选数据。",
-        pageTitle: "节点管理",
-        pageDesc: "查看节点列表、搜索、新增、删除、一键安装脚本复制和基础详情。",
-        addNode: "新增节点",
-        totalNodes: "节点总数",
-        filtered: "筛选结果",
-        pageLabel: "当前页",
-        pageSummary: (currentPage: number, totalPages: number, currentCount: number, currentTotal: number) => `第 ${currentPage} / ${totalPages} 页 · 当前 ${currentCount} 条，共 ${currentTotal} 条`,
-        prevPage: "上一页",
-        nextPage: "下一页",
-        currentPanel: "当前详情面板",
-        noNodes: "暂无节点",
-        searchNode: "搜索节点",
-        searchPlaceholder: "按名称、UUID、IP、分组或备注搜索",
-        nodeList: "节点列表",
-        nodeListDesc: "左侧保留真实列表和操作，右侧聚合基础硬件与网络信息。",
-        colName: "名称",
-        colVersion: "版本",
-        colGroup: "分组",
-        colRemark: "备注",
-        colBilling: "账单",
-        colAction: "操作",
-        noNodeData: "暂无节点数据",
-        nodeDetail: "节点详情",
-        nodeDetailDesc: "点击表格行查看节点概览与当前基础信息。",
-        os: "系统",
-        arch: "架构",
-        virtualization: "虚拟化",
-        memory: "内存",
-        disk: "磁盘",
-        publicRemark: "公开备注",
-        purchaseDate: "购买日期",
-        expiryDate: "到期时间",
-        billingStatus: "账单状态",
-        ungrouped: "未分组",
-        free: "免费",
-        noDetail: "暂无详情",
-        addNodeDialog: "新增节点",
-        addNodeDialogDesc: "名称可选；留空时后端会自动生成。",
-        close: "关闭",
-        nodeName: "节点名称",
-        cancel: "取消",
-        creating: "保存中...",
-        createNode: "创建节点",
-        // edit
-        editNode: "编辑节点",
-        editNodeDesc: "将基础信息、账单和流量设置拆分展示，减少长表单的拥挤感。",
-        editBasics: "基础信息",
-        editBasicsDesc: "先维护名称和分组，便于列表检索和展示。",
-        editNotes: "节点备注",
-        editNotesDesc: "备注信息放在最下方，避免和账单、流量设置互相挤压。",
-        editBillingSection: "账单设置",
-        editBillingSectionDesc: "购买日期和账单周期会一起决定新的到期时间。",
-        editTrafficSection: "流量设置",
-        editTrafficSectionDesc: "只在需要提醒或限额时填写，不设置则默认无限制。",
-        editActionsHint: "保存后会自动刷新节点列表和详情。",
-        editName: "节点名称",
-        editGroup: "分组",
-        editPrivateRemark: "私有备注",
-        editPublicRemark: "公开备注",
-        editPrice: "价格",
-        editCurrency: "货币单位",
-        editBillingCycle: "账单周期",
-        editPurchaseDate: "购买日期",
-        editPurchaseDateHelp: "保存时会按购买日期和账单周期自动推算到期时间；一次性节点不会自动推算。",
-        editDerivedExpiry: "自动推算到期时间",
-        editDerivedExpiryEmpty: "填写购买日期后会显示新的到期时间。",
-        editDerivedExpiryOneTime: "一次性节点不会根据购买日期自动推算到期时间。",
-        editTrafficLimit: "月流量阈值",
-        editTrafficLimitUnit: "单位",
-        editTrafficLimitHelp: "留空或 0 表示不限制",
-        editTrafficLimitExamples: "支持输入 100gb、2tb；纯数字按右侧单位换算。",
-        editTrafficLimitType: "流量统计方式",
-        editTrafficResetType: "流量重置周期",
-        editTrafficLimitInvalid: "请输入合法的流量阈值，例如 100gb、2tb 或纯数字。",
-        editFailed: "更新节点失败",
-        save: "保存",
-      }
-    : {
-        createFailed: "Failed to create node",
-        tokenMissing: "Token not found",
-        scriptCopied: "Install script copied",
-        scriptCopyFailed: "Failed to copy install script",
-        uninstallScriptCopied: "Uninstall script copied",
-        uninstallScriptCopyFailed: "Failed to copy uninstall script",
-        uninstallFailed: "Failed to uninstall node",
-        uninstallDisabled: "Remote execution is disabled, so remote uninstall is unavailable.",
-        uninstallDialog: "Remote Uninstall",
-        uninstallDialogDesc: "This runs the uninstall script on the target node. The node record is kept; use Remove to delete only the stored record.",
-        uninstallReasonLabel: "Uninstall reason",
-        uninstallReasonPlaceholder: "Provide the maintenance ticket or cleanup reason, at least 8 characters.",
-        uninstallConfirmLabel: "Confirmation phrase",
-        uninstallConfirmPlaceholder: "Type the confirmation phrase shown above",
-        uninstallConfirmHint: `Required confirmation phrase: ${uninstallRequiredPhrase}`,
-        uninstallSubmit: "Schedule uninstall",
-        uninstallSubmitting: "Submitting...",
-        uninstallSuccess: "Remote uninstall task created",
-        removeFailed: "Failed to remove node record",
-        removeConfirm: (name: string) => `Remove stored record for "${name}" only? This does not send an uninstall command.`,
-        loadingTitle: "Loading node management",
-        loadingDesc: "Fetching node list and filters.",
-        pageTitle: "Node management",
-        pageDesc: "Browse, search, create, delete, and copy one-click install scripts.",
-        addNode: "Add node",
-        totalNodes: "Total nodes",
-        filtered: "Filtered",
-        pageLabel: "Page",
-        pageSummary: (currentPage: number, totalPages: number, currentCount: number, currentTotal: number) => `Page ${currentPage} / ${totalPages} · ${currentCount} shown · ${currentTotal} total`,
-        prevPage: "Previous",
-        nextPage: "Next",
-        currentPanel: "Current panel",
-        noNodes: "No nodes",
-        searchNode: "Search nodes",
-        searchPlaceholder: "Search by name, UUID, IP, group, or remark",
-        nodeList: "Node list",
-        nodeListDesc: "List and actions on the left, hardware/network summary on the right.",
-        colName: "Name",
-        colVersion: "Version",
-        colGroup: "Group",
-        colRemark: "Remark",
-        colBilling: "Billing",
-        colAction: "Action",
-        noNodeData: "No node data",
-        nodeDetail: "Node detail",
-        nodeDetailDesc: "Click a row to view current node details.",
-        os: "OS",
-        arch: "Architecture",
-        virtualization: "Virtualization",
-        memory: "Memory",
-        disk: "Disk",
-        publicRemark: "Public remark",
-        purchaseDate: "Purchase date",
-        expiryDate: "Expiry date",
-        billingStatus: "Billing status",
-        ungrouped: "Ungrouped",
-        free: "Free",
-        noDetail: "No details",
-        addNodeDialog: "Add node",
-        addNodeDialogDesc: "Name is optional; backend can auto-generate one.",
-        close: "Close",
-        nodeName: "Node name",
-        cancel: "Cancel",
-        creating: "Saving...",
-        createNode: "Create node",
-        // edit
-        editNode: "Edit node",
-        editNodeDesc: "Split node metadata, billing, and traffic into clearer sections.",
-        editBasics: "Basics",
-        editBasicsDesc: "Keep the searchable identity fields together.",
-        editNotes: "Notes",
-        editNotesDesc: "Notes stay at the bottom so billing and traffic settings have more room above.",
-        editBillingSection: "Billing",
-        editBillingSectionDesc: "Purchase date and billing cycle together determine the next expiry.",
-        editTrafficSection: "Traffic",
-        editTrafficSectionDesc: "Only fill this in when you actually want a quota or reminder.",
-        editActionsHint: "Saving refreshes the node list and detail panel.",
-        editName: "Node name",
-        editGroup: "Group",
-        editPrivateRemark: "Private remark",
-        editPublicRemark: "Public remark",
-        editPrice: "Price",
-        editCurrency: "Currency",
-        editBillingCycle: "Billing cycle",
-        editPurchaseDate: "Purchase date",
-        editPurchaseDateHelp: "Saving recalculates expiry from the purchase date and billing cycle. One-time nodes are not recalculated automatically.",
-        editDerivedExpiry: "Derived expiry",
-        editDerivedExpiryEmpty: "Fill in a purchase date to preview the new expiry.",
-        editDerivedExpiryOneTime: "One-time nodes are not recalculated from purchase date.",
-        editTrafficLimit: "Monthly traffic limit",
-        editTrafficLimitUnit: "Unit",
-        editTrafficLimitHelp: "Empty or 0 = unlimited",
-        editTrafficLimitExamples: "Supports values like 100gb or 2tb. Plain numbers use the selected unit.",
-        editTrafficLimitType: "Traffic accounting",
-        editTrafficResetType: "Traffic reset cycle",
-        editTrafficLimitInvalid: "Enter a valid traffic limit, such as 100gb, 2tb, or a plain number.",
-        editFailed: "Failed to update node",
-        save: "Save",
-      };
+  const copy = {
+    createFailed: t("adminClients.createFailed"),
+    tokenMissing: t("adminClients.tokenMissing"),
+    scriptCopied: t("adminClients.scriptCopied"),
+    scriptCopyFailed: t("adminClients.scriptCopyFailed"),
+    uninstallScriptCopied: t("adminClients.uninstallScriptCopied"),
+    uninstallScriptCopyFailed: t("adminClients.uninstallScriptCopyFailed"),
+    uninstallFailed: t("adminClients.uninstallFailed"),
+    uninstallDisabled: t("adminClients.uninstallDisabled"),
+    uninstallDialog: t("adminClients.uninstallDialog"),
+    uninstallDialogDesc: t("adminClients.uninstallDialogDesc"),
+    uninstallReasonLabel: t("adminClients.uninstallReasonLabel"),
+    uninstallReasonPlaceholder: t("adminClients.uninstallReasonPlaceholder"),
+    uninstallConfirmLabel: t("adminClients.uninstallConfirmLabel"),
+    uninstallConfirmPlaceholder: t("adminClients.uninstallConfirmPlaceholder"),
+    uninstallConfirmHint: t("adminClients.uninstallConfirmHint").replace("{phrase}", uninstallRequiredPhrase),
+    uninstallSubmit: t("adminClients.uninstallSubmit"),
+    uninstallSubmitting: t("adminClients.uninstallSubmitting"),
+    uninstallSuccess: t("adminClients.uninstallSuccess"),
+    removeFailed: t("adminClients.removeFailed"),
+    removeConfirm: (name: string) => t("adminClients.removeConfirm").replace("{name}", name),
+    loadingTitle: t("adminClients.loadingTitle"),
+    loadingDesc: t("adminClients.loadingDesc"),
+    pageTitle: t("adminClients.pageTitle"),
+    pageDesc: t("adminClients.pageDesc"),
+    addNode: t("adminClients.addNode"),
+    totalNodes: t("adminClients.totalNodes"),
+    filtered: t("adminClients.filtered"),
+    pageLabel: t("adminClients.pageLabel"),
+    pageSummary: (currentPage: number, totalPages: number, currentCount: number, currentTotal: number) => t("adminClients.pageSummary").replace("{current}", String(currentPage)).replace("{total}", String(totalPages)).replace("{count}", String(currentCount)).replace("{total2}", String(currentTotal)),
+    prevPage: t("adminClients.prevPage"),
+    nextPage: t("adminClients.nextPage"),
+    currentPanel: t("adminClients.currentPanel"),
+    noNodes: t("adminClients.noNodes"),
+    searchNode: t("adminClients.searchNode"),
+    searchPlaceholder: t("adminClients.searchPlaceholder"),
+    nodeList: t("adminClients.nodeList"),
+    nodeListDesc: t("adminClients.nodeListDesc"),
+    colName: t("adminClients.colName"),
+    colVersion: t("adminClients.colVersion"),
+    colGroup: t("adminClients.colGroup"),
+    colRemark: t("adminClients.colRemark"),
+    colBilling: t("adminClients.colBilling"),
+    colAction: t("adminClients.colAction"),
+    noNodeData: t("adminClients.noNodeData"),
+    nodeDetail: t("adminClients.nodeDetail"),
+    nodeDetailDesc: t("adminClients.nodeDetailDesc"),
+    os: t("adminClients.os"),
+    arch: t("adminClients.arch"),
+    virtualization: t("adminClients.virtualization"),
+    memory: t("adminClients.memory"),
+    disk: t("adminClients.disk"),
+    publicRemark: t("adminClients.publicRemark"),
+    purchaseDate: t("adminClients.purchaseDate"),
+    expiryDate: t("adminClients.expiryDate"),
+    billingStatus: t("adminClients.billingStatus"),
+    ungrouped: t("adminClients.ungrouped"),
+    free: t("adminClients.free"),
+    noDetail: t("adminClients.noDetail"),
+    addNodeDialog: t("adminClients.addNodeDialog"),
+    addNodeDialogDesc: t("adminClients.addNodeDialogDesc"),
+    close: t("adminClients.close"),
+    nodeName: t("adminClients.nodeName"),
+    cancel: t("adminClients.cancel"),
+    creating: t("adminClients.creating"),
+    createNode: t("adminClients.createNode"),
+    editNode: t("adminClients.editNode"),
+    editNodeDesc: t("adminClients.editNodeDesc"),
+    editBasics: t("adminClients.editBasics"),
+    editBasicsDesc: t("adminClients.editBasicsDesc"),
+    editNotes: t("adminClients.editNotes"),
+    editNotesDesc: t("adminClients.editNotesDesc"),
+    editBillingSection: t("adminClients.editBillingSection"),
+    editBillingSectionDesc: t("adminClients.editBillingSectionDesc"),
+    editTrafficSection: t("adminClients.editTrafficSection"),
+    editTrafficSectionDesc: t("adminClients.editTrafficSectionDesc"),
+    editActionsHint: t("adminClients.editActionsHint"),
+    editName: t("adminClients.editName"),
+    editGroup: t("adminClients.editGroup"),
+    editPrivateRemark: t("adminClients.editPrivateRemark"),
+    editPublicRemark: t("adminClients.editPublicRemark"),
+    editPrice: t("adminClients.editPrice"),
+    editCurrency: t("adminClients.editCurrency"),
+    editBillingCycle: t("adminClients.editBillingCycle"),
+    editPurchaseDate: t("adminClients.editPurchaseDate"),
+    editPurchaseDateHelp: t("adminClients.editPurchaseDateHelp"),
+    editDerivedExpiry: t("adminClients.editDerivedExpiry"),
+    editDerivedExpiryEmpty: t("adminClients.editDerivedExpiryEmpty"),
+    editDerivedExpiryOneTime: t("adminClients.editDerivedExpiryOneTime"),
+    editTrafficLimit: t("adminClients.editTrafficLimit"),
+    editTrafficLimitUnit: t("adminClients.editTrafficLimitUnit"),
+    editTrafficLimitHelp: t("adminClients.editTrafficLimitHelp"),
+    editTrafficLimitExamples: t("adminClients.editTrafficLimitExamples"),
+    editTrafficLimitType: t("adminClients.editTrafficLimitType"),
+    editTrafficResetType: t("adminClients.editTrafficResetType"),
+    editTrafficLimitInvalid: t("adminClients.editTrafficLimitInvalid"),
+    editFailed: t("adminClients.editFailed"),
+    save: t("adminClients.save"),
+    terminal: t("adminClients.terminal"),
+    installScript: t("adminClients.installScript"),
+    uninstallScript: t("adminClients.uninstallScript"),
+    uninstall: t("adminClients.uninstall"),
+    remove: t("adminClients.remove"),
+    clientDetail: t("adminClients.clientDetail"),
+    resetMonthStart: t("adminClients.resetMonthStart"),
+    resetPurchaseDay: t("adminClients.resetPurchaseDay"),
+    trafficResetOptions: [
+      { label: "No reset (cumulative)", value: "none" },
+      { label: "Reset on 1st of month", value: "month_start" },
+      { label: "Reset on billing day", value: "purchase_day" },
+    ],
+  };
 
   const displayedClients = useMemo(() => [...clients].sort((a, b) => a.weight - b.weight), [clients]);
   const totalPages = Math.max(1, Math.ceil(filteredTotal / pageSize));
@@ -932,34 +801,18 @@ export function AdminClientsPage() {
           </Button>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.totalNodes}</div>
-            <div className="mt-2 text-2xl font-semibold text-foreground">{total}</div>
-          </div>
-          <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.filtered}</div>
-            <div className="mt-2 text-2xl font-semibold text-foreground">{filteredTotal}</div>
-          </div>
-          <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.pageLabel}</div>
-            <div className="mt-2 text-sm font-semibold text-foreground">{copy.pageSummary(page, totalPages, displayedClients.length, filteredTotal)}</div>
-          </div>
-          <div className="rounded-2xl border border-border/60 bg-background/70 p-4 sm:col-span-2 lg:col-span-3">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.currentPanel}</div>
-            <div className="mt-2 text-sm font-semibold text-foreground">
-              {activeClient?.name || activeClient?.uuid || copy.noNodes}
-            </div>
-          </div>
+          <StatCard label={copy.totalNodes}>{total}</StatCard>
+          <StatCard label={copy.filtered}>{filteredTotal}</StatCard>
+          <StatCard label={copy.pageLabel} valueClassName="text-sm">{copy.pageSummary(page, totalPages, displayedClients.length, filteredTotal)}</StatCard>
+          <StatCard label={copy.currentPanel} className="sm:col-span-2 lg:col-span-3" valueClassName="text-sm">
+            {activeClient?.name || activeClient?.uuid || copy.noNodes}
+          </StatCard>
         </CardContent>
       </Card>
 
-      {error ? (
-        <div className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div>
-      ) : null}
+      {error ? <AlertBanner variant="error">{error}</AlertBanner> : null}
       {!settings.allow_remote_exec ? (
-        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
-          {copy.uninstallDisabled}
-        </div>
+        <AlertBanner variant="warning">{copy.uninstallDisabled}</AlertBanner>
       ) : null}
 
       <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
@@ -1019,7 +872,7 @@ export function AdminClientsPage() {
                         <div className="mt-3 grid gap-2 text-xs text-muted-foreground">
                           <span>IP: {client.ipv4 || client.ipv6 || "—"}</span>
                           <span>{copy.colVersion}: {formatClientVersion(client.version)}</span>
-                          <span>{copy.colBilling}: {client.price > 0 ? `${client.currency || "$"}${client.price.toFixed(2)} / ${formatBillingCycle(client.billing_cycle, lang)}` : copy.free}</span>
+                          <span>{copy.colBilling}: {client.price > 0 ? `${client.currency || "$"}${client.price.toFixed(2)} / ${formatBillingCycle(client.billing_cycle, t)}` : copy.free}</span>
                         </div>
                         <div className="mt-4 grid gap-2">
                           <Button
@@ -1033,7 +886,7 @@ export function AdminClientsPage() {
                             }}
                           >
                             <TerminalSquare className="h-4 w-4" />
-                            {lang === "zh" ? "终端" : "Terminal"}
+                            {copy.terminal}
                           </Button>
                           <Button
                             variant="outline"
@@ -1046,7 +899,7 @@ export function AdminClientsPage() {
                             }}
                           >
                             <Copy className="h-4 w-4" />
-                            {lang === "zh" ? "安装脚本" : "Install script"}
+                            {copy.installScript}
                           </Button>
                           <Button
                             variant="outline"
@@ -1059,7 +912,7 @@ export function AdminClientsPage() {
                             }}
                           >
                             <Copy className="h-4 w-4" />
-                            {lang === "zh" ? "卸载脚本" : "Uninstall script"}
+                            {copy.uninstallScript}
                           </Button>
                           <Button
                             variant="outline"
@@ -1073,7 +926,7 @@ export function AdminClientsPage() {
                             }}
                           >
                             <Power className="h-4 w-4" />
-                            {lang === "zh" ? "卸载" : "Uninstall"}
+                            {copy.uninstall}
                           </Button>
                           <div className="grid grid-cols-2 gap-2">
                             <Button
@@ -1086,7 +939,7 @@ export function AdminClientsPage() {
                               }}
                             >
                               <Trash2 className="h-4 w-4" />
-                              {lang === "zh" ? "删除记录" : "Remove"}
+                              {copy.remove}
                             </Button>
                             <Button
                               variant="outline"
@@ -1106,9 +959,7 @@ export function AdminClientsPage() {
                     );
                   })}
                   {displayedClients.length === 0 ? (
-                    <div className="rounded-2xl border border-dashed border-border/60 px-4 py-12 text-center text-sm text-muted-foreground">
-                      {copy.noNodeData}
-                    </div>
+                    <EmptyState>{copy.noNodeData}</EmptyState>
                   ) : null}
                 </div>
               )}
@@ -1138,7 +989,8 @@ export function AdminClientsPage() {
                           onOpenUninstall={(item) => openUninstallDialog(item)}
                           onRemoveRecord={(item) => void handleRemoveRecord(item)}
                           onEdit={(item) => void openEditDialog(item)}
-                          lang={lang}
+                          t={t}
+                          copy={copy}
                           uninstallDisabled={!settings.allow_remote_exec}
                         />
                       ))}
@@ -1170,10 +1022,10 @@ export function AdminClientsPage() {
 
         <AdminClientDetailPanel
           activeClient={activeClient}
-          lang={lang}
           copy={copy}
           formatBillingCycle={formatBillingCycle}
           formatDisplayDate={formatDisplayDate}
+          t={t}
         />
       </div>
 
@@ -1263,14 +1115,14 @@ export function AdminClientsPage() {
                         <SelectField
                           label={copy.editTrafficResetType}
                           value={editForm.traffic_reset_type}
-                          options={lang === "zh" ? TRAFFIC_RESET_TYPE_ZH : TRAFFIC_RESET_TYPE_EN}
+                          options={copy.trafficResetOptions}
                           onChange={(v) => setEditForm({ ...editForm, traffic_reset_type: v as typeof editForm.traffic_reset_type })}
                         />
                         {editForm.traffic_reset_type !== "none" ? (
                           <div className="text-xs leading-5 text-muted-foreground">
                             {editForm.traffic_reset_type === "month_start"
-                              ? (lang === "zh" ? "每月 1 号重置流量统计周期。" : "Resets the traffic accounting period on the 1st of each month.")
-                              : (lang === "zh" ? "按购买日期对应的日数每月重置，需配合购买日期使用。" : "Resets monthly on the purchase day; requires a valid purchase date.")}
+                              ? copy.resetMonthStart
+                              : copy.resetPurchaseDay}
                           </div>
                         ) : null}
                       </FormSection>
@@ -1356,9 +1208,7 @@ export function AdminClientsPage() {
                 </div>
               </div>
 
-              {editError ? (
-                <div className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{editError}</div>
-              ) : null}
+              {editError ? <AlertBanner variant="error">{editError}</AlertBanner> : null}
 
               <div className="flex flex-col gap-3 rounded-2xl border border-border/60 bg-background/75 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="text-xs text-muted-foreground">{copy.editActionsHint}</div>

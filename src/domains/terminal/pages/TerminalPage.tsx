@@ -5,6 +5,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 
 import { withRequestDefaults } from "@/shared/utils/http";
+import { AlertBanner } from "@/shared/ui/AlertBanner";
 import { Badge } from "@/shared/ui/Badge";
 import { Button } from "@/shared/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
@@ -58,152 +59,78 @@ async function fetchAllClientBriefs() {
 }
 
 export function TerminalPage() {
-  const { lang } = useLang();
-  const copy = useMemo(() => (
-    lang === "zh"
-      ? {
-        statusIdle: "未连接",
-        statusConnecting: "连接中",
-        statusConnected: "已连接",
-        statusClosed: "已断开",
-        statusError: "连接错误",
-        noSelection: "未选择",
-        noAvailableNodes: "暂无可用节点",
-        terminalNotConnected: "终端未连接",
-        pleaseSelectNode: "请先选择一个节点",
-        connectingLog: "正在连接",
-        reconnectingLog: "正在重新连接",
-        connectionEstablished: "连接已建立",
-        connectionTimeout: "连接超时，准备重试",
-        connectionClosed: "连接关闭",
-        connectionClosedNoReconnect: "连接已关闭 (code={code})，不触发自动重连",
-        policyCloseNoReconnect: "连接已关闭 (code={code})：{reason}，不触发自动重连",
-        reconnectExceeded: "连接已断开，自动重连超过上限，请手动重试",
-        autoReconnecting: "连接中断，{seconds}s 后自动重连 ({count}/3)",
-        connectionFailed: "终端连接失败，请确认节点在线且有权限访问",
-        connectionErrorLog: "连接错误",
-        noNodesAvailable: "当前无可用节点，已断开终端连接",
-        loadClientsFailed: "加载节点列表失败",
-        terminalDisabled: "网页终端已在通用设置中关闭，当前页面不再建立新的终端连接。",
-        terminalClearSuccess: "已清空终端输出",
-        ctrlCSent: "已发送 Ctrl+C",
-        terminalNotInitialized: "终端尚未初始化",
-        copySuccess: "已复制终端输出",
-        copyFailed: "复制失败，请检查浏览器剪贴板权限",
-        clipboardEmpty: "剪贴板为空",
-        pasteSuccess: "已发送剪贴板内容 ({length} chars)",
-        pasteFailed: "读取剪贴板失败，请检查浏览器权限",
-        terminalTitle: "终端",
-        terminalSubtitle: "已接通桥接链路，当前保留重连、快捷键、剪贴板收发和协议消息兼容处理。",
-        terminalHeader: "Terminal",
-        targetNode: "目标节点",
-        currentNode: "当前节点",
-        connectTime: "连接时间",
-        connect: "连接终端",
-        reconnect: "重新连接",
-        disconnect: "断开连接",
-        refreshNodes: "刷新节点",
-        clearOutput: "清空输出",
-        sendCtrlC: "发送 Ctrl+C",
-        shortcuts: "快捷键：Ctrl/Cmd+K 清屏，Ctrl/Cmd+C(非输入框焦点) 发送中断。支持复制输出、粘贴并发送。",
-        consoleHeader: "Console",
-        consoleTitle: "终端输出",
-        consoleDescription: "切换到 xterm.js 终端渲染器，保留现有后端桥接协议与连接行为。",
-        auditTitle: "终端审计回看",
-        auditDescription: "查看当前节点最近的终端申请、建立和断开事件，直接在本页回看审计链路。",
-        auditKeyword: "附加关键词",
-        auditKeywordPlaceholder: "可按 terminal id、requester 或持续时间继续筛选",
-        auditScope: "当前节点",
-        auditRefresh: "刷新审计",
-        auditOpenLogs: "打开日志页",
-        auditOpenSelectedLog: "查看该条日志",
-        auditLoading: "正在加载终端审计...",
-        auditEmpty: "当前节点暂无终端审计记录",
-        auditLoadFailed: "加载终端审计失败",
-        auditDetailTitle: "审计详情",
-        auditDetailDescription: "查看请求时间、请求来源和完整审计消息。",
-        auditNoSelection: "请选择一条终端审计记录查看详情",
-        auditTime: "时间",
-        auditRequester: "操作人",
-        auditIp: "来源 IP",
-        auditMessage: "审计消息",
-        copyOutput: "复制输出",
-        pasteAndSend: "粘贴并发送",
-        send: "发送",
-        placeholder: "输入命令后按 Enter 发送",
-      }
-      : {
-        statusIdle: "Not Connected",
-        statusConnecting: "Connecting",
-        statusConnected: "Connected",
-        statusClosed: "Disconnected",
-        statusError: "Connection Error",
-        noSelection: "No Selection",
-        noAvailableNodes: "No available nodes",
-        terminalNotConnected: "Terminal not connected",
-        pleaseSelectNode: "Please select a node first",
-        connectingLog: "Connecting",
-        reconnectingLog: "Reconnecting",
-        connectionEstablished: "Connection established",
-        connectionTimeout: "Connection timeout, preparing retry",
-        connectionClosed: "Connection closed",
-        connectionClosedNoReconnect: "Connection closed (code={code}), no auto-reconnect",
-        policyCloseNoReconnect: "Connection closed (code={code}): {reason}, no auto-reconnect",
-        reconnectExceeded: "Connection lost, auto-reconnect limit exceeded, please try again manually",
-        autoReconnecting: "Connection lost, auto-reconnecting in {seconds}s ({count}/3)",
-        connectionFailed: "Terminal connection failed, please verify the node is online and accessible",
-        connectionErrorLog: "Connection error",
-        noNodesAvailable: "No available nodes, terminal connection closed",
-        loadClientsFailed: "Failed to load node list",
-        terminalDisabled: "Web terminal access is disabled in general settings, so this page will not establish new terminal connections.",
-        terminalClearSuccess: "Terminal output cleared",
-        ctrlCSent: "Ctrl+C sent",
-        terminalNotInitialized: "Terminal not initialized",
-        copySuccess: "Terminal output copied",
-        copyFailed: "Copy failed, please check browser clipboard permissions",
-        clipboardEmpty: "Clipboard is empty",
-        pasteSuccess: "Clipboard content sent ({length} chars)",
-        pasteFailed: "Failed to read clipboard, please check browser permissions",
-        terminalTitle: "Terminal",
-        terminalSubtitle: "Bridge link connected, with reconnect, shortcut keys, clipboard send/receive, and protocol message handling.",
-        terminalHeader: "Terminal",
-        targetNode: "Target Node",
-        currentNode: "Current Node",
-        connectTime: "Connected at",
-        connect: "Connect Terminal",
-        reconnect: "Reconnect",
-        disconnect: "Disconnect",
-        refreshNodes: "Refresh Nodes",
-        clearOutput: "Clear Output",
-        sendCtrlC: "Send Ctrl+C",
-        shortcuts: "Shortcuts: Ctrl/Cmd+K to clear screen, Ctrl/Cmd+C (outside input) to send interrupt. Supports copy output, paste and send.",
-        consoleHeader: "Console",
-        consoleTitle: "Terminal Output",
-        consoleDescription: "Switched to xterm.js terminal renderer, preserving existing backend bridge protocol and connection behavior.",
-        auditTitle: "Terminal Audit Review",
-        auditDescription: "Review recent terminal request, establish, and disconnect events for the current node without leaving this page.",
-        auditKeyword: "Extra Keyword",
-        auditKeywordPlaceholder: "Filter further by terminal id, requester, or duration",
-        auditScope: "Current Node",
-        auditRefresh: "Refresh Audit",
-        auditOpenLogs: "Open Logs Page",
-        auditOpenSelectedLog: "Open Selected Log",
-        auditLoading: "Loading terminal audit logs...",
-        auditEmpty: "No terminal audit logs for the current node",
-        auditLoadFailed: "Failed to load terminal audit logs",
-        auditDetailTitle: "Audit Detail",
-        auditDetailDescription: "Inspect request time, source IP, and the full audit message.",
-        auditNoSelection: "Select a terminal audit record to view details",
-        auditTime: "Time",
-        auditRequester: "Requester",
-        auditIp: "Source IP",
-        auditMessage: "Audit Message",
-        copyOutput: "Copy Output",
-        pasteAndSend: "Paste & Send",
-        send: "Send",
-        placeholder: "Type a command and press Enter to send",
-      }
-  ), [lang]);
+  const { t } = useLang();
+  const copy = useMemo(() => ({
+    statusIdle: t("terminalPage.statusIdle"),
+    statusConnecting: t("terminalPage.statusConnecting"),
+    statusConnected: t("terminalPage.statusConnected"),
+    statusClosed: t("terminalPage.statusClosed"),
+    statusError: t("terminalPage.statusError"),
+    noSelection: t("terminalPage.noSelection"),
+    noAvailableNodes: t("terminalPage.noAvailableNodes"),
+    terminalNotConnected: t("terminalPage.terminalNotConnected"),
+    pleaseSelectNode: t("terminalPage.pleaseSelectNode"),
+    connectingLog: t("terminalPage.connectingLog"),
+    reconnectingLog: t("terminalPage.reconnectingLog"),
+    connectionEstablished: t("terminalPage.connectionEstablished"),
+    connectionTimeout: t("terminalPage.connectionTimeout"),
+    connectionClosed: t("terminalPage.connectionClosed"),
+    connectionClosedNoReconnect: t("terminalPage.connectionClosedNoReconnect"),
+    policyCloseNoReconnect: t("terminalPage.policyCloseNoReconnect"),
+    reconnectExceeded: t("terminalPage.reconnectExceeded"),
+    autoReconnecting: t("terminalPage.autoReconnecting"),
+    connectionFailed: t("terminalPage.connectionFailed"),
+    connectionErrorLog: t("terminalPage.connectionErrorLog"),
+    noNodesAvailable: t("terminalPage.noNodesAvailable"),
+    loadClientsFailed: t("terminalPage.loadClientsFailed"),
+    terminalDisabled: t("terminalPage.terminalDisabled"),
+    terminalClearSuccess: t("terminalPage.terminalClearSuccess"),
+    ctrlCSent: t("terminalPage.ctrlCSent"),
+    terminalNotInitialized: t("terminalPage.terminalNotInitialized"),
+    copySuccess: t("terminalPage.copySuccess"),
+    copyFailed: t("terminalPage.copyFailed"),
+    clipboardEmpty: t("terminalPage.clipboardEmpty"),
+    pasteSuccess: t("terminalPage.pasteSuccess"),
+    pasteFailed: t("terminalPage.pasteFailed"),
+    terminalTitle: t("terminalPage.terminalTitle"),
+    terminalSubtitle: t("terminalPage.terminalSubtitle"),
+    terminalHeader: t("terminalPage.terminalHeader"),
+    targetNode: t("terminalPage.targetNode"),
+    currentNode: t("terminalPage.currentNode"),
+    connectTime: t("terminalPage.connectTime"),
+    connect: t("terminalPage.connect"),
+    reconnect: t("terminalPage.reconnect"),
+    disconnect: t("terminalPage.disconnect"),
+    refreshNodes: t("terminalPage.refreshNodes"),
+    clearOutput: t("terminalPage.clearOutput"),
+    sendCtrlC: t("terminalPage.sendCtrlC"),
+    shortcuts: t("terminalPage.shortcuts"),
+    consoleHeader: t("terminalPage.consoleHeader"),
+    consoleTitle: t("terminalPage.consoleTitle"),
+    consoleDescription: t("terminalPage.consoleDescription"),
+    auditTitle: t("terminalPage.auditTitle"),
+    auditDescription: t("terminalPage.auditDescription"),
+    auditKeyword: t("terminalPage.auditKeyword"),
+    auditKeywordPlaceholder: t("terminalPage.auditKeywordPlaceholder"),
+    auditScope: t("terminalPage.auditScope"),
+    auditRefresh: t("terminalPage.auditRefresh"),
+    auditOpenLogs: t("terminalPage.auditOpenLogs"),
+    auditOpenSelectedLog: t("terminalPage.auditOpenSelectedLog"),
+    auditLoading: t("terminalPage.auditLoading"),
+    auditEmpty: t("terminalPage.auditEmpty"),
+    auditLoadFailed: t("terminalPage.auditLoadFailed"),
+    auditDetailTitle: t("terminalPage.auditDetailTitle"),
+    auditDetailDescription: t("terminalPage.auditDetailDescription"),
+    auditNoSelection: t("terminalPage.auditNoSelection"),
+    auditTime: t("terminalPage.auditTime"),
+    auditRequester: t("terminalPage.auditRequester"),
+    auditIp: t("terminalPage.auditIp"),
+    auditMessage: t("terminalPage.auditMessage"),
+    copyOutput: t("terminalPage.copyOutput"),
+    pasteAndSend: t("terminalPage.pasteAndSend"),
+    send: t("terminalPage.send"),
+    placeholder: t("terminalPage.placeholder"),
+  }), [t]);
   const { settings, loading: settingsLoading } = useSiteSettings();
   const [clients, setClients] = useState<ClientBrief[]>([]);
   const [clientsLoading, setClientsLoading] = useState(true);
@@ -555,7 +482,7 @@ export function TerminalPage() {
         setStatus("closed");
         writeTerminalLine(`[${nowTime()}] ${copy.connectionClosed} (code=${event.code})`);
 
-        const closeReason = describeTerminalCloseCode(event.code, lang);
+        const closeReason = describeTerminalCloseCode(event.code, t);
         if (closeReason) {
           writeTerminalLine(`[${nowTime()}] ${closeReason}`);
         }
@@ -598,7 +525,7 @@ export function TerminalPage() {
         writeTerminalLine(`[${nowTime()}] ${copy.connectionErrorLog}`);
       };
     },
-    [clearConnectTimeout, clearHeartbeat, clearReconnectTimer, clearResizeDebounce, copy, lang, loadAuditLogs, sendResizeFrame, settings.allow_terminal_access, writeTerminal, writeTerminalLine],
+    [clearConnectTimeout, clearHeartbeat, clearReconnectTimer, clearResizeDebounce, copy, loadAuditLogs, sendResizeFrame, settings.allow_terminal_access, t, writeTerminal, writeTerminalLine],
   );
 
   useEffect(() => {
@@ -825,7 +752,7 @@ export function TerminalPage() {
             <CardTitle className="mt-2 text-3xl">{copy.terminalTitle}</CardTitle>
             <CardDescription className="mt-2">{copy.terminalSubtitle}</CardDescription>
           </div>
-          <Badge className={statusBadgeClass(status)}>{statusLabel(status, lang)}</Badge>
+          <Badge className={statusBadgeClass(status)}>{statusLabel(status, t)}</Badge>
         </CardHeader>
         <CardContent className="grid gap-4 md:grid-cols-[minmax(0,1fr)_280px]">
           <div className="grid gap-2 text-sm">
@@ -879,9 +806,9 @@ export function TerminalPage() {
         </CardContent>
       </Card>
 
-      {!settings.allow_terminal_access ? <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">{copy.terminalDisabled}</div> : null}
-      {error ? <div className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div> : null}
-      {info ? <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-600 dark:text-emerald-400">{info}</div> : null}
+      {!settings.allow_terminal_access ? <AlertBanner variant="warning">{copy.terminalDisabled}</AlertBanner> : null}
+      {error ? <AlertBanner variant="error">{error}</AlertBanner> : null}
+      {info ? <AlertBanner variant="info">{info}</AlertBanner> : null}
 
       <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
         <CardHeader className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">

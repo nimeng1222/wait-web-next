@@ -9,6 +9,7 @@ import { Button } from "@/shared/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
 import { useLang } from "@/shared/i18n/LangProvider";
 import { ResponsiveDataView } from "@/shared/ui/ResponsiveDataView";
+import { StatCard } from "@/shared/ui/StatCard";
 import type { NodeBasicInfo } from "@/domains/home/types";
 import { fetchSubscriptions, fetchSubscriptionStats } from "../api";
 import type { CurrencyStat, Subscription, SubscriptionStats } from "../types";
@@ -105,14 +106,14 @@ function formatCNY(value: number, digits = 0): string {
   }).format(value);
 }
 
-function RenewalTone({ status, lang }: { status: ReturnType<typeof getRenewalStatus>; lang: string }) {
-  if (status === "expired") return <Badge className="bg-red-500/10 text-red-600 dark:text-red-400">{lang === "zh" ? "已过期" : "Expired"}</Badge>;
-  if (status === "expiring") return <Badge className="bg-amber-500/10 text-amber-600 dark:text-amber-400">{lang === "zh" ? "即将续费" : "Expiring"}</Badge>;
-  return <Badge className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">{lang === "zh" ? "正常" : "Active"}</Badge>;
+function RenewalTone({ status, t }: { status: ReturnType<typeof getRenewalStatus>; t: (key: string) => string }) {
+  if (status === "expired") return <Badge className="bg-red-500/10 text-red-600 dark:text-red-400">{t("renewalAlerts.expired")}</Badge>;
+  if (status === "expiring") return <Badge className="bg-amber-500/10 text-amber-600 dark:text-amber-400">{t("renewalAlerts.expiring")}</Badge>;
+  return <Badge className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">{t("renewalAlerts.active")}</Badge>;
 }
 
 function RenewalList({ title, items, onClose }: { title: string; items: Subscription[]; onClose: () => void }) {
-  const { lang } = useLang();
+  const { t } = useLang();
   if (items.length === 0) return null;
 
   return (
@@ -121,9 +122,9 @@ function RenewalList({ title, items, onClose }: { title: string; items: Subscrip
         <div className="flex items-start justify-between gap-3">
           <div>
             <CardTitle className="text-xl">{title}</CardTitle>
-            <CardDescription>{items.length}{lang === "zh" ? " 项" : " items"}</CardDescription>
+            <CardDescription>{`${items.length} ${t("renewalAlerts.items")}`}</CardDescription>
           </div>
-          <Button variant="ghost" size="icon" onClick={onClose} aria-label={lang === "zh" ? "关闭" : "Close"}>
+          <Button variant="ghost" size="icon" onClick={onClose} aria-label={t("renewalAlerts.close")}>
             <X className="h-4 w-4" />
           </Button>
         </div>
@@ -142,11 +143,11 @@ function RenewalList({ title, items, onClose }: { title: string; items: Subscrip
                         <div className="text-sm font-semibold text-foreground">{item.subscription_name}</div>
                         <div className="mt-1 text-xs text-muted-foreground">{item.plan_name || "—"}</div>
                       </div>
-                      <RenewalTone status={status} lang={lang} />
+                      <RenewalTone status={status} t={t} />
                     </div>
                     <div className="mt-3 grid gap-2 text-xs text-muted-foreground">
-                      <span>{lang === "zh" ? "价格" : "Price"}: {`${item.currency || "$"}${item.price.toFixed(2)} / ${formatBillingCycle(item.billing_cycle)}`}</span>
-                      <span>{lang === "zh" ? "下次续费" : "Next Renewal"}: {formatDate(item.next_renewal_at)}</span>
+                      <span>{t("renewalAlerts.price")}: {`${item.currency || "$"}${item.price.toFixed(2)} / ${formatBillingCycle(item.billing_cycle)}`}</span>
+                      <span>{t("renewalAlerts.nextRenewal")}: {formatDate(item.next_renewal_at)}</span>
                     </div>
                   </div>
                 );
@@ -158,11 +159,11 @@ function RenewalList({ title, items, onClose }: { title: string; items: Subscrip
               <table className="min-w-[760px] w-full border-collapse text-sm">
                 <thead className="bg-secondary/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
                   <tr>
-                    <th className="px-4 py-3">{lang === "zh" ? "订阅名称" : "Name"}</th>
-                    <th className="px-4 py-3">{lang === "zh" ? "套餐" : "Plan"}</th>
-                    <th className="px-4 py-3">{lang === "zh" ? "价格" : "Price"}</th>
-                    <th className="px-4 py-3">{lang === "zh" ? "下次续费" : "Next Renewal"}</th>
-                    <th className="px-4 py-3">{lang === "zh" ? "状态" : "Status"}</th>
+                    <th className="px-4 py-3">{t("renewalAlerts.thName")}</th>
+                    <th className="px-4 py-3">{t("renewalAlerts.thPlan")}</th>
+                    <th className="px-4 py-3">{t("renewalAlerts.price")}</th>
+                    <th className="px-4 py-3">{t("renewalAlerts.nextRenewal")}</th>
+                    <th className="px-4 py-3">{t("renewalAlerts.thStatus")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -174,7 +175,7 @@ function RenewalList({ title, items, onClose }: { title: string; items: Subscrip
                         <td className="px-4 py-3">{item.plan_name || "—"}</td>
                         <td className="px-4 py-3">{`${item.currency || "$"}${item.price.toFixed(2)} / ${formatBillingCycle(item.billing_cycle)}`}</td>
                         <td className="px-4 py-3">{formatDate(item.next_renewal_at)}</td>
-                        <td className="px-4 py-3"><RenewalTone status={status} lang={lang} /></td>
+                        <td className="px-4 py-3"><RenewalTone status={status} t={t} /></td>
                       </tr>
                     );
                   })}
@@ -189,61 +190,37 @@ function RenewalList({ title, items, onClose }: { title: string; items: Subscrip
 }
 
 export function RenewalAlerts({ nodes }: RenewalAlertsProps) {
-  const { lang } = useLang();
+  const { t } = useLang();
   const [stats, setStats] = useState<SubscriptionStats | null>(null);
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [rates, setRates] = useState<RateMap>({ CNY: 1 });
   const [openPanel, setOpenPanel] = useState<"expired" | "expiring" | "cost" | null>(null);
 
-  const copy = lang === "zh"
-    ? {
-        title: "账单与提醒",
-        noData: "暂无数据",
-        expired: "已过期",
-        expiring: "7 天内续费",
-        monthlyCost: "月成本",
-        expiredPanel: "已过期订阅",
-        expiringPanel: "即将续费订阅",
-        costPanel: "成本明细",
-        costDesc: "按人民币折算，并按续费时间排序。",
-        goToSubscription: "前往订阅管理",
-        close: "关闭",
-        type: "类型",
-        name: "名称",
-        planGroup: "套餐/分组",
-        originalPrice: "原价",
-        monthlyCNY: "月成本（CNY）",
-        cycle: "周期",
-        nextRenewal: "下次续费",
-        vps: "VPS",
-        subscription: "订阅",
-        items: "项",
-        days: "天",
-      }
-    : {
-        title: "Billing & Alerts",
-        noData: "No data",
-        expired: "Expired",
-        expiring: "Renew in 7 days",
-        monthlyCost: "Monthly Cost",
-        expiredPanel: "Expired Subscriptions",
-        expiringPanel: "Expiring Subscriptions",
-        costPanel: "Cost Details",
-        costDesc: "Converted to CNY, sorted by renewal date.",
-        goToSubscription: "Go to Subscriptions",
-        close: "Close",
-        type: "Type",
-        name: "Name",
-        planGroup: "Plan / Group",
-        originalPrice: "Original Price",
-        monthlyCNY: "Monthly Cost (CNY)",
-        cycle: "Cycle",
-        nextRenewal: "Next Renewal",
-        vps: "VPS",
-        subscription: "Subscription",
-        items: "items",
-        days: "days",
-      };
+  const copy = {
+    title: t("renewalAlerts.title"),
+    noData: t("renewalAlerts.noData"),
+    expired: t("renewalAlerts.expiredLabel"),
+    expiring: t("renewalAlerts.expiringLabel"),
+    monthlyCost: t("renewalAlerts.monthlyCost"),
+    yearlyCost: t("renewalAlerts.yearlyCost"),
+    expiredPanel: t("renewalAlerts.expiredPanel"),
+    expiringPanel: t("renewalAlerts.expiringPanel"),
+    costPanel: t("renewalAlerts.costPanel"),
+    costDesc: t("renewalAlerts.costDesc"),
+    goToSubscription: t("renewalAlerts.goToSubscription"),
+    close: t("renewalAlerts.close"),
+    type: t("renewalAlerts.type"),
+    name: t("renewalAlerts.name"),
+    planGroup: t("renewalAlerts.planGroup"),
+    originalPrice: t("renewalAlerts.originalPrice"),
+    monthlyCNY: t("renewalAlerts.monthlyCNY"),
+    cycle: t("renewalAlerts.cycle"),
+    nextRenewal: t("renewalAlerts.nextRenewal"),
+    vps: t("renewalAlerts.vps"),
+    subscription: t("renewalAlerts.subscription"),
+    items: t("renewalAlerts.items"),
+    days: t("renewalAlerts.days"),
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -401,12 +378,11 @@ export function RenewalAlerts({ nodes }: RenewalAlertsProps) {
                 const monthlyCNY = toCNY(stat.monthly_cost, stat.currency, rates);
                 const yearlyCNY = toCNY(stat.yearly_cost, stat.currency, rates);
                 return (
-                  <div className="rounded-2xl border border-border/60 bg-background/70 p-4" key={stat.currency}>
-                    <div className="text-sm font-semibold text-foreground">{stat.currency}</div>
-                    <div className="mt-2 text-sm text-muted-foreground">{stat.count}{copy.items}</div>
-                    <div className="mt-2 text-sm font-medium text-foreground">{lang === "zh" ? "月成本" : "Monthly"} ¥{formatCNY(monthlyCNY, 2)}</div>
-                    <div className="mt-1 text-xs text-muted-foreground">{lang === "zh" ? "年成本" : "Yearly"} ¥{formatCNY(yearlyCNY, 2)}</div>
-                  </div>
+                  <StatCard label={stat.currency} key={stat.currency} valueClassName="text-sm">
+                    <div className="text-muted-foreground">{stat.count}{copy.items}</div>
+                    <div className="mt-2 font-medium text-foreground">{copy.monthlyCost} ¥{formatCNY(monthlyCNY, 2)}</div>
+                    <div className="mt-1 text-xs font-normal text-muted-foreground">{copy.yearlyCost} ¥{formatCNY(yearlyCNY, 2)}</div>
+                  </StatCard>
                 );
               })}
             </div>

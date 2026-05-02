@@ -70,7 +70,7 @@ export function AdminLayout() {
   const sitename = typeof publicInfo?.sitename === "string" && publicInfo.sitename.trim() ? publicInfo.sitename : "wait";
   const isDark = mounted && resolvedTheme === "dark";
   const ThemeIcon = isDark ? Sun : Moon;
-  const themeLabel = isDark ? (lang === "zh" ? "夜间" : "Dark") : lang === "zh" ? "白天" : "Light";
+  const themeLabel = isDark ? t("adminLayout.themeDark") : t("adminLayout.themeLight");
 
   useEffect(() => {
     setMounted(true);

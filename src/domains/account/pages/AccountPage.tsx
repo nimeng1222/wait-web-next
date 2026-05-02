@@ -4,10 +4,12 @@ import { KeyRound, QrCode, ShieldCheck, UserRound } from "lucide-react";
 import { ApiError } from "@/shared/utils/http";
 import { useLang } from "@/shared/i18n/LangProvider";
 import { useAppState } from "@/app/providers/AppStateProvider";
+import { AlertBanner } from "@/shared/ui/AlertBanner";
 import { Badge } from "@/shared/ui/Badge";
 import { Button } from "@/shared/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
 import { navigateToAppRedirect } from "@/shared/utils/navigation";
+import { StatCard } from "@/shared/ui/StatCard";
 import {
   bindExternalAccount,
   disableTwoFactor,
@@ -28,106 +30,56 @@ function Field({ label, inputId, children }: { label: string; inputId: string; c
 }
 
 export function AccountPage() {
-  const { lang } = useLang();
-  const copy = lang === "zh"
-    ? {
-        sectionLabel: "Account",
-        pageTitle: "账号设置",
-        pageDesc: "管理用户名、密码、两步验证和 SSO 绑定状态。",
-        currentUsername: "当前用户名",
-        twoFA: "2FA",
-        sso: "SSO",
-        enabled: "已启用",
-        disabled: "未启用",
-        notBound: "未绑定",
-        profileSectionLabel: "Profile",
-        profileTitle: "修改用户名",
-        profileDesc: "后台会直接更新当前管理员账号名。",
-        fieldUsername: "用户名",
-        saveUsername: "保存用户名",
-        securitySectionLabel: "Security",
-        passwordTitle: "修改密码",
-        passwordDesc: "更新密码后当前会话会退出，需要重新登录。",
-        fieldCurrentPassword: "当前密码",
-        fieldNewPassword: "新密码",
-        fieldRepeatPassword: "重复新密码",
-        updatePassword: "更新密码",
-        twoFactorSectionLabel: "Two-Factor",
-        twoFactorTitle: "两步验证",
-        twoFactorDesc: "先生成二维码，再输入认证器验证码启用；已启用时可直接关闭。",
-        generateQr: "生成二维码",
-        fieldVerifyCode: "验证码",
-        enable2FA: "启用 2FA",
-        disable2FA: "关闭 2FA",
-        ssoSectionLabel: "SSO",
-        ssoTitle: "SSO 绑定",
-        ssoDesc: "已绑定时可解除；未绑定时会跳转到后端 OAuth 流程。",
-        currentStatus: "当前状态",
-        notBoundExternal: "未绑定外部账号",
-        unbindSso: "解绑 SSO",
-        bindSso: "绑定 SSO",
-        errOperationFailed: "操作失败",
-        errPasswordMismatch: "两次输入的密码不一致",
-        errCurrentPasswordRequired: "请输入当前密码",
-        errNoPassword: "请输入新密码并重复确认",
-        noticeUsernameUpdated: "用户名已更新",
-        noticePasswordUpdated: "密码已更新，即将退出当前登录",
-        noticeQrGenerated: "2FA 二维码已生成，请扫码后输入验证码启用",
-        notice2FAEnabled: "2FA 已启用",
-        notice2FADisabled: "2FA 已关闭",
-        noticeSSOUnbound: "SSO 绑定已解除",
-        err2FAFailed: "生成 2FA 失败",
-        errSSOBindFailed: "绑定 SSO 失败",
-      }
-    : {
-        sectionLabel: "Account",
-        pageTitle: "Account Settings",
-        pageDesc: "Manage username, password, two-factor authentication, and SSO binding.",
-        currentUsername: "Username",
-        twoFA: "2FA",
-        sso: "SSO",
-        enabled: "Enabled",
-        disabled: "Disabled",
-        notBound: "Not Bound",
-        profileSectionLabel: "Profile",
-        profileTitle: "Change Username",
-        profileDesc: "Updates the current admin account name directly.",
-        fieldUsername: "Username",
-        saveUsername: "Save Username",
-        securitySectionLabel: "Security",
-        passwordTitle: "Change Password",
-        passwordDesc: "After updating the password, you will be logged out and need to log in again.",
-        fieldCurrentPassword: "Current Password",
-        fieldNewPassword: "New Password",
-        fieldRepeatPassword: "Repeat New Password",
-        updatePassword: "Update Password",
-        twoFactorSectionLabel: "Two-Factor",
-        twoFactorTitle: "Two-Factor Auth",
-        twoFactorDesc: "Generate a QR code, then enter the verifier code to enable; or disable directly if already enabled.",
-        generateQr: "Generate QR Code",
-        fieldVerifyCode: "Verification Code",
-        enable2FA: "Enable 2FA",
-        disable2FA: "Disable 2FA",
-        ssoSectionLabel: "SSO",
-        ssoTitle: "SSO Binding",
-        ssoDesc: "Unbind if already bound; otherwise redirect to OAuth flow.",
-        currentStatus: "Current Status",
-        notBoundExternal: "No external account bound",
-        unbindSso: "Unbind SSO",
-        bindSso: "Bind SSO",
-        errOperationFailed: "Operation failed",
-        errPasswordMismatch: "Passwords do not match",
-        errCurrentPasswordRequired: "Please enter your current password",
-        errNoPassword: "Please enter and confirm your new password",
-        noticeUsernameUpdated: "Username updated",
-        noticePasswordUpdated: "Password updated, logging out...",
-        noticeQrGenerated: "QR code generated. Please scan and enter the verification code.",
-        notice2FAEnabled: "2FA enabled",
-        notice2FADisabled: "2FA disabled",
-        noticeSSOUnbound: "SSO binding removed",
-        err2FAFailed: "Failed to generate 2FA",
-        errSSOBindFailed: "Failed to bind SSO",
-      };
+  const { t } = useLang();
+    const copy = {
+    sectionLabel: t("account.sectionLabel"),
+    pageTitle: t("account.pageTitle"),
+    pageDesc: t("account.pageDesc"),
+    currentUsername: t("account.currentUsername"),
+    twoFA: t("account.twoFA"),
+    sso: t("account.sso"),
+    enabled: t("account.enabled"),
+    disabled: t("account.disabled"),
+    notBound: t("account.notBound"),
+    profileSectionLabel: t("account.profileSectionLabel"),
+    profileTitle: t("account.profileTitle"),
+    profileDesc: t("account.profileDesc"),
+    fieldUsername: t("account.fieldUsername"),
+    saveUsername: t("account.saveUsername"),
+    securitySectionLabel: t("account.securitySectionLabel"),
+    passwordTitle: t("account.passwordTitle"),
+    passwordDesc: t("account.passwordDesc"),
+    fieldCurrentPassword: t("account.fieldCurrentPassword"),
+    fieldNewPassword: t("account.fieldNewPassword"),
+    fieldRepeatPassword: t("account.fieldRepeatPassword"),
+    updatePassword: t("account.updatePassword"),
+    twoFactorSectionLabel: t("account.twoFactorSectionLabel"),
+    twoFactorTitle: t("account.twoFactorTitle"),
+    twoFactorDesc: t("account.twoFactorDesc"),
+    generateQr: t("account.generateQr"),
+    fieldVerifyCode: t("account.fieldVerifyCode"),
+    enable2FA: t("account.enable2FA"),
+    disable2FA: t("account.disable2FA"),
+    ssoSectionLabel: t("account.ssoSectionLabel"),
+    ssoTitle: t("account.ssoTitle"),
+    ssoDesc: t("account.ssoDesc"),
+    currentStatus: t("account.currentStatus"),
+    notBoundExternal: t("account.notBoundExternal"),
+    unbindSso: t("account.unbindSso"),
+    bindSso: t("account.bindSso"),
+    errOperationFailed: t("account.errOperationFailed"),
+    errPasswordMismatch: t("account.errPasswordMismatch"),
+    errCurrentPasswordRequired: t("account.errCurrentPasswordRequired"),
+    errNoPassword: t("account.errNoPassword"),
+    noticeUsernameUpdated: t("account.noticeUsernameUpdated"),
+    noticePasswordUpdated: t("account.noticePasswordUpdated"),
+    noticeQrGenerated: t("account.noticeQrGenerated"),
+    notice2FAEnabled: t("account.notice2FAEnabled"),
+    notice2FADisabled: t("account.notice2FADisabled"),
+    noticeSSOUnbound: t("account.noticeSSOUnbound"),
+    err2FAFailed: t("account.err2FAFailed"),
+    errSSOBindFailed: t("account.errSSOBindFailed"),
+  };
   const { session, refreshSession, logout } = useAppState();
   const [username, setUsername] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
@@ -265,23 +217,14 @@ export function AccountPage() {
           <CardDescription className="mt-2">{copy.pageDesc}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.currentUsername}</div>
-            <div className="mt-2 text-lg font-semibold text-foreground">{session.username}</div>
-          </div>
-          <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.twoFA}</div>
-            <div className="mt-2"><Badge variant={session["2fa_enabled"] ? "default" : "outline"}>{session["2fa_enabled"] ? copy.enabled : copy.disabled}</Badge></div>
-          </div>
-          <div className="rounded-2xl border border-border/60 bg-background/70 p-4 sm:col-span-2 lg:col-span-1">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.sso}</div>
-            <div className="mt-2 text-sm font-semibold text-foreground">{session.sso_id ? getSsoDisplayName(session) : copy.notBound}</div>
-          </div>
+          <StatCard label={copy.currentUsername} valueClassName="text-lg">{session.username}</StatCard>
+          <StatCard label={copy.twoFA}><Badge variant={session["2fa_enabled"] ? "default" : "outline"}>{session["2fa_enabled"] ? copy.enabled : copy.disabled}</Badge></StatCard>
+          <StatCard label={copy.sso} valueClassName="text-sm" className="sm:col-span-2 lg:col-span-1">{session.sso_id ? getSsoDisplayName(session) : copy.notBound}</StatCard>
         </CardContent>
       </Card>
 
-      {error ? <div className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div> : null}
-      {notice ? <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-600 dark:text-emerald-400">{notice}</div> : null}
+      {error ? <AlertBanner variant="error">{error}</AlertBanner> : null}
+      {notice ? <AlertBanner variant="info">{notice}</AlertBanner> : null}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
@@ -382,10 +325,7 @@ export function AccountPage() {
             <CardDescription>{copy.ssoDesc}</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4">
-            <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-              <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.currentStatus}</div>
-              <div className="mt-2 break-all text-sm font-semibold text-foreground">{session.sso_id ? `${getSsoDisplayName(session)} / ${session.sso_id}` : copy.notBoundExternal}</div>
-            </div>
+            <StatCard label={copy.currentStatus} valueClassName="break-all text-sm">{session.sso_id ? `${getSsoDisplayName(session)} / ${session.sso_id}` : copy.notBoundExternal}</StatCard>
             <div className="grid gap-2 sm:flex sm:justify-end">
               {session.sso_id ? (
                 <Button variant="destructive" type="button" disabled={busy} onClick={() => void handleUnbindSso()}>

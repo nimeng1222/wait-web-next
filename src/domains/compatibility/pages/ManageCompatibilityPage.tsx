@@ -7,23 +7,15 @@ import { useLang } from "@/shared/i18n/LangProvider";
 
 export function ManageCompatibilityPage() {
   const location = useLocation();
-  const { lang } = useLang();
+  const { t } = useLang();
 
-  const copy = lang === "zh"
-    ? {
-        compatibilityEntry: "兼容性入口",
-        pageTitle: "Manage 兼容入口",
-        pageDescription: "该路径用于兼容旧版前端/外部跳转。后台功能已统一迁移到新管理面板。",
-        currentPath: "当前路径",
-        goToAdmin: "前往管理后台",
-      }
-    : {
-        compatibilityEntry: "Compatibility Entry",
-        pageTitle: "Manage Compatibility Entry",
-        pageDescription: "This path is for compatibility with legacy frontend / external redirects. All admin features have been migrated to the new management panel.",
-        currentPath: "Current Path",
-        goToAdmin: "Go to Admin Panel",
-      };
+    const copy = {
+    compatibilityEntry: t("manageCompatibility.compatibilityEntry"),
+    currentPath: t("manageCompatibility.currentPath"),
+    goToAdmin: t("manageCompatibility.goToAdmin"),
+    pageDescription: t("manageCompatibility.pageDescription"),
+    pageTitle: t("manageCompatibility.pageTitle"),
+  };
 
   if (location.pathname === "/manage") {
     return (

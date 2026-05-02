@@ -74,16 +74,16 @@ type HoveredChartGroup = {
 
 const PING_COLORS = ["#2563eb", "#ef4444", "#f59e0b", "#a855f7", "#14b8a6", "#ec4899"];
 
-function getBillingCycleLabel(billingCycle: number, lang: "zh" | "en"): string {
-  if (billingCycle === -1) return lang === "zh" ? "一次性" : "One-time";
-  if (billingCycle >= 27 && billingCycle <= 32) return lang === "zh" ? "月" : "mo";
-  if (billingCycle >= 87 && billingCycle <= 95) return lang === "zh" ? "季" : "quarter";
-  if (billingCycle >= 175 && billingCycle <= 185) return lang === "zh" ? "半年" : "half-year";
-  if (billingCycle >= 360 && billingCycle <= 370) return lang === "zh" ? "年" : "year";
-  if (billingCycle >= 720 && billingCycle <= 750) return lang === "zh" ? "两年" : "2 years";
-  if (billingCycle >= 1080 && billingCycle <= 1150) return lang === "zh" ? "三年" : "3 years";
-  if (billingCycle >= 1800 && billingCycle <= 1850) return lang === "zh" ? "五年" : "5 years";
-  return lang === "zh" ? `${billingCycle}天` : `${billingCycle}d`;
+function getBillingCycleLabel(billingCycle: number, t: (key: string) => string): string {
+  if (billingCycle === -1) return t("home.card.billingCycle.onetime");
+  if (billingCycle >= 27 && billingCycle <= 32) return t("home.card.billingCycle.month");
+  if (billingCycle >= 87 && billingCycle <= 95) return t("home.card.billingCycle.quarter");
+  if (billingCycle >= 175 && billingCycle <= 185) return t("home.card.billingCycle.halfyear");
+  if (billingCycle >= 360 && billingCycle <= 370) return t("home.card.billingCycle.year");
+  if (billingCycle >= 720 && billingCycle <= 750) return t("home.card.billingCycle.years2");
+  if (billingCycle >= 1080 && billingCycle <= 1150) return t("home.card.billingCycle.years3");
+  if (billingCycle >= 1800 && billingCycle <= 1850) return t("home.card.billingCycle.years5");
+  return t("home.card.billingCycle.days").replace("{d}", String(billingCycle));
 }
 
 function getDaysUntilExpire(expiredAt: string | number): number {
@@ -109,10 +109,10 @@ function getBillingHealth(daysLeft: number, billingCycle: number): BillingHealth
   return "green";
 }
 
-function getBillingStatusLabel(status: BillingHealth, lang: "zh" | "en"): string {
-  if (status === "red") return lang === "zh" ? "紧急" : "Urgent";
-  if (status === "yellow") return lang === "zh" ? "提醒" : "Warning";
-  return lang === "zh" ? "安全" : "Safe";
+function getBillingStatusLabel(status: BillingHealth, t: (key: string) => string): string {
+  if (status === "red") return t("home.card.billingStatus.urgent");
+  if (status === "yellow") return t("home.card.billingStatus.warning");
+  return t("home.card.billingStatus.safe");
 }
 
 function getBillingStatusColor(status: BillingHealth): string {
@@ -202,7 +202,7 @@ function MetricBlock({
 }
 
 function NetworkQualityModal({ nodeUuid, nodeName, onClose }: { nodeUuid: string; nodeName: string; onClose: () => void }) {
-  const { lang } = useLang();
+  const { t } = useLang();
   const [hours, setHours] = useState<PingHours>(24);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -245,7 +245,7 @@ function NetworkQualityModal({ nodeUuid, nodeName, onClose }: { nodeUuid: string
         if (cancelled || (cause as { name?: string })?.name === "AbortError") {
           return;
         }
-        setError(cause instanceof Error ? cause.message : lang === "zh" ? "加载网络质量数据失败" : "Failed to load network quality data");
+        setError(cause instanceof Error ? cause.message : t("home.card.loadQualityFailed"));
         setTasks([]);
         setRecords([]);
       })
@@ -259,7 +259,7 @@ function NetworkQualityModal({ nodeUuid, nodeName, onClose }: { nodeUuid: string
       cancelled = true;
       controller.abort();
     };
-  }, [hours, lang, nodeUuid]);
+  }, [hours, nodeUuid, t]);
 
   const chartSeries = useMemo<ChartSeries[]>(() => {
     const recordMap = new Map<number, ChartPoint[]>();
@@ -453,7 +453,7 @@ function NetworkQualityModal({ nodeUuid, nodeName, onClose }: { nodeUuid: string
       <div className="w-full max-w-5xl overflow-hidden rounded-t-[28px] border border-border/60 bg-card shadow-2xl sm:rounded-[28px]" onClick={(event) => event.stopPropagation()}>
         <div className="flex flex-col gap-3 border-b border-border/50 px-4 py-5 sm:px-6 md:flex-row md:items-start md:justify-between">
           <div>
-            <div className="text-xl font-semibold tracking-tight text-foreground">{lang === "zh" ? "网络质量监控" : "Network quality"}</div>
+            <div className="text-xl font-semibold tracking-tight text-foreground">{t("home.card.networkQualityTitle")}</div>
             <div className="mt-1 text-sm text-muted-foreground">{nodeName}</div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -472,14 +472,14 @@ function NetworkQualityModal({ nodeUuid, nodeName, onClose }: { nodeUuid: string
                 </button>
               ))}
             </div>
-            <Button variant="ghost" size="icon" onClick={onClose} aria-label={lang === "zh" ? "关闭" : "Close"}>
+            <Button variant="ghost" size="icon" onClick={onClose} aria-label={t("home.card.close")}>
               <X className="h-4 w-4" />
             </Button>
           </div>
         </div>
 
         <div className="grid max-h-[calc(92vh-5rem)] gap-5 overflow-y-auto p-4 sm:p-6">
-          {loading ? <div className="rounded-3xl border border-border/60 bg-background/70 px-5 py-16 text-center text-sm text-muted-foreground">{lang === "zh" ? "正在加载网络质量数据..." : "Loading network quality data..."}</div> : null}
+          {loading ? <div className="rounded-3xl border border-border/60 bg-background/70 px-5 py-16 text-center text-sm text-muted-foreground">{t("home.card.loadingQuality")}</div> : null}
           {error ? <div className="rounded-3xl border border-destructive/40 bg-destructive/10 px-5 py-4 text-sm text-destructive">{error}</div> : null}
 
           {!loading && !error ? (
@@ -487,10 +487,10 @@ function NetworkQualityModal({ nodeUuid, nodeName, onClose }: { nodeUuid: string
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {chartSeries.map((task) => (
                   <div key={task.id} className="rounded-3xl border border-border/60 bg-background/80 p-4 shadow-sm">
-                    <div className="text-sm text-muted-foreground">{task.name || (lang === "zh" ? `任务 ${task.id}` : `Task ${task.id}`)}</div>
+                    <div className="text-sm text-muted-foreground">{task.name || t("home.card.taskId", { id: String(task.id) })}</div>
                     <div className="mt-2 text-[32px] font-semibold leading-none text-foreground">{formatLatency(task.summary.avg)}</div>
                     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                      <span className="text-muted-foreground">{formatLoss(task.summary.loss)} {lang === "zh" ? "平均丢包" : "avg loss"}</span>
+                      <span className="text-muted-foreground">{formatLoss(task.summary.loss)} {t("home.card.avgLoss")}</span>
                     </div>
                   </div>
                 ))}
@@ -573,7 +573,7 @@ function NetworkQualityModal({ nodeUuid, nodeName, onClose }: { nodeUuid: string
                             <div key={`${item.seriesId}-${item.point.time}`} className="grid grid-cols-[1fr_auto] items-center gap-x-4">
                               <div className="flex min-w-0 items-center gap-2">
                                 <span className="h-2.5 w-2.5 shrink-0 rounded-full shadow-[0_0_0_2px_rgba(255,255,255,0.65)]" style={{ backgroundColor: item.color }} />
-                                <span className="truncate text-[13px] font-medium text-foreground/90">{item.seriesName || (lang === "zh" ? `任务 ${item.seriesId}` : `Task ${item.seriesId}`)}</span>
+                                <span className="truncate text-[13px] font-medium text-foreground/90">{item.seriesName || t("home.card.taskId", { id: String(item.seriesId) })}</span>
                               </div>
                               <span className="shrink-0 text-right font-mono text-[13px] font-semibold tabular-nums text-foreground">{item.point.value.toFixed(2)}<span className="ml-1 text-[11px] font-medium text-muted-foreground">ms</span></span>
                             </div>
@@ -587,7 +587,7 @@ function NetworkQualityModal({ nodeUuid, nodeName, onClose }: { nodeUuid: string
                     {chartMeta.series.map((series) => (
                       <div key={series.id} className="inline-flex items-center gap-2">
                         <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: series.color }} />
-                        <span>{series.name || (lang === "zh" ? `任务 ${series.id}` : `Task ${series.id}`)}</span>
+                        <span>{series.name || t("home.card.taskId", { id: String(series.id) })}</span>
                       </div>
                     ))}
                   </div>
@@ -666,14 +666,14 @@ function basicInfoEqual(prevBasic: NodeBasicInfo, nextBasic: NodeBasicInfo) {
 }
 
 function HomeNodeCardComponent({ basic, live, online, rates = defaultRates }: HomeNodeCardProps) {
-  const { lang } = useLang();
+  const { t } = useLang();
   const [showQualityModal, setShowQualityModal] = useState(false);
   const liveData = live ?? defaultLive;
   const memoryUsagePercent = basic.mem_total ? (liveData.ram.used / basic.mem_total) * 100 : 0;
   const diskUsagePercent = basic.disk_total ? (liveData.disk.used / basic.disk_total) * 100 : 0;
   const cpuUsage = liveData.cpu.usage ?? 0;
   const billingCycle = basic.billing_cycle || 30;
-  const billingLabel = getBillingCycleLabel(billingCycle, lang);
+  const billingLabel = getBillingCycleLabel(billingCycle, t);
   const daysLeft = getDaysUntilExpire(basic.expired_at);
   const billingHealth = getBillingHealth(daysLeft, billingCycle);
   const periodProgressBase = billingCycle > 0 ? Math.min(daysLeft / billingCycle, 1) : 0;
@@ -704,16 +704,16 @@ function HomeNodeCardComponent({ basic, live, online, rates = defaultRates }: Ho
                   type="button"
                   onClick={() => setShowQualityModal(true)}
                   className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-border/60 bg-background/80 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-                  aria-label={lang === "zh" ? "网络质量监控" : "Network quality"}
-                  title={lang === "zh" ? "网络质量监控" : "Network quality"}
+                  aria-label={t("home.card.networkQualityBtn")}
+                  title={t("home.card.networkQualityBtn")}
                 >
                   <Activity className="h-3.5 w-3.5" />
                 </button>
                 <Link
                   to={`/instance/${basic.uuid}`}
                   className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-border/60 bg-background/80 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-                  aria-label={lang === "zh" ? "查看详情与记录" : "Details and records"}
-                  title={lang === "zh" ? "查看详情与记录" : "Details and records"}
+                  aria-label={t("home.card.detailBtn")}
+                  title={t("home.card.detailBtn")}
                 >
                   <ArrowUpRight className="h-3.5 w-3.5" />
                 </Link>
@@ -726,11 +726,11 @@ function HomeNodeCardComponent({ basic, live, online, rates = defaultRates }: Ho
 
             <div className="mb-2 rounded-lg bg-secondary/50 p-2.5">
               <div className="mb-1 flex items-center justify-between gap-2">
-                <span className="text-xs text-muted-foreground">{lang === "zh" ? "账单" : "Billing"}</span>
-                <span className="text-sm font-semibold text-foreground">{basic.price <= 0 ? (lang === "zh" ? "免费" : "Free") : `${formatCurrencyValue(basic.price, basic.currency || "$")}/${billingLabel}`}</span>
+                <span className="text-xs text-muted-foreground">{t("home.card.billing")}</span>
+                <span className="text-sm font-semibold text-foreground">{basic.price <= 0 ? t("home.card.free") : `${formatCurrencyValue(basic.price, basic.currency || "$")}/${billingLabel}`}</span>
               </div>
               <div className="mb-1 flex items-start justify-between gap-2">
-                <span className="text-xs text-muted-foreground">{lang === "zh" ? "剩余价值" : "Remaining value"}</span>
+                <span className="text-xs text-muted-foreground">{t("home.card.remainingValue")}</span>
                 <div className="text-right">
                   <div className="text-sm font-semibold text-red-500 dark:text-red-400">{basic.price <= 0 ? "--" : formatCNYValue(remainingValueCNY)}</div>
                 </div>
@@ -745,10 +745,10 @@ function HomeNodeCardComponent({ basic, live, online, rates = defaultRates }: Ho
                 />
               </div>
               <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                <span>{daysLeft > 0 ? (lang === "zh" ? `余${daysLeft}天` : `${daysLeft}d left`) : lang === "zh" ? "已到期" : "Expired"}</span>
+                <span>{daysLeft > 0 ? t("home.card.daysLeft", { d: String(daysLeft) }) : t("home.card.expired")}</span>
                 <span className="inline-flex items-center gap-1">
-                  {lang === "zh" ? "状态:" : "Status:"}
-                  <span className={cn("rounded-full px-1.5 py-0 font-medium", getBillingStatusColor(billingHealth))}>{getBillingStatusLabel(billingHealth, lang)}</span>
+                  {t("home.card.status")}
+                  <span className={cn("rounded-full px-1.5 py-0 font-medium", getBillingStatusColor(billingHealth))}>{getBillingStatusLabel(billingHealth, t)}</span>
                 </span>
               </div>
             </div>
@@ -783,9 +783,7 @@ function HomeNodeCardComponent({ basic, live, online, rates = defaultRates }: Ho
                 subValue={
                   basic.traffic_limit > 0
                     ? `/ ${formatBytes(basic.traffic_limit)}`
-                    : lang === "zh"
-                      ? "/ 无限"
-                      : "/ Unlimited"
+                    : t("home.card.trafficUnlimited")
                 }
                 percentage={trafficPercent}
                 icon={<Activity className="h-3 w-3 text-amber-500" />}
@@ -796,7 +794,7 @@ function HomeNodeCardComponent({ basic, live, online, rates = defaultRates }: Ho
             <div className="mt-2 flex items-center justify-between border-t border-border/30 pt-2 text-[11px] text-muted-foreground">
               <span className="inline-flex items-center gap-1">
                 <Network className="h-3 w-3" />
-                {lang === "zh" ? "网络" : "Network"}
+                {t("home.card.network")}
               </span>
               <span className="font-mono">
                 <span className="text-emerald-600 dark:text-emerald-400">↑ {formatSpeed(liveData.network.up)}</span>

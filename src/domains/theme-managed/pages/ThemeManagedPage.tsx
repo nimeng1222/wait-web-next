@@ -4,6 +4,7 @@ import { Palette, Save } from "lucide-react";
 import { asJsonRequest, requestEnvelope } from "@/shared/utils/http";
 import { useAppState } from "@/app/providers/AppStateProvider";
 import { useLang } from "@/shared/i18n/LangProvider";
+import { AlertBanner } from "@/shared/ui/AlertBanner";
 import { Button } from "@/shared/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
 import { LoadingView } from "@/shared/ui/LoadingView";
@@ -66,53 +67,31 @@ function Field({ title, help, children }: { title: string; help?: string; childr
 }
 
 export function ThemeManagedPage() {
-  const { lang } = useLang();
+  const { t } = useLang();
   const { publicInfo, refreshPublicInfo } = useAppState();
   const theme = typeof publicInfo?.theme === "string" && publicInfo.theme.trim() ? publicInfo.theme : "default";
   const themeSettings = publicInfo?.theme_settings;
   const language = typeof navigator !== "undefined" ? navigator.language : "zh-CN";
 
-  const copy = useMemo(() => (
-    lang === "zh"
-      ? {
-        loadingTitle: "正在加载主题托管配置",
-        loadingDesc: "正在读取当前主题的动态字段配置。",
-        loadError: (status: number) => `加载主题配置失败（${status}）`,
-        loadErrorFallback: "加载主题配置失败",
-        fillRequired: (name: string) => `请填写 ${name}`,
-        saveSuccess: "主题配置已保存",
-        saveError: "保存主题配置失败",
-        pageTitle: "主题托管配置",
-        pageDesc: (t: string) => `当前主题：${t}。根据主题声明动态渲染配置项。`,
-        themeManaged: "Theme Managed",
-        saving: "保存中...",
-        saveAll: "保存全部配置",
-        noFields: "当前主题没有声明可托管配置项。",
-        dynamicFields: "Dynamic Fields",
-        fieldsTitle: "配置项列表",
-        fieldsDesc: "保留动态字段驱动逻辑，只统一到新卡片和表单视觉体系。",
-        groupDefault: "分组",
-      }
-      : {
-        loadingTitle: "Loading theme configuration",
-        loadingDesc: "Reading dynamic field configuration for the current theme.",
-        loadError: (status: number) => `Failed to load theme configuration (${status})`,
-        loadErrorFallback: "Failed to load theme configuration",
-        fillRequired: (name: string) => `Please fill in ${name}`,
-        saveSuccess: "Theme configuration saved",
-        saveError: "Failed to save theme configuration",
-        pageTitle: "Theme Managed Configuration",
-        pageDesc: (t: string) => `Current theme: ${t}. Dynamically renders configuration items declared by the theme.`,
-        themeManaged: "Theme Managed",
-        saving: "Saving...",
-        saveAll: "Save All",
-        noFields: "The current theme has no managed configuration items declared.",
-        dynamicFields: "Dynamic Fields",
-        fieldsTitle: "Configuration Items",
-        fieldsDesc: "Preserves dynamic field-driven logic, unified under the new card and form visual system.",
-        groupDefault: "Group",
-      }
-  ), [lang]);
+  const copy = useMemo(() => ({
+    loadingTitle: t("themeManaged.loadingTitle"),
+    loadingDesc: t("themeManaged.loadingDesc"),
+    loadError: (status: number) => t("themeManaged.loadError").replace("{status}", String(status)),
+    loadErrorFallback: t("themeManaged.loadErrorFallback"),
+    fillRequired: (name: string) => t("themeManaged.fillRequired").replace("{name}", String(name)),
+    saveSuccess: t("themeManaged.saveSuccess"),
+    saveError: t("themeManaged.saveError"),
+    pageTitle: t("themeManaged.pageTitle"),
+    pageDesc: (themeName: string) => t("themeManaged.pageDesc").replace("{t}", String(themeName)),
+    themeManaged: t("themeManaged.themeManaged"),
+    saving: t("themeManaged.saving"),
+    saveAll: t("themeManaged.saveAll"),
+    noFields: t("themeManaged.noFields"),
+    dynamicFields: t("themeManaged.dynamicFields"),
+    fieldsTitle: t("themeManaged.fieldsTitle"),
+    fieldsDesc: t("themeManaged.fieldsDesc"),
+    groupDefault: t("themeManaged.groupDefault"),
+  }), [t]);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -259,8 +238,8 @@ export function ThemeManagedPage() {
         </CardHeader>
       </Card>
 
-      {error ? <div className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div> : null}
-      {actionState ? <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-600 dark:text-emerald-400">{actionState}</div> : null}
+      {error ? <AlertBanner variant="error">{error}</AlertBanner> : null}
+      {actionState ? <AlertBanner variant="success">{actionState}</AlertBanner> : null}
 
       {fields.length === 0 ? (
         <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">

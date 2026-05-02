@@ -28,7 +28,7 @@ export function LoginCard({
   description,
   redirectTo,
 }: LoginCardProps) {
-  const { lang } = useLang();
+  const { t } = useLang();
   const { publicInfo, session, login } = useAppState();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -37,43 +37,24 @@ export function LoginCard({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const copy = lang === "zh"
-    ? {
-        defaultTitle: "登录",
-        defaultDesc: "请输入账户信息以继续访问。",
-        sessionActive: "已登录",
-        sessionDesc: "当前账号：{username}",
-        username: "用户名",
-        password: "密码",
-        twoFactor: "2FA 验证码",
-        usernamePlaceholder: "admin",
-        passwordPlaceholder: "请输入密码",
-        twoFactorPlaceholder: "000000",
-        login: "登录",
-        loggingIn: "登录中...",
-        loginFailed: "登录失败",
-        oauthLogin: "使用 {provider} 登录",
-        onlyOAuth: "当前站点已关闭密码登录，只保留 OAuth 登录入口。",
-        authentication: "Authentication",
-      }
-    : {
-        defaultTitle: "Login",
-        defaultDesc: "Enter your credentials to continue.",
-        sessionActive: "Session Active",
-        sessionDesc: "Current account: {username}",
-        username: "Username",
-        password: "Password",
-        twoFactor: "2FA Code",
-        usernamePlaceholder: "admin",
-        passwordPlaceholder: "Enter password",
-        twoFactorPlaceholder: "000000",
-        login: "Login",
-        loggingIn: "Logging in...",
-        loginFailed: "Login failed",
-        oauthLogin: "Sign in with {provider}",
-        onlyOAuth: "Password login is disabled. Only OAuth is available.",
-        authentication: "Authentication",
-      };
+  const copy = {
+    defaultTitle: t("login.defaultTitle"),
+    defaultDesc: t("login.defaultDesc"),
+    sessionActive: t("login.sessionActive"),
+    sessionDesc: t("login.sessionDesc"),
+    username: t("login.username"),
+    password: t("login.password"),
+    twoFactor: t("login.twoFactor"),
+    usernamePlaceholder: t("login.usernamePlaceholder"),
+    passwordPlaceholder: t("login.passwordPlaceholder"),
+    twoFactorPlaceholder: t("login.twoFactorPlaceholder"),
+    login: t("login.login"),
+    loggingIn: t("login.loggingIn"),
+    loginFailed: t("login.loginFailed"),
+    oauthLogin: t("login.oauthLogin"),
+    onlyOAuth: t("login.onlyOAuth"),
+    authentication: t("login.authentication"),
+  };
 
   const passwordLoginEnabled = !publicInfo?.disable_password_login;
   const oauthEnabled = !!publicInfo?.oauth_enable;

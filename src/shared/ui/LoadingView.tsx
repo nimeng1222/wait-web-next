@@ -12,10 +12,10 @@ export function LoadingView({
   title,
   description,
 }: LoadingViewProps) {
-  const { lang } = useLang();
-  const defaultTitle = lang === "zh" ? "正在初始化新前端" : "Initializing Frontend";
-  const defaultDesc = lang === "zh" ? "正在读取公共配置、登录态和基础运行环境。" : "Reading public config, session, and runtime environment.";
-  const footerText = lang === "zh" ? "请稍候，页面正在同步最新状态。" : "Please wait, syncing latest state.";
+  const { t } = useLang();
+  const defaultTitle = t("loading.defaultTitle");
+  const defaultDesc = t("loading.defaultDesc");
+  const footerText = t("loading.footer");
 
   return (
     <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">

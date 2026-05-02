@@ -3,9 +3,11 @@ import { Play, TerminalSquare } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 import { useLang } from "@/shared/i18n/LangProvider";
+import { AlertBanner } from "@/shared/ui/AlertBanner";
 import { Button } from "@/shared/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
 import { LoadingView } from "@/shared/ui/LoadingView";
+import { StatCard } from "@/shared/ui/StatCard";
 import { useNodeDirectory } from "@/domains/home/hooks/useHomeNodes";
 import { buildLogsPath } from "@/domains/logs/query";
 import { useSiteSettings } from "@/domains/settings/hooks/useSiteSettings";
@@ -13,169 +15,89 @@ import { AdminExecHistorySection } from "./AdminExecHistorySection";
 import { AdminExecResultsSection } from "./AdminExecResultsSection";
 import { useAdminExecController } from "./useAdminExecController";
 
-const execActionOptions = [
-  { value: "system_info", labelZh: "系统信息", labelEn: "System Information" },
-  { value: "process_list", labelZh: "进程列表", labelEn: "Process List" },
-  { value: "network_status", labelZh: "网络状态", labelEn: "Network Status" },
-] as const;
+const execActionKeys = ["system_info", "process_list", "network_status"] as const;
 
 export function AdminExecPage() {
   const navigate = useNavigate();
-  const { lang } = useLang();
-  const copy = lang === "zh"
-    ? {
-        loadingTitle: "正在加载批量执行",
-        loadingDesc: "正在读取节点列表。",
-        sectionLabel: "Exec",
-        pageTitle: "批量执行",
-        pageDesc: "对多个节点下发命令，并轮询查看执行结果。",
-        taskStatus: "任务状态",
-        polling: "轮询中",
-        created: "已创建",
-        pending: "待执行",
-        targetNodes: "目标节点",
-        resultsReturned: "已返回结果",
-        cmdLabel: "命令",
-        reasonLabel: "执行原因",
-        reasonPlaceholder: "说明本次执行的维护背景、变更单或排障目的。高风险命令至少填写 8 个字符。",
-        reasonHint: "普通命令可选填；高风险命令会强制要求原因和显式确认。",
-        targetNodesTitle: "目标节点",
-        targetNodesDesc: "勾选需要执行该命令的节点。",
-        pollingText: "任务轮询中...",
-        executing: "下发中...",
-        executeBtn: "执行命令",
-        resultTitle: "结果统计",
-        resultDesc: "按任务完成状态聚合本次批量执行结果。",
-        success: "成功",
-        failed: "失败",
-        inProgress: "进行中",
-        execResultsTitle: "执行结果",
-        execResultsDesc: "展示每个节点的返回输出、退出码和完成状态。",
-        executingStatus: "执行中",
-        successStatus: "成功",
-        failedStatus: "失败",
-        noOutput: "(无输出)",
-        emptyResults: "暂无执行结果",
-        errTimeout: "任务轮询超时，请稍后手动刷新页面查看结果",
-        errNoCommand: "请输入命令",
-        errNoNodes: "至少选择一个节点",
-        errTaskFailed: "任务创建失败，未返回 task_id",
-        errExecFailed: "执行命令失败",
-        execDisabled: "远程执行已在通用设置中关闭，当前页面不再允许下发新命令。",
-        historyTitle: "最近执行历史",
-        historyDesc: "查看最近的远程执行任务、风险等级和完成情况，便于复核已下发操作。",
-        historyKeywordLabel: "历史检索",
-        historyKeywordPlaceholder: "按命令、原因、Task ID 或 IP 搜索",
-        historyRiskLabel: "风险级别",
-        historyRiskAll: "全部",
-        historyRiskHigh: "仅高风险",
-        historyRefresh: "刷新历史",
-        historyAuditLink: "查看对应日志",
-        historyLoading: "正在加载执行历史...",
-        historyEmpty: "暂无执行历史",
-        historyFailed: "加载执行历史失败",
-        historyTaskDetailTitle: "历史任务详情",
-        historyTaskDetailDesc: "查看任务原因、来源和节点返回结果。",
-        historyTaskIdLabel: "任务 ID",
-        historyCreatedLabel: "创建时间",
-        historyRequestedByLabel: "发起人",
-        historyRequestIpLabel: "来源 IP",
-        historyRiskTextLabel: "风险",
-        historyReasonDetailLabel: "执行原因",
-        historyCommandDetailLabel: "执行命令",
-        historyResultsTitle: "历史结果",
-        historyNoReason: "未填写原因",
-        historyNoTaskSelected: "请选择一条历史任务查看详情",
-        historyNoHistoryResults: "该任务当前还没有结果详情",
-        historyRequestedCountLabel: "请求节点",
-        historyFinishedCountLabel: "已完成",
-        historyPendingCountLabel: "待完成",
-        normalRisk: "普通",
-        highRisk: "高风险",
-        historyStatusPending: "待执行",
-        historyStatusRunning: "执行中",
-        historyStatusSuccess: "成功",
-        historyStatusFailed: "失败",
-        historyStatusPartial: "部分失败",
-      }
-    : {
-        loadingTitle: "Loading Batch Execution",
-        loadingDesc: "Reading node list.",
-        sectionLabel: "Exec",
-        pageTitle: "Batch Execution",
-        pageDesc: "Dispatch commands to multiple nodes and poll for results.",
-        taskStatus: "Task Status",
-        polling: "Polling",
-        created: "Created",
-        pending: "Pending",
-        targetNodes: "Target Nodes",
-        resultsReturned: "Results Returned",
-        cmdLabel: "Command",
-        reasonLabel: "Execution Reason",
-        reasonPlaceholder: "Describe the maintenance context, change ticket, or troubleshooting goal. High-risk commands require at least 8 characters.",
-        reasonHint: "Optional for normal commands. High-risk commands require both a reason and explicit confirmation.",
-        targetNodesTitle: "Target Nodes",
-        targetNodesDesc: "Select nodes to execute the command on.",
-        pollingText: "Polling...",
-        executing: "Dispatching...",
-        executeBtn: "Execute",
-        resultTitle: "Results",
-        resultDesc: "Aggregated execution results by completion status.",
-        success: "Success",
-        failed: "Failed",
-        inProgress: "In Progress",
-        execResultsTitle: "Execution Results",
-        execResultsDesc: "Output, exit code, and status for each node.",
-        executingStatus: "Executing",
-        successStatus: "Success",
-        failedStatus: "Failed",
-        noOutput: "(no output)",
-        emptyResults: "No results yet",
-        errTimeout: "Task polling timed out. Please refresh the page later.",
-        errNoCommand: "Please enter a command",
-        errNoNodes: "Select at least one node",
-        errTaskFailed: "Task creation failed, no task_id returned",
-        errExecFailed: "Execution failed",
-        execDisabled: "Remote execution is disabled in general settings, so new commands cannot be dispatched from this page.",
-        historyTitle: "Recent Execution History",
-        historyDesc: "Review recent remote execution tasks, risk levels, and completion summaries.",
-        historyKeywordLabel: "History Search",
-        historyKeywordPlaceholder: "Search by command, reason, task ID, or IP",
-        historyRiskLabel: "Risk Level",
-        historyRiskAll: "All",
-        historyRiskHigh: "High Risk",
-        historyRefresh: "Refresh History",
-        historyAuditLink: "Open Audit Logs",
-        historyLoading: "Loading execution history...",
-        historyEmpty: "No execution history yet",
-        historyFailed: "Failed to load execution history",
-        historyTaskDetailTitle: "History Task Detail",
-        historyTaskDetailDesc: "Inspect task reason, origin, and per-node results.",
-        historyTaskIdLabel: "Task ID",
-        historyCreatedLabel: "Created At",
-        historyRequestedByLabel: "Requested By",
-        historyRequestIpLabel: "Request IP",
-        historyRiskTextLabel: "Risk",
-        historyReasonDetailLabel: "Reason",
-        historyCommandDetailLabel: "Command",
-        historyResultsTitle: "History Results",
-        historyNoReason: "No reason provided",
-        historyNoTaskSelected: "Select a history item to view details",
-        historyNoHistoryResults: "No detailed results available for this task yet",
-        historyRequestedCountLabel: "Requested Nodes",
-        historyFinishedCountLabel: "Finished",
-        historyPendingCountLabel: "Pending",
-        normalRisk: "Normal",
-        highRisk: "High Risk",
-        historyStatusPending: "Pending",
-        historyStatusRunning: "Running",
-        historyStatusSuccess: "Success",
-        historyStatusFailed: "Failed",
-        historyStatusPartial: "Partial Failure",
-      };
+  const { t } = useLang();
+    const copy = {
+    loadingTitle: t("exec.loadingTitle"),
+    loadingDesc: t("exec.loadingDesc"),
+    sectionLabel: t("exec.sectionLabel"),
+    pageTitle: t("exec.pageTitle"),
+    pageDesc: t("exec.pageDesc"),
+    taskStatus: t("exec.taskStatus"),
+    polling: t("exec.polling"),
+    created: t("exec.created"),
+    pending: t("exec.pending"),
+    targetNodes: t("exec.targetNodes"),
+    resultsReturned: t("exec.resultsReturned"),
+    cmdLabel: t("exec.cmdLabel"),
+    reasonLabel: t("exec.reasonLabel"),
+    reasonPlaceholder: t("exec.reasonPlaceholder"),
+    reasonHint: t("exec.reasonHint"),
+    targetNodesTitle: t("exec.targetNodesTitle"),
+    targetNodesDesc: t("exec.targetNodesDesc"),
+    pollingText: t("exec.pollingText"),
+    executing: t("exec.executing"),
+    executeBtn: t("exec.executeBtn"),
+    resultTitle: t("exec.resultTitle"),
+    resultDesc: t("exec.resultDesc"),
+    success: t("exec.success"),
+    failed: t("exec.failed"),
+    inProgress: t("exec.inProgress"),
+    execResultsTitle: t("exec.execResultsTitle"),
+    execResultsDesc: t("exec.execResultsDesc"),
+    executingStatus: t("exec.executingStatus"),
+    successStatus: t("exec.successStatus"),
+    failedStatus: t("exec.failedStatus"),
+    noOutput: t("exec.noOutput"),
+    emptyResults: t("exec.emptyResults"),
+    errTimeout: t("exec.errTimeout"),
+    errNoCommand: t("exec.errNoCommand"),
+    errNoNodes: t("exec.errNoNodes"),
+    errTaskFailed: t("exec.errTaskFailed"),
+    errExecFailed: t("exec.errExecFailed"),
+    execDisabled: t("exec.execDisabled"),
+    historyTitle: t("exec.historyTitle"),
+    historyDesc: t("exec.historyDesc"),
+    historyKeywordLabel: t("exec.historyKeywordLabel"),
+    historyKeywordPlaceholder: t("exec.historyKeywordPlaceholder"),
+    historyRiskLabel: t("exec.historyRiskLabel"),
+    historyRiskAll: t("exec.historyRiskAll"),
+    historyRiskHigh: t("exec.historyRiskHigh"),
+    historyRefresh: t("exec.historyRefresh"),
+    historyAuditLink: t("exec.historyAuditLink"),
+    historyLoading: t("exec.historyLoading"),
+    historyEmpty: t("exec.historyEmpty"),
+    historyFailed: t("exec.historyFailed"),
+    historyTaskDetailTitle: t("exec.historyTaskDetailTitle"),
+    historyTaskDetailDesc: t("exec.historyTaskDetailDesc"),
+    historyTaskIdLabel: t("exec.historyTaskIdLabel"),
+    historyCreatedLabel: t("exec.historyCreatedLabel"),
+    historyRequestedByLabel: t("exec.historyRequestedByLabel"),
+    historyRequestIpLabel: t("exec.historyRequestIpLabel"),
+    historyRiskTextLabel: t("exec.historyRiskTextLabel"),
+    historyReasonDetailLabel: t("exec.historyReasonDetailLabel"),
+    historyCommandDetailLabel: t("exec.historyCommandDetailLabel"),
+    historyResultsTitle: t("exec.historyResultsTitle"),
+    historyNoReason: t("exec.historyNoReason"),
+    historyNoTaskSelected: t("exec.historyNoTaskSelected"),
+    historyNoHistoryResults: t("exec.historyNoHistoryResults"),
+    historyRequestedCountLabel: t("exec.historyRequestedCountLabel"),
+    historyFinishedCountLabel: t("exec.historyFinishedCountLabel"),
+    historyPendingCountLabel: t("exec.historyPendingCountLabel"),
+    normalRisk: t("exec.normalRisk"),
+    highRisk: t("exec.highRisk"),
+    historyStatusPending: t("exec.historyStatusPending"),
+    historyStatusRunning: t("exec.historyStatusRunning"),
+    historyStatusSuccess: t("exec.historyStatusSuccess"),
+    historyStatusFailed: t("exec.historyStatusFailed"),
+    historyStatusPartial: t("exec.historyStatusPartial"),
+  };
   const { nodes, loading } = useNodeDirectory();
   const { settings, loading: settingsLoading } = useSiteSettings();
-  const [selectedAction, setSelectedAction] = useState<string>(execActionOptions[0].value);
+  const [selectedAction, setSelectedAction] = useState<string>(execActionKeys[0]);
   const [reason, setReason] = useState("");
   const [selectedNodes, setSelectedNodes] = useState<string[]>([]);
 
@@ -258,19 +180,13 @@ export function AdminExecPage() {
               {taskId ? <span className="font-mono text-xs text-muted-foreground">Task ID: {taskId}</span> : null}
             </div>
           </div>
-          <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.targetNodes}</div>
-            <div className="mt-2 text-2xl font-semibold text-foreground">{selectedNodes.length}</div>
-          </div>
-          <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.resultsReturned}</div>
-            <div className="mt-2 text-2xl font-semibold text-foreground">{resultStats.total}</div>
-          </div>
+          <StatCard label={copy.targetNodes}>{selectedNodes.length}</StatCard>
+          <StatCard label={copy.resultsReturned}>{resultStats.total}</StatCard>
         </CardContent>
       </Card>
 
-      {!settings.allow_remote_exec ? <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">{copy.execDisabled}</div> : null}
-      {submitError ? <div className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{submitError}</div> : null}
+      {!settings.allow_remote_exec ? <AlertBanner variant="warning">{copy.execDisabled}</AlertBanner> : null}
+      {submitError ? <AlertBanner variant="error">{submitError}</AlertBanner> : null}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
@@ -286,8 +202,8 @@ export function AdminExecPage() {
             <label className="grid gap-2 text-sm">
               <span className="font-medium text-muted-foreground">{copy.cmdLabel}</span>
               <select className="h-11 rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" value={selectedAction} onChange={(event) => setSelectedAction(event.target.value)}>
-                {execActionOptions.map((option) => (
-                  <option key={option.value} value={option.value}>{lang === "zh" ? option.labelZh : option.labelEn}</option>
+                {execActionKeys.map((key) => (
+                  <option key={key} value={key}>{t(`exec.action.${key}`)}</option>
                 ))}
               </select>
             </label>
@@ -352,18 +268,9 @@ export function AdminExecPage() {
             <CardDescription>{copy.resultDesc}</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-3">
-            <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-              <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.success}</div>
-              <div className="mt-2 text-2xl font-semibold text-emerald-500">{resultStats.success}</div>
-            </div>
-            <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-              <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.failed}</div>
-              <div className="mt-2 text-2xl font-semibold text-red-500">{resultStats.failed}</div>
-            </div>
-            <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-              <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.inProgress}</div>
-              <div className="mt-2 text-2xl font-semibold text-amber-500">{resultStats.pending}</div>
-            </div>
+            <StatCard label={copy.success} valueClassName="text-emerald-500">{resultStats.success}</StatCard>
+            <StatCard label={copy.failed} valueClassName="text-red-500">{resultStats.failed}</StatCard>
+            <StatCard label={copy.inProgress} valueClassName="text-amber-500">{resultStats.pending}</StatCard>
           </CardContent>
         </Card>
       </div>

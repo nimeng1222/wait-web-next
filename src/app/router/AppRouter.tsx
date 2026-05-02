@@ -11,7 +11,7 @@ type RouteHandle = {
 
 export function AppRouter() {
   const { isBootstrapping } = useAppState();
-  const { lang } = useLang();
+  const { t } = useLang();
   const location = useLocation();
   const [initialRouteReady, setInitialRouteReady] = useState(false);
   const routing = useRoutes(routes);
@@ -42,8 +42,8 @@ export function AppRouter() {
     <Suspense
       fallback={(
         <LoadingView
-          title={lang === "zh" ? "正在加载页面" : "Loading Page"}
-          description={lang === "zh" ? "正在按需加载当前页面资源。" : "Loading route resources on demand."}
+          title={t("loading.pageTitle")}
+          description={t("loading.pageDesc")}
         />
       )}
     >

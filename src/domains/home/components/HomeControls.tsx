@@ -33,25 +33,18 @@ export function HomeControls({
   onlineCount,
   tableSupported = true,
 }: HomeControlsProps) {
-  const { lang } = useLang();
+  const { t } = useLang();
   const isMobile = useIsMobile();
-  const copy = lang === "zh"
-    ? {
-        searchPlaceholder: "搜索节点名称、地区、系统...",
-        all: "所有",
-        found: `找到 ${filteredCount} 个节点，共 ${totalCount} 个`,
-        total: `共 ${filteredCount} 个节点，${onlineCount} 个在线`,
-        grid: "卡片",
-        table: "表格",
-      }
-    : {
-        searchPlaceholder: "Search node name, region, OS...",
-        all: "All",
-        found: `${filteredCount} found out of ${totalCount}`,
-        total: `${filteredCount} nodes, ${onlineCount} online`,
-        grid: "Grid",
-        table: "Table",
-      };
+  const copy = {
+    searchPlaceholder: t("home.controls.search"),
+    all: t("home.controls.all"),
+    found: searchTerm.trim()
+      ? `${filteredCount} / ${totalCount}`
+      : `${filteredCount} / ${totalCount}`,
+    total: `${filteredCount} / ${totalCount} · ${onlineCount}`,
+    grid: t("home.controls.grid"),
+    table: t("home.controls.table"),
+  };
 
   return (
     <section className="grid gap-4 rounded-2xl border border-border/60 bg-card/70 p-5 shadow-sm backdrop-blur">

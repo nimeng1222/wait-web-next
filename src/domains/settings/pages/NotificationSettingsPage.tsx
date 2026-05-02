@@ -6,7 +6,9 @@ import { ApiError } from "@/shared/utils/http";
 import { Badge } from "@/shared/ui/Badge";
 import { Button } from "@/shared/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
+import { AlertBanner } from "@/shared/ui/AlertBanner";
 import { LoadingView } from "@/shared/ui/LoadingView";
+import { StatCard } from "@/shared/ui/StatCard";
 import { useLang } from "@/shared/i18n/LangProvider";
 import { useSiteSettings } from "../hooks/useSiteSettings";
 import {
@@ -56,91 +58,49 @@ function ToggleRow({ checked, label, onChange }: { checked: boolean; label: stri
 }
 
 export function NotificationSettingsPage() {
-  const { lang } = useLang();
-  const copy = lang === "zh" ? {
-    loadingTitle: "正在加载通知设置",
-    loadingDescription: "正在读取通知模板与消息通道配置。",
-    sectionTitle: "通知设置",
-    sectionSubtitle: "管理通知总开关、模板、消息通道和测试发送。",
-    headerEn: "Notification Settings",
-    coreEn: "Notification Core",
-    senderEn: "Message Sender",
-    totalSwitch: "通知总开关",
-    messageChannel: "消息通道",
-    expiryNotification: "到期通知",
-    enabled: "已启用",
-    disabled: "未启用",
-    coreTitle: "通知总配置",
-    coreDescription: "控制通知总开关、模板、登录提醒与到期提醒基础参数。",
-    enableNotification: "启用通知",
-    enableExpiryNotification: "启用到期通知",
-    enableLoginNotification: "启用登录通知",
-    leadDaysLabel: "提前通知天数",
-    trafficThresholdLabel: "流量告警阈值（%）",
-    templateLabel: "通知模板",
-    saving: "保存中...",
-    saveTemplate: "保存通知模板",
-    saveFailed: "保存通知设置失败",
-    channelTitle: "消息通道",
-    channelDescription: "动态读取字段定义，保存当前消息发送器配置。",
-    currentChannel: "当前通道",
-    loadingChannelConfig: "正在加载消息通道配置。",
-    saveChannelConfig: "保存消息通道配置",
-    sending: "发送中...",
-    sendTestMessage: "发送测试消息",
-    testMessageSent: "测试消息已发送",
-    sendTestFailed: "发送测试消息失败",
-    saveChannelFailed: "保存通知通道配置失败",
-    loadChannelListFailed: "加载消息通道列表失败",
-    loadChannelConfigFailed: "加载消息通道配置失败",
-    fillField: (name: string) => `请填写 ${name}`,
-    savedAs: (name: string) => `${name} 通知配置已保存`,
-    none: "无",
-    rulesLink: "通知规则页",
-    rulesDescription: "更细的离线、负载和通用通知规则可在",
-    rulesDescriptionSuffix: "查看与调整。",
-  } : {
-    loadingTitle: "Loading Notification Settings",
-    loadingDescription: "Reading notification template and message sender configuration.",
-    sectionTitle: "Notification Settings",
-    sectionSubtitle: "Manage notification toggles, templates, message senders, and test sending.",
-    headerEn: "Notification Settings",
-    coreEn: "Notification Core",
-    senderEn: "Message Sender",
-    totalSwitch: "Notification Toggle",
-    messageChannel: "Message Sender",
-    expiryNotification: "Expiry Notification",
-    enabled: "Enabled",
-    disabled: "Disabled",
-    coreTitle: "Notification Core",
-    coreDescription: "Control notification toggles, templates, login alerts, and expiry reminder settings.",
-    enableNotification: "Enable Notifications",
-    enableExpiryNotification: "Enable Expiry Notifications",
-    enableLoginNotification: "Enable Login Notifications",
-    leadDaysLabel: "Advance Notice Days",
-    trafficThresholdLabel: "Traffic Alert Threshold (%)",
-    templateLabel: "Notification Template",
-    saving: "Saving...",
-    saveTemplate: "Save Notification Template",
-    saveFailed: "Failed to save notification settings",
-    channelTitle: "Message Sender",
-    channelDescription: "Dynamically read field definitions and save the current message sender configuration.",
-    currentChannel: "Current Sender",
-    loadingChannelConfig: "Loading message sender configuration.",
-    saveChannelConfig: "Save Message Sender Config",
-    sending: "Sending...",
-    sendTestMessage: "Send Test Message",
-    testMessageSent: "Test message sent",
-    sendTestFailed: "Failed to send test message",
-    saveChannelFailed: "Failed to save message sender configuration",
-    loadChannelListFailed: "Failed to load message sender list",
-    loadChannelConfigFailed: "Failed to load message sender configuration",
-    fillField: (name: string) => `Please fill in ${name}`,
-    savedAs: (name: string) => `${name} sender config saved`,
-    none: "none",
-    rulesLink: "Notification Rules",
-    rulesDescription: "More granular offline, load, and general notification rules can be viewed and adjusted on the",
-    rulesDescriptionSuffix: "page.",
+  const { t } = useLang();
+  const copy = {
+    loadingTitle: t("notificationSettings.loadingTitle"),
+    loadingDescription: t("notificationSettings.loadingDescription"),
+    sectionTitle: t("notificationSettings.sectionTitle"),
+    sectionSubtitle: t("notificationSettings.sectionSubtitle"),
+    headerEn: t("notificationSettings.headerEn"),
+    coreEn: t("notificationSettings.coreEn"),
+    senderEn: t("notificationSettings.senderEn"),
+    totalSwitch: t("notificationSettings.totalSwitch"),
+    messageChannel: t("notificationSettings.messageChannel"),
+    expiryNotification: t("notificationSettings.expiryNotification"),
+    enabled: t("notificationSettings.enabled"),
+    disabled: t("notificationSettings.disabled"),
+    coreTitle: t("notificationSettings.coreTitle"),
+    coreDescription: t("notificationSettings.coreDescription"),
+    enableNotification: t("notificationSettings.enableNotification"),
+    enableExpiryNotification: t("notificationSettings.enableExpiryNotification"),
+    enableLoginNotification: t("notificationSettings.enableLoginNotification"),
+    leadDaysLabel: t("notificationSettings.leadDaysLabel"),
+    trafficThresholdLabel: t("notificationSettings.trafficThresholdLabel"),
+    templateLabel: t("notificationSettings.templateLabel"),
+    saving: t("notificationSettings.saving"),
+    saveTemplate: t("notificationSettings.saveTemplate"),
+    saveFailed: t("notificationSettings.saveFailed"),
+    channelTitle: t("notificationSettings.channelTitle"),
+    channelDescription: t("notificationSettings.channelDescription"),
+    currentChannel: t("notificationSettings.currentChannel"),
+    loadingChannelConfig: t("notificationSettings.loadingChannelConfig"),
+    saveChannelConfig: t("notificationSettings.saveChannelConfig"),
+    sending: t("notificationSettings.sending"),
+    sendTestMessage: t("notificationSettings.sendTestMessage"),
+    testMessageSent: t("notificationSettings.testMessageSent"),
+    sendTestFailed: t("notificationSettings.sendTestFailed"),
+    saveChannelFailed: t("notificationSettings.saveChannelFailed"),
+    loadChannelListFailed: t("notificationSettings.loadChannelListFailed"),
+    loadChannelConfigFailed: t("notificationSettings.loadChannelConfigFailed"),
+    none: t("notificationSettings.none"),
+    rulesLink: t("notificationSettings.rulesLink"),
+    rulesDescription: t("notificationSettings.rulesDescription"),
+    rulesDescriptionSuffix: t("notificationSettings.rulesDescriptionSuffix"),
+    fillField: (name: string) => t("notificationSettings.fillField").replace("{name}", name),
+    savedAs: (name: string) => t("notificationSettings.savedAs").replace("{name}", name),
   };
   const { settings, loading, error, saving, save } = useSiteSettings();
   const [template, setTemplate] = useState("");
@@ -317,24 +277,19 @@ export function NotificationSettingsPage() {
           <CardDescription className="mt-2">{copy.sectionSubtitle}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.totalSwitch}</div>
-            <div className="mt-2"><Badge variant={settings.notification_enabled ? "default" : "outline"}>{settings.notification_enabled ? copy.enabled : copy.disabled}</Badge></div>
-          </div>
-          <div className="rounded-2xl border border-border/60 bg-background/70 p-4">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.messageChannel}</div>
-            <div className="mt-2 text-sm font-semibold text-foreground">{settings.notification_method || copy.none}</div>
-          </div>
-          <div className="rounded-2xl border border-border/60 bg-background/70 p-4 sm:col-span-2 lg:col-span-1">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">{copy.expiryNotification}</div>
-            <div className="mt-2"><Badge variant={settings.expire_notification_enabled ? "default" : "outline"}>{settings.expire_notification_enabled ? copy.enabled : copy.disabled}</Badge></div>
-          </div>
+          <StatCard label={copy.totalSwitch}>
+            <Badge variant={settings.notification_enabled ? "default" : "outline"}>{settings.notification_enabled ? copy.enabled : copy.disabled}</Badge>
+          </StatCard>
+          <StatCard label={copy.messageChannel} valueClassName="text-sm">{settings.notification_method || copy.none}</StatCard>
+          <StatCard label={copy.expiryNotification} className="sm:col-span-2 lg:col-span-1">
+            <Badge variant={settings.expire_notification_enabled ? "default" : "outline"}>{settings.expire_notification_enabled ? copy.enabled : copy.disabled}</Badge>
+          </StatCard>
         </CardContent>
       </Card>
 
-      {error ? <div className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div> : null}
-      {submitError ? <div className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{submitError}</div> : null}
-      {actionState ? <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-600 dark:text-emerald-400">{actionState}</div> : null}
+      {error ? <AlertBanner variant="error">{error}</AlertBanner> : null}
+      {submitError ? <AlertBanner variant="error">{submitError}</AlertBanner> : null}
+      {actionState ? <AlertBanner variant="success">{actionState}</AlertBanner> : null}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">

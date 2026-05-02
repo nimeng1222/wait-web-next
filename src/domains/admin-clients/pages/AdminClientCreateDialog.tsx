@@ -1,3 +1,4 @@
+import { AlertBanner } from "@/shared/ui/AlertBanner";
 import { Button } from "@/shared/ui/Button";
 import { CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
 import { ResponsiveDialog } from "@/shared/ui/ResponsiveDialog";
@@ -51,7 +52,7 @@ export function AdminClientCreateDialog({
             onChange={(event) => setNewName(event.target.value)}
           />
         </label>
-        {submitError ? <div className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{submitError}</div> : null}
+        {submitError ? <AlertBanner variant="error">{submitError}</AlertBanner> : null}
         <div className="grid gap-2 sm:flex sm:justify-end">
           <Button variant="outline" type="button" onClick={onClose} disabled={submitting}>
             {copy.cancel}
