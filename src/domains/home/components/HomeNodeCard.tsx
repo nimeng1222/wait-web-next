@@ -687,8 +687,9 @@ function HomeNodeCardComponent({ basic, live, online, rates = defaultRates }: Ho
 
   return (
     <>
-      <Card className="group overflow-hidden rounded-2xl border border-border/40 bg-card shadow-sm transition-all duration-300 hover:border-border/60 hover:shadow-md">
-        <CardContent className="p-0">
+      <Card className={cn("group overflow-hidden rounded-2xl border border-border/40 bg-card shadow-sm transition-all duration-300 hover:border-border/60 hover:shadow-md", !online && "relative")}>
+        {!online && <div className="absolute inset-0 z-10 flex items-center justify-center"><div className="rounded-lg bg-black/70 px-3 py-1.5 text-sm font-medium text-white backdrop-blur-sm">离线</div></div>}
+        <CardContent className={cn("p-0 transition-all", !online && "blur-[2px] opacity-60 pointer-events-none select-none")}>
           <div className={cn("h-1", online ? "bg-gradient-to-r from-emerald-500 to-blue-500" : "bg-gradient-to-r from-slate-500 to-slate-700")} />
 
           <div className="p-3">

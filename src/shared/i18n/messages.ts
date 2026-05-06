@@ -341,6 +341,12 @@ export const messages: Record<string, Record<Lang, string>> = {
   "adminClients.clientDetail": { zh: "Client detail", en: "Client detail" },
   "adminClients.resetMonthStart": { zh: "每月 1 号重置流量统计周期。", en: "Resets the traffic accounting period on the 1st of each month." },
   "adminClients.resetPurchaseDay": { zh: "按购买日期对应的日数每月重置，需配合购买日期使用。", en: "Resets monthly on the purchase day; requires a valid purchase date." },
+  "adminClients.trafficSum": { zh: "下行+上行", en: "Down + Up" },
+  "adminClients.trafficMax": { zh: "取最大值", en: "Max of both" },
+  "adminClients.trafficMin": { zh: "取最小值", en: "Min of both" },
+  "adminClients.trafficResetNone": { zh: "不重置（累计）", en: "No reset (cumulative)" },
+  "adminClients.trafficResetMonthStart": { zh: "每月 1 号重置", en: "Reset on 1st of month" },
+  "adminClients.trafficResetPurchaseDay": { zh: "按购买日期重置", en: "Reset on billing day" },
 
   "terminal.status.connecting": { zh: "连接中", en: "Connecting" },
   "terminal.status.connected": { zh: "已连接", en: "Connected" },

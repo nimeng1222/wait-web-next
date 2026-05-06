@@ -468,11 +468,11 @@ export function AdminClientsPage() {
     { label: "CHF", value: "CHF" },
   ];
   const trafficOptions = [
-    { label: `${t("nodeDetail.trafficDown")}+${t("nodeDetail.trafficUp")}`, value: "sum" },
+    { label: t("adminClients.trafficSum"), value: "sum" },
     { label: t("nodeDetail.trafficDown"), value: "down" },
     { label: t("nodeDetail.trafficUp"), value: "up" },
-    { label: "Max of both", value: "max" },
-    { label: "Min of both", value: "min" },
+    { label: t("adminClients.trafficMax"), value: "max" },
+    { label: t("adminClients.trafficMin"), value: "min" },
   ];
   const uninstallRequiredPhrase = "EXECUTE HIGH RISK";
 
@@ -583,9 +583,9 @@ export function AdminClientsPage() {
     resetMonthStart: t("adminClients.resetMonthStart"),
     resetPurchaseDay: t("adminClients.resetPurchaseDay"),
     trafficResetOptions: [
-      { label: "No reset (cumulative)", value: "none" },
-      { label: "Reset on 1st of month", value: "month_start" },
-      { label: "Reset on billing day", value: "purchase_day" },
+      { label: t("adminClients.trafficResetNone"), value: "none" },
+      { label: t("adminClients.trafficResetMonthStart"), value: "month_start" },
+      { label: t("adminClients.trafficResetPurchaseDay"), value: "purchase_day" },
     ],
   };
 
