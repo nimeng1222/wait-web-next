@@ -9,8 +9,8 @@ export type SiteSettings = {
   send_ip_addr_to_guest: boolean;
   custom_head: string;
   custom_body: string;
-  tempory_share_token: string;
-  tempory_share_token_expire_at: number;
+  tempory_share_token?: string;
+  tempory_share_token_expire_at?: number;
   auto_discovery_key: string;
   geo_ip_enabled: boolean;
   geo_ip_provider: string;
