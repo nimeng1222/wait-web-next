@@ -76,11 +76,38 @@ export function HomeControls({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Badge variant={selectedGroup === "all" ? "default" : "outline"} className="cursor-pointer" onClick={() => onSelectedGroupChange("all")}>
+        <Badge
+          variant={selectedGroup === "all" ? "default" : "outline"}
+          className="cursor-pointer"
+          role="button"
+          tabIndex={0}
+          aria-pressed={selectedGroup === "all"}
+          onClick={() => onSelectedGroupChange("all")}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              onSelectedGroupChange("all");
+            }
+          }}
+        >
           {copy.all}
         </Badge>
         {groups.map((group) => (
-          <Badge key={group} variant={selectedGroup === group ? "default" : "outline"} className="cursor-pointer" onClick={() => onSelectedGroupChange(group)}>
+          <Badge
+            key={group}
+            variant={selectedGroup === group ? "default" : "outline"}
+            className="cursor-pointer"
+            role="button"
+            tabIndex={0}
+            aria-pressed={selectedGroup === group}
+            onClick={() => onSelectedGroupChange(group)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                onSelectedGroupChange(group);
+              }
+            }}
+          >
             {group}
           </Badge>
         ))}

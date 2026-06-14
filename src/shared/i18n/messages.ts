@@ -82,6 +82,7 @@ export const messages: Record<string, Record<Lang, string>> = {
   "home.card.taskId": { zh: "任务 {id}", en: "Task {id}" },
   "home.card.avgLoss": { zh: "平均丢包", en: "avg loss" },
   "home.card.networkQualityTitle": { zh: "网络质量监控", en: "Network quality" },
+  "home.card.chartAriaLabel": { zh: "随时间变化的 Ping 延迟图表", en: "Ping latency chart over time" },
   "home.card.loadQualityFailed": { zh: "加载网络质量数据失败", en: "Failed to load network quality data" },
   "home.card.billingCycle.onetime": { zh: "一次性", en: "One-time" },
   "home.card.billingCycle.month": { zh: "月", en: "mo" },

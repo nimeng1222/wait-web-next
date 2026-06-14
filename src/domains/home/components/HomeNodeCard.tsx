@@ -499,7 +499,12 @@ function NetworkQualityModal({ nodeUuid, nodeName, onClose }: { nodeUuid: string
               {chartMeta ? (
                 <div className="rounded-3xl border border-border/60 bg-background/80 p-4 md:p-6">
                   <div className="relative overflow-x-auto">
-                    <svg viewBox="0 0 900 280" className="w-[900px] min-w-[720px] max-w-none text-muted-foreground">
+                    <svg
+                      viewBox="0 0 900 280"
+                      className="w-[900px] min-w-[720px] max-w-none text-muted-foreground"
+                      role="img"
+                      aria-label={t("home.card.chartAriaLabel")}
+                    >
                       {yTicks.map((tick) => {
                         const y = getChartY(tick);
                         return (

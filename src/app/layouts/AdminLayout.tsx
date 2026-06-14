@@ -163,6 +163,8 @@ export function AdminLayout() {
                         navigate(item.to);
                       }
                     }}
+                    aria-current={active && !item.expandable ? "page" : undefined}
+                    aria-expanded={item.expandable ? expanded : undefined}
                     className={cn(
                       "group flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-all",
                       active && !item.expandable
@@ -198,6 +200,7 @@ export function AdminLayout() {
                           <li key={child.to}>
                             <button
                               onClick={() => navigate(child.to)}
+                              aria-current={childActive ? "page" : undefined}
                               className={cn(
                                 "flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-sm transition-all",
                                 childActive
@@ -302,6 +305,7 @@ export function AdminLayout() {
                         variant={active ? "secondary" : "ghost"}
                         size="sm"
                         className="h-9 shrink-0 rounded-full px-4"
+                        aria-current={active ? "page" : undefined}
                         onClick={() => navigate(child.to)}
                       >
                         {t(child.labelKey)}
