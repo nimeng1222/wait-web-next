@@ -442,6 +442,8 @@ export function AdminClientsPage() {
   const [uninstallConfirmPhrase, setUninstallConfirmPhrase] = useState("");
   const [uninstallSubmitting, setUninstallSubmitting] = useState(false);
   const [uninstallError, setUninstallError] = useState<string | null>(null);
+  const [installTarget, setInstallTarget] = useState<AdminClient | null>(null);
+  const [installSubmitting, setInstallSubmitting] = useState(false);
 
   const billingOptions = [
     { label: t("home.card.billingCycle.onetime"), days: -1 },
@@ -481,6 +483,9 @@ export function AdminClientsPage() {
     tokenMissing: t("adminClients.tokenMissing"),
     scriptCopied: t("adminClients.scriptCopied"),
     scriptCopyFailed: t("adminClients.scriptCopyFailed"),
+    installConfirmDialog: t("adminClients.installConfirmDialog"),
+    installConfirmDialogDesc: t("adminClients.installConfirmDialogDesc"),
+    installConfirmSubmit: t("adminClients.installConfirmSubmit"),
     uninstallScriptCopied: t("adminClients.uninstallScriptCopied"),
     uninstallScriptCopyFailed: t("adminClients.uninstallScriptCopyFailed"),
     uninstallFailed: t("adminClients.uninstallFailed"),
@@ -623,14 +628,23 @@ export function AdminClientsPage() {
     }
   }
 
-  async function handleCopyInstallScript(client: AdminClient) {
+  function requestCopyInstallScript(client: AdminClient) {
+    setInstallTarget(client);
+  }
+
+  async function handleConfirmInstallScript() {
+    if (!installTarget) return;
+    setInstallSubmitting(true);
     try {
-      const token = await getToken(client.uuid);
+      const token = await getToken(installTarget.uuid);
       if (!token) throw new Error(copy.tokenMissing);
       await copyText(buildInstallScript(token));
+      setInstallTarget(null);
       window.alert(copy.scriptCopied);
     } catch {
       window.alert(copy.scriptCopyFailed);
+    } finally {
+      setInstallSubmitting(false);
     }
   }
 
@@ -895,7 +909,7 @@ export function AdminClientsPage() {
                             type="button"
                             onClick={(event) => {
                               event.stopPropagation();
-                              void handleCopyInstallScript(client);
+                              requestCopyInstallScript(client);
                             }}
                           >
                             <Copy className="h-4 w-4" />
@@ -984,7 +998,7 @@ export function AdminClientsPage() {
                           client={client}
                           active={activeClient?.uuid === client.uuid}
                           onSelect={setSelected}
-                          onCopyInstallScript={(item) => void handleCopyInstallScript(item)}
+                          onCopyInstallScript={(item) => requestCopyInstallScript(item)}
                           onCopyUninstallScript={() => void handleCopyUninstallScript()}
                           onOpenUninstall={(item) => openUninstallDialog(item)}
                           onRemoveRecord={(item) => void handleRemoveRecord(item)}
@@ -1223,6 +1237,37 @@ export function AdminClientsPage() {
               </div>
             </CardContent>
       </ResponsiveDialog>
+
+      {/* 复制安装脚本确认弹窗：生成新脚本会重置节点 Token */}
+      {installTarget ? (
+        <ResponsiveDialog open onClose={() => { if (!installSubmitting) setInstallTarget(null); }} className="sm:max-w-lg">
+          <CardHeader className="flex flex-col gap-3 space-y-0 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <CardTitle className="text-xl">{copy.installConfirmDialog}</CardTitle>
+              <CardDescription className="mt-2">{copy.installConfirmDialogDesc}</CardDescription>
+            </div>
+            <Button variant="ghost" size="sm" type="button" className="w-full sm:w-auto" onClick={() => setInstallTarget(null)} disabled={installSubmitting}>
+              {copy.close}
+            </Button>
+          </CardHeader>
+          <CardContent className="grid gap-4">
+            <div className="rounded-2xl border border-amber-500/20 bg-amber-500/10 p-4">
+              <div className="text-[11px] uppercase tracking-[0.2em] text-amber-700 dark:text-amber-200">UUID</div>
+              <div className="mt-2 break-all text-sm font-semibold text-foreground">{installTarget.uuid}</div>
+              <div className="mt-1 text-xs text-muted-foreground">{installTarget.name || installTarget.uuid}</div>
+            </div>
+
+            <div className="grid gap-2 sm:flex sm:justify-end">
+              <Button variant="outline" type="button" onClick={() => setInstallTarget(null)} disabled={installSubmitting}>
+                {copy.cancel}
+              </Button>
+              <Button type="button" onClick={() => void handleConfirmInstallScript()} disabled={installSubmitting}>
+                {installSubmitting ? copy.creating : copy.installConfirmSubmit}
+              </Button>
+            </div>
+          </CardContent>
+        </ResponsiveDialog>
+      ) : null}
 
       <AdminClientUninstallDialog
         uninstallTarget={uninstallTarget}

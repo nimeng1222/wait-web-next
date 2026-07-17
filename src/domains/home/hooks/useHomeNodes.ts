@@ -4,8 +4,11 @@ import type { LiveData, LiveDataRecord, NodeBasicInfo } from "../types";
 
 const emptyLiveData: LiveData = { online: [], data: {} };
 
-/** home 节点列表与实时数据的轮询间隔（毫秒）（audit-L5）。 */
-const HOME_POLL_INTERVAL_MS = 10000;
+/** home 实时数据的轮询间隔（毫秒）（audit-L5）。 */
+const REALTIME_POLL_INTERVAL_MS = 2000;
+
+/** home 节点列表的刷新间隔（毫秒）（audit-L5）。 */
+const NODE_LIST_REFRESH_INTERVAL_MS = 5000;
 
 type UseHomeNodesOptions = {
   includeLiveData?: boolean;
@@ -175,12 +178,12 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
       } finally {
         running = false;
         if (!cancelled) {
-          timer = window.setTimeout(tick, HOME_POLL_INTERVAL_MS);
+          timer = window.setTimeout(tick, REALTIME_POLL_INTERVAL_MS);
         }
       }
     };
 
-    timer = window.setTimeout(tick, HOME_POLL_INTERVAL_MS);
+    timer = window.setTimeout(tick, REALTIME_POLL_INTERVAL_MS);
 
     return () => {
       cancelled = true;
@@ -199,7 +202,7 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
       void refreshNodes().catch((cause) => {
         setError(cause instanceof Error ? cause.message : "Failed to refresh nodes");
       });
-    }, 30000);
+    }, NODE_LIST_REFRESH_INTERVAL_MS);
 
     return () => {
       window.clearInterval(timer);
