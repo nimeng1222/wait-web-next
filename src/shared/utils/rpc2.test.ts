@@ -10,7 +10,7 @@ class MockWebSocket {
   static lastInstance: MockWebSocket | null = null;
   readyState = 0; // CONNECTING
   close = vi.fn(() => {});
-  send = vi.fn((_data: string) => {});
+  send = vi.fn<(data: string) => void>();
 
   // rpc2.ts 既用 on* 属性赋值（setupWebSocketHandlers），也用 addEventListener（connect）。
   // 用一个事件名 → 回调列表的 map 同时支持两者。
@@ -79,7 +79,6 @@ describe("RPC2Client notification handling", () => {
   beforeEach(() => {
     originalWebSocket = globalThis.WebSocket;
     MockWebSocket.lastInstance = null;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (globalThis as any).WebSocket = MockWebSocket;
   });
 
