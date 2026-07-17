@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type PropsWithChildren } from "react";
 import { RPC2Client, RPC2ConnectionState, type RPC2CallOptions, type RPC2ConnectionStateType } from "@/shared/utils/rpc2";
+import { emitDashboardUpdate, isDashboardUpdateNotification } from "@/shared/utils/dashboardEvents";
 
 type RpcContextValue = {
   client: RPC2Client;
@@ -45,6 +46,12 @@ export function RpcProvider({ children }: PropsWithChildren) {
       onError: (error) => {
         setConnectionState(RPC2ConnectionState.ERROR);
         setConnectionError(error.message);
+      },
+      onMessage: (data) => {
+        // 服务端推送的 dashboard:update notification → 分发给订阅者（useHomeNodes 等）。
+        if (isDashboardUpdateNotification(data)) {
+          emitDashboardUpdate();
+        }
       },
     });
 

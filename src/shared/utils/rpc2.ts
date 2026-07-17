@@ -105,6 +105,12 @@ function parseJSONRPCResponse<T = unknown>(value: unknown): JSONRPC2Response<T> 
   return value as unknown as JSONRPC2SuccessResponse<T>;
 }
 
+// isNotificationFrame 判断一帧是否是 JSON-RPC notification（服务端主动推送，
+// 有 method 字段、无 id）。这类帧不参与 request/response 匹配，由 onMessage 分发。
+function isNotificationFrame(value: unknown): boolean {
+  return isRecord(value) && value.jsonrpc === "2.0" && typeof value.method === "string";
+}
+
 function parseJSONRPCBatchResponse(value: unknown): JSONRPC2BatchResponse {
   if (!Array.isArray(value)) {
     throw new Error("Invalid RPC2 batch response payload");
@@ -419,7 +425,15 @@ export class RPC2Client {
 
     this.ws.onmessage = (event) => {
       try {
-        const data = parseJSONRPCResponse(JSON.parse(event.data));
+        const parsed: unknown = JSON.parse(event.data);
+        // 服务端推送的 notification（{jsonrpc:"2.0", method:"...", params:{...}}，无 id）
+        // 不走 request/response 匹配路径；parseJSONRPCResponse 会因缺少 id 而抛错。
+        // 先识别 notification 分支，直接交给 onMessage（RpcProvider 据此分发 dashboard:update）。
+        if (isNotificationFrame(parsed)) {
+          this.eventListeners.onMessage?.(parsed);
+          return;
+        }
+        const data = parseJSONRPCResponse(parsed);
         this.handleMessage(data);
         this.eventListeners.onMessage?.(data);
       } catch (error) {

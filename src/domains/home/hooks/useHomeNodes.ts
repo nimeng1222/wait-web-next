@@ -1,14 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRpc } from "@/app/providers/RpcProvider";
+import { RPC2ConnectionState } from "@/shared/utils/rpc2";
+import { subscribeDashboardUpdate } from "@/shared/utils/dashboardEvents";
 import type { LiveData, LiveDataRecord, NodeBasicInfo } from "../types";
 
 const emptyLiveData: LiveData = { online: [], data: {} };
 
-/** home 实时数据的轮询间隔（毫秒）（audit-L5）。 */
-const REALTIME_POLL_INTERVAL_MS = 2000;
+/**
+ * 实时数据主路径现已改为服务端推送（dashboard:update notification）。
+ * 下面两个常量仅用于“降级轮询”：当 RPC2 连接断开超过 FALLBACK_AFTER_MS 时，
+ * 临时按 FALLBACK_POLL_INTERVAL_MS 轮询，避免仪表盘在 WS 抖动时冻结。
+ */
+const FALLBACK_AFTER_MS = 5000;
+const FALLBACK_POLL_INTERVAL_MS = 5000;
 
-/** home 节点列表的刷新间隔（毫秒）（audit-L5）。 */
-const NODE_LIST_REFRESH_INTERVAL_MS = 5000;
+/** 前端防抖：连续多次推送事件合并成一次刷新，避免极端突发下频繁 setState。 */
+const PUSH_DEBOUNCE_MS = 100;
+
+/** home 节点列表（静态元数据）的刷新间隔。节点元数据慢变化，放宽到 15s。 */
+const NODE_LIST_REFRESH_INTERVAL_MS = 15000;
 
 type UseHomeNodesOptions = {
   includeLiveData?: boolean;
@@ -90,7 +100,7 @@ function mapLiveRecord(record: Record<string, unknown>): LiveDataRecord {
 }
 
 export function useHomeNodes(options: UseHomeNodesOptions = {}) {
-  const { call } = useRpc();
+  const { call, connectionState } = useRpc();
   const includeLiveData = options.includeLiveData ?? true;
   const pollNodes = options.pollNodes ?? true;
   const pollLiveData = options.pollLiveData ?? includeLiveData;
@@ -154,44 +164,67 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
     };
   }, [includeLiveData, refreshLiveData, refreshNodes]);
 
+  // 实时数据：服务端推送为主路径，降级轮询为兜底。
+  //
+  // - 推送路径：订阅 dashboard:update（RpcProvider 在收到后端 notification 时 emit），
+  //   加 PUSH_DEBOUNCE_MS 防抖合并突发，然后调 refreshLiveData()。
+  // - 降级路径：当 RPC2 连接非 CONNECTED 超过 FALLBACK_AFTER_MS（例如 WS 抖动/重连中），
+  //   启动 FALLBACK_POLL_INTERVAL_MS 的轮询兜底，避免仪表盘冻结；连接恢复后停掉兜底。
+  //   （connectionState 在依赖数组里，状态变化时整个 effect cleanup 重跑，自动启停降级。）
   useEffect(() => {
     if (!includeLiveData || !pollLiveData) {
-      return;
+      return undefined;
     }
 
-    let timer: number | undefined;
-    let running = false;
     let cancelled = false;
+    let debounceTimer: number | undefined;
 
-    const tick = async () => {
-      if (running || cancelled) {
+    // 推送触发：防抖后刷新。refreshLiveData 内部已有 setLiveData，多次调用幂等。
+    const triggerRefresh = () => {
+      if (cancelled) {
         return;
       }
-
-      running = true;
-      try {
-        await refreshLiveData();
-      } catch (cause) {
-        if (!cancelled) {
-          setError(cause instanceof Error ? cause.message : "Failed to refresh live data");
-        }
-      } finally {
-        running = false;
-        if (!cancelled) {
-          timer = window.setTimeout(tick, REALTIME_POLL_INTERVAL_MS);
-        }
+      if (debounceTimer) {
+        window.clearTimeout(debounceTimer);
       }
+      debounceTimer = window.setTimeout(() => {
+        void refreshLiveData().catch((cause) => {
+          if (!cancelled) {
+            setError(cause instanceof Error ? cause.message : "Failed to refresh live data");
+          }
+        });
+      }, PUSH_DEBOUNCE_MS);
     };
 
-    timer = window.setTimeout(tick, REALTIME_POLL_INTERVAL_MS);
+    const unsubscribe = subscribeDashboardUpdate(triggerRefresh);
+
+    // 降级轮询：仅在断开时启动一个延后的定时器；effect 重跑（含连接恢复）时自动清理。
+    let fallbackTimer: number | undefined;
+    if (connectionState !== RPC2ConnectionState.CONNECTED) {
+      const tick = () => {
+        if (cancelled) {
+          return;
+        }
+        void refreshLiveData().catch(() => {
+          // 降级路径出错不打扰用户（推送路径仍会重试）。
+        });
+        fallbackTimer = window.setTimeout(tick, FALLBACK_POLL_INTERVAL_MS);
+      };
+      // 首次延迟 FALLBACK_AFTER_MS 启动，避免短暂重连也触发兜底。
+      fallbackTimer = window.setTimeout(tick, FALLBACK_AFTER_MS);
+    }
 
     return () => {
       cancelled = true;
-      if (timer) {
-        window.clearTimeout(timer);
+      unsubscribe();
+      if (debounceTimer) {
+        window.clearTimeout(debounceTimer);
+      }
+      if (fallbackTimer) {
+        window.clearTimeout(fallbackTimer);
       }
     };
-  }, [includeLiveData, pollLiveData, refreshLiveData]);
+  }, [includeLiveData, pollLiveData, refreshLiveData, connectionState]);
 
   useEffect(() => {
     if (!pollNodes) {
