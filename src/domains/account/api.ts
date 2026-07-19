@@ -2,9 +2,16 @@ import { asJsonRequest, requestEnvelope } from "@/shared/utils/http";
 import type { AccountSession, BindRedirectPayload } from "./types";
 
 export async function updateAccount(input: { uuid: string; username?: string; password?: string; currentPassword?: string }) {
+  // 后端 struct tag 是 snake_case (json:"current_password")，前端用驼峰命名，
+  // 这里在发送边界做一次映射，避免字段名不匹配导致后端收到 nil。
+  const { currentPassword, ...rest } = input;
+  const body = {
+    ...rest,
+    ...(currentPassword !== undefined ? { current_password: currentPassword } : {}),
+  };
   await requestEnvelope<Record<string, unknown>>(
     "/api/admin/update/user",
-    asJsonRequest(input, { method: "POST" }),
+    asJsonRequest(body, { method: "POST" }),
   );
 }
 

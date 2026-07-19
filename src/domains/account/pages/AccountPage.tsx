@@ -103,7 +103,7 @@ export function AccountPage() {
     };
   }, [twoFactorQr]);
 
-  async function runAction(action: () => Promise<void>, successMessage: string, options?: { resetPassword?: boolean; refreshSession?: boolean }) {
+  async function runAction(action: () => Promise<void>, successMessage: string, options?: { resetPassword?: boolean; refreshSession?: boolean }): Promise<boolean> {
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -119,8 +119,10 @@ export function AccountPage() {
         setPasswordRepeat("");
       }
       setNotice(successMessage);
+      return true;
     } catch (cause) {
       setError(cause instanceof ApiError || cause instanceof Error ? cause.message : copy.errOperationFailed);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -146,7 +148,11 @@ export function AccountPage() {
       return;
     }
 
-    await runAction(() => updateAccount({ uuid: session.uuid ?? "", password, currentPassword }), copy.noticePasswordUpdated, { resetPassword: true });
+    // 仅当改密成功时才登出并跳转；失败时留在当前页，错误横幅已由 runAction 设置。
+    const ok = await runAction(() => updateAccount({ uuid: session.uuid ?? "", password, currentPassword }), copy.noticePasswordUpdated, { resetPassword: true });
+    if (!ok) {
+      return;
+    }
 
     await logout();
     window.location.href = "/";
