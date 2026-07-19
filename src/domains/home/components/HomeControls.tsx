@@ -48,19 +48,62 @@ export const HomeControls = memo(function HomeControls({
   };
 
   return (
-    <section className="grid gap-4 rounded-2xl border border-border/60 bg-card/70 p-5 shadow-sm backdrop-blur">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="relative w-full lg:max-w-md">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <input
-            className="h-10 w-full rounded-xl border border-input bg-background pl-10 pr-4 text-sm text-foreground outline-none transition-colors focus:border-ring focus:ring-2 focus:ring-ring/20"
-            placeholder={copy.searchPlaceholder}
-            value={searchTerm}
-            onChange={(event) => onSearchTermChange(event.target.value)}
-          />
-        </div>
+    <section className="flex flex-wrap items-center gap-3 rounded-2xl border border-border/60 bg-card/70 px-4 py-3 shadow-sm backdrop-blur">
+      <div className="relative min-w-[180px] flex-1 sm:max-w-xs">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <input
+          className="h-9 w-full rounded-xl border border-input bg-background pl-10 pr-4 text-sm text-foreground outline-none transition-colors focus:border-ring focus:ring-2 focus:ring-ring/20"
+          placeholder={copy.searchPlaceholder}
+          value={searchTerm}
+          onChange={(event) => onSearchTermChange(event.target.value)}
+        />
+      </div>
 
-        <div className="flex w-full items-center gap-2 rounded-xl border border-border/60 bg-background/80 p-1 sm:w-auto lg:self-end">
+      {groups.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge
+            variant={selectedGroup === "all" ? "default" : "outline"}
+            className="cursor-pointer"
+            role="button"
+            tabIndex={0}
+            aria-pressed={selectedGroup === "all"}
+            onClick={() => onSelectedGroupChange("all")}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                onSelectedGroupChange("all");
+              }
+            }}
+          >
+            {copy.all}
+          </Badge>
+          {groups.map((group) => (
+            <Badge
+              key={group}
+              variant={selectedGroup === group ? "default" : "outline"}
+              className="cursor-pointer"
+              role="button"
+              tabIndex={0}
+              aria-pressed={selectedGroup === group}
+              onClick={() => onSelectedGroupChange(group)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  onSelectedGroupChange(group);
+                }
+              }}
+            >
+              {group}
+            </Badge>
+          ))}
+        </div>
+      ) : null}
+
+      <div className="ml-auto flex items-center gap-3">
+        <span className="text-xs tabular-nums text-muted-foreground">
+          {searchTerm.trim() ? copy.found : copy.total}
+        </span>
+        <div className="flex items-center gap-1 rounded-lg border border-border/60 bg-background/80 p-0.5">
           <Button variant={viewMode === "grid" ? "secondary" : "ghost"} size="sm" onClick={() => onViewModeChange("grid")}>
             <Grid3X3 className="h-4 w-4" />
             {copy.grid}
@@ -74,48 +117,6 @@ export const HomeControls = memo(function HomeControls({
             <div className="px-3 text-xs text-muted-foreground">{isMobile ? copy.grid : copy.table}</div>
           )}
         </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge
-          variant={selectedGroup === "all" ? "default" : "outline"}
-          className="cursor-pointer"
-          role="button"
-          tabIndex={0}
-          aria-pressed={selectedGroup === "all"}
-          onClick={() => onSelectedGroupChange("all")}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" || event.key === " ") {
-              event.preventDefault();
-              onSelectedGroupChange("all");
-            }
-          }}
-        >
-          {copy.all}
-        </Badge>
-        {groups.map((group) => (
-          <Badge
-            key={group}
-            variant={selectedGroup === group ? "default" : "outline"}
-            className="cursor-pointer"
-            role="button"
-            tabIndex={0}
-            aria-pressed={selectedGroup === group}
-            onClick={() => onSelectedGroupChange(group)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" || event.key === " ") {
-                event.preventDefault();
-                onSelectedGroupChange(group);
-              }
-            }}
-          >
-            {group}
-          </Badge>
-        ))}
-      </div>
-
-      <div className="text-sm text-muted-foreground">
-        {searchTerm.trim() ? copy.found : copy.total}
       </div>
     </section>
   );
