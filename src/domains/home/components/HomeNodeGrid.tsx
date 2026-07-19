@@ -44,16 +44,15 @@ export function HomeNodeGrid({ nodes, liveData }: HomeNodeGridProps) {
   }
 
   return (
-    <section className="flex flex-wrap gap-3">
+    <section className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr))]">
       {nodes.map((node) => (
-        <div key={node.uuid} className="w-full max-w-[370px] flex-none">
-          <HomeNodeCard
-            basic={node}
-            live={liveData.data[node.uuid]}
-            online={onlineSet.has(node.uuid)}
-            rates={rates}
-          />
-        </div>
+        <HomeNodeCard
+          key={node.uuid}
+          basic={node}
+          live={liveData.data[node.uuid]}
+          online={onlineSet.has(node.uuid)}
+          rates={rates}
+        />
       ))}
     </section>
   );
