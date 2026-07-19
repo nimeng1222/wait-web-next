@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { Search, Activity } from "lucide-react";
 import { useRpc } from "@/app/providers/RpcProvider";
 import { AlertBanner } from "@/shared/ui/AlertBanner";
@@ -14,7 +14,7 @@ import { RenewalAlerts } from "@/domains/subscriptions/components/RenewalAlerts"
 import { useLang } from "@/shared/i18n/LangProvider";
 import { useIsMobile } from "@/shared/utils/useMediaQuery";
 
-function DashboardHero({ connectionState, liveReady, t }: { connectionState: string; liveReady: boolean; t: (key: string, params?: Record<string, string>) => string }) {
+const DashboardHero = memo(function DashboardHero({ connectionState, liveReady, t }: { connectionState: string; liveReady: boolean; t: (key: string, params?: Record<string, string>) => string }) {
   const copy = {
     title: t("home.hero.title"),
     ready: t("home.hero.ready"),
@@ -37,7 +37,7 @@ function DashboardHero({ connectionState, liveReady, t }: { connectionState: str
       </div>
     </section>
   );
-}
+});
 
 function EmptyNodesState({ t }: { t: (key: string, params?: Record<string, string>) => string }) {
   const copy = {

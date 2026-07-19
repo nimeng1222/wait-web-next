@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import type { LiveData, NodeBasicInfo } from "../types";
 import { HomeNodeCard } from "./HomeNodeCard";
 import { useLang } from "@/shared/i18n/LangProvider";
@@ -11,7 +11,7 @@ type HomeNodeGridProps = {
 
 const defaultRates: RateMap = { CNY: 1 };
 
-export function HomeNodeGrid({ nodes, liveData }: HomeNodeGridProps) {
+export function HomeNodeGridComponent({ nodes, liveData }: HomeNodeGridProps) {
   const { t } = useLang();
   const onlineSet = new Set(liveData.online);
   const [rates, setRates] = useState<RateMap>(defaultRates);
@@ -57,3 +57,9 @@ export function HomeNodeGrid({ nodes, liveData }: HomeNodeGridProps) {
     </section>
   );
 }
+
+// props（nodes 数组 / liveData 对象）上游 useHomeNodes 已做引用稳定，
+// memo 后直接跳过无关重渲染。
+export const HomeNodeGrid = memo(HomeNodeGridComponent);
+
+HomeNodeGrid.displayName = "HomeNodeGrid";

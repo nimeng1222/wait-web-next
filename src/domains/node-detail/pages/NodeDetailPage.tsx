@@ -486,7 +486,7 @@ export function NodeDetailPage() {
   const navigate = useNavigate();
   const { uuid } = useParams();
   const { call } = useRpc();
-  const { nodes, liveData, loading, error } = useHomeNodes();
+  const { nodes, liveData, loading, error } = useHomeNodes({ liveDataUuid: uuid });
   const [historyHours, setHistoryHours] = useState<HistoryHours>(1);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);

@@ -48,9 +48,15 @@ export function RpcProvider({ children }: PropsWithChildren) {
         setConnectionError(error.message);
       },
       onMessage: (data) => {
-        // 服务端推送的 dashboard:update notification → 分发给订阅者（useHomeNodes 等）。
+        // 服务端推送的 dashboard:update notification → 把 params（全量状态快照）
+        // 透传给订阅者（useHomeNodes 等），订阅者直接应用快照，无需全量 refetch。
         if (isDashboardUpdateNotification(data)) {
-          emitDashboardUpdate();
+          const params = (data as Record<string, unknown>).params;
+          emitDashboardUpdate(
+            typeof params === "object" && params !== null
+              ? (params as Record<string, Record<string, unknown>>)
+              : undefined,
+          );
         }
       },
     });

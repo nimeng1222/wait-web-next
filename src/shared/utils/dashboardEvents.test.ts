@@ -27,6 +27,31 @@ describe("dashboardEvents", () => {
     expect(b).toBe(1);
   });
 
+  it("emitDashboardUpdate passes the snapshot payload through to subscribers", () => {
+    const payload = {
+      "uuid-1": { client: "uuid-1", online: true, cpu: 12.5 },
+    };
+    let received: unknown;
+    subscribeDashboardUpdate((snapshot) => {
+      received = snapshot;
+    });
+
+    emitDashboardUpdate(payload);
+
+    expect(received).toBe(payload); // 同一引用透传，不拷贝
+  });
+
+  it("emitDashboardUpdate without payload notifies subscribers with undefined", () => {
+    let received: unknown = "sentinel";
+    subscribeDashboardUpdate((snapshot) => {
+      received = snapshot;
+    });
+
+    emitDashboardUpdate();
+
+    expect(received).toBeUndefined();
+  });
+
   it("subscribe returns an unsubscribe function", () => {
     let count = 0;
     const unsub = subscribeDashboardUpdate(() => {

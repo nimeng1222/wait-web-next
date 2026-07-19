@@ -1,0 +1,110 @@
+import { describe, it, expect } from "vitest";
+import { liveRecordsEqual, mapLiveRecord, mergeLiveData } from "./liveData";
+import type { LiveData } from "../types";
+
+function makeRawRecord(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    client: "uuid-1",
+    time: "2026-07-19T00:00:00Z",
+    cpu: 10,
+    ram: 1024,
+    swap: 0,
+    load: 0.5,
+    load5: 0.6,
+    load15: 0.7,
+    disk: 2048,
+    net_in: 100,
+    net_out: 200,
+    net_total_up: 1000,
+    net_total_down: 2000,
+    net_cycle_up: 500,
+    net_cycle_down: 800,
+    process: 120,
+    connections: 30,
+    connections_udp: 5,
+    online: true,
+    uptime: 3600,
+    ...overrides,
+  };
+}
+
+describe("liveRecordsEqual", () => {
+  const base = mapLiveRecord(makeRawRecord());
+
+  it("treats records mapped from identical raw data as equal", () => {
+    expect(liveRecordsEqual(base, mapLiveRecord(makeRawRecord()))).toBe(true);
+  });
+
+  it("detects changes in every previously-missed field", () => {
+    const cases: Array<[string, Record<string, unknown>]> = [
+      ["swap", { swap: 1 }],
+      ["load1", { load: 0.9 }],
+      ["load5", { load5: 0.9 }],
+      ["load15", { load15: 0.9 }],
+      ["connections.tcp", { connections: 31 }],
+      ["connections.udp", { connections_udp: 6 }],
+      ["uptime", { uptime: 3601 }],
+      ["gpu", { gpu: 42 }],
+      ["network.cycleUp", { net_cycle_up: 501 }],
+      ["network.cycleDown", { net_cycle_down: 801 }],
+      ["process", { process: 121 }],
+      ["updated_at", { time: "2026-07-19T00:00:01Z" }],
+    ];
+    for (const [field, overrides] of cases) {
+      expect(liveRecordsEqual(base, mapLiveRecord(makeRawRecord(overrides))), field).toBe(false);
+    }
+  });
+
+  it("handles undefined on either side", () => {
+    expect(liveRecordsEqual(undefined, undefined)).toBe(true);
+    expect(liveRecordsEqual(base, undefined)).toBe(false);
+    expect(liveRecordsEqual(undefined, base)).toBe(false);
+  });
+});
+
+describe("mergeLiveData (structural sharing)", () => {
+  it("returns the previous LiveData reference when nothing changed", () => {
+    const prev: LiveData = mergeLiveData({ online: [], data: {} }, { "uuid-1": makeRawRecord() });
+    const next = mergeLiveData(prev, { "uuid-1": makeRawRecord() });
+
+    expect(next).toBe(prev); // 全部相同 → 复用整个对象，调用方可跳过 setState
+  });
+
+  it("reuses unchanged records and the online array when only one node changes", () => {
+    const first = mergeLiveData({ online: [], data: {} }, {
+      "uuid-1": makeRawRecord(),
+      "uuid-2": makeRawRecord({ client: "uuid-2" }),
+    });
+
+    const second = mergeLiveData(first, {
+      "uuid-1": makeRawRecord({ cpu: 55 }), // 只有 uuid-1 的 cpu 变了
+      "uuid-2": makeRawRecord({ client: "uuid-2" }),
+    });
+
+    expect(second).not.toBe(first);
+    expect(second.data["uuid-1"]).not.toBe(first.data["uuid-1"]);
+    expect(second.data["uuid-2"]).toBe(first.data["uuid-2"]); // 未变节点复用旧引用
+    expect(second.online).toBe(first.online); // online 内容相同 → 复用旧数组
+  });
+
+  it("creates a new online array only when its content changes", () => {
+    const first = mergeLiveData({ online: [], data: {} }, { "uuid-1": makeRawRecord() });
+    const second = mergeLiveData(first, { "uuid-1": makeRawRecord({ online: false }) });
+
+    expect(second).not.toBe(first);
+    expect(second.online).not.toBe(first.online);
+    expect(second.online).toEqual([]);
+  });
+
+  it("treats a removed node as a change", () => {
+    const first = mergeLiveData({ online: [], data: {} }, {
+      "uuid-1": makeRawRecord(),
+      "uuid-2": makeRawRecord({ client: "uuid-2" }),
+    });
+    const second = mergeLiveData(first, { "uuid-1": makeRawRecord() });
+
+    expect(second).not.toBe(first);
+    expect(second.data["uuid-2"]).toBeUndefined();
+    expect(second.data["uuid-1"]).toBe(first.data["uuid-1"]);
+  });
+});

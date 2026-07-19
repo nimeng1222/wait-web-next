@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { Activity, CheckCircle2, Clock3, Globe2, Upload } from "lucide-react";
 import { formatBytes, formatSpeed } from "@/shared/utils/format";
 import { cn } from "@/shared/utils/cn";
@@ -34,10 +34,8 @@ const statusCards = [
   { key: "networkSpeed", label: "实时网速", icon: <Upload className="h-4 w-4" />, accentClass: "bg-cyan-500/10 text-cyan-600 dark:text-cyan-400" },
 ] as const;
 
-function getStatusValue(key: (typeof statusCards)[number]["key"], props: HomeStatusPanelProps, currentTime: string) {
+function getStatusValue(key: (typeof statusCards)[number]["key"], props: HomeStatusPanelProps) {
   switch (key) {
-    case "currentTime":
-      return currentTime;
     case "currentOnline":
       return `${props.online} / ${props.total}`;
     case "regionOverview":
@@ -51,8 +49,8 @@ function getStatusValue(key: (typeof statusCards)[number]["key"], props: HomeSta
   }
 }
 
-export function HomeStatusPanel(props: HomeStatusPanelProps) {
-  const { t } = useLang();
+// 时钟独立成小组件：每秒只重渲这一张卡片，不再带动整个面板。
+function CurrentTimeCard({ label }: { label: string }) {
   const [currentTime, setCurrentTime] = useState(() => new Date().toLocaleTimeString());
 
   useEffect(() => {
@@ -65,8 +63,13 @@ export function HomeStatusPanel(props: HomeStatusPanelProps) {
     };
   }, []);
 
+  return <StatusMetricCard label={label} value={currentTime} icon={statusCards[0].icon} accentClass={statusCards[0].accentClass} />;
+}
+
+export const HomeStatusPanel = memo(function HomeStatusPanel(props: HomeStatusPanelProps) {
+  const { t } = useLang();
+
   const cards = [
-    { ...statusCards[0], label: t("home.status.currentTime") },
     { ...statusCards[1], label: t("home.status.onlineNodes") },
     { ...statusCards[2], label: t("home.status.onlineRegions") },
     { ...statusCards[3], label: t("home.status.traffic") },
@@ -75,9 +78,10 @@ export function HomeStatusPanel(props: HomeStatusPanelProps) {
 
   return (
     <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
+      <CurrentTimeCard label={t("home.status.currentTime")} />
       {cards.map((card) => (
-        <StatusMetricCard key={card.key} label={card.label} value={getStatusValue(card.key, props, currentTime)} icon={card.icon} accentClass={card.accentClass} />
+        <StatusMetricCard key={card.key} label={card.label} value={getStatusValue(card.key, props)} icon={card.icon} accentClass={card.accentClass} />
       ))}
     </div>
   );
-}
+});

@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Grid3X3, List, Search } from "lucide-react";
 import { Button } from "@/shared/ui/Button";
 import { Badge } from "@/shared/ui/Badge";
@@ -20,7 +21,7 @@ type HomeControlsProps = {
   tableSupported?: boolean;
 };
 
-export function HomeControls({
+export const HomeControls = memo(function HomeControls({
   searchTerm,
   onSearchTermChange,
   selectedGroup,
@@ -118,6 +119,6 @@ export function HomeControls({
       </div>
     </section>
   );
-}
+});
 
 export type { ViewMode };

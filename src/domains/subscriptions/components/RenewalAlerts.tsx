@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertTriangle, CalendarClock, Coins, X } from "lucide-react";
 
@@ -189,7 +189,7 @@ function RenewalList({ title, items, onClose }: { title: string; items: Subscrip
   );
 }
 
-export function RenewalAlerts({ nodes }: RenewalAlertsProps) {
+export const RenewalAlerts = memo(function RenewalAlerts({ nodes }: RenewalAlertsProps) {
   const { t } = useLang();
   const [stats, setStats] = useState<SubscriptionStats | null>(null);
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
@@ -445,4 +445,4 @@ export function RenewalAlerts({ nodes }: RenewalAlertsProps) {
       ) : null}
     </div>
   );
-}
+});

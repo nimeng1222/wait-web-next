@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Activity, ArrowUpRight, Cpu, HardDrive, Network, X } from "lucide-react";
 
 import type { LiveDataRecord, NodeBasicInfo } from "../types";
+import { liveRecordsEqual } from "../utils/liveData";
 import { requestEnvelope } from "@/shared/utils/http";
 import { normalizeCurrency, toCNY, type RateMap } from "@/shared/utils/fxRate";
 import { formatBytes, formatSpeed } from "@/shared/utils/format";
@@ -192,7 +193,7 @@ function MetricBlock({
       </div>
       <div className="h-1 overflow-hidden rounded-full bg-secondary">
         <div
-          className={cn("h-full rounded-full transition-all duration-500 ease-out", metricBarColor(percentage, barColor))}
+          className={cn("h-full rounded-full transition-[width] duration-500 ease-out", metricBarColor(percentage, barColor))}
           style={{ width: `${Math.min(percentage, 100)}%` }}
         />
       </div>
@@ -632,26 +633,6 @@ function ratesEqual(prevRates: RateMap | undefined, nextRates: RateMap | undefin
   return (prevRates?.[code] ?? 1) === (nextRates?.[code] ?? 1);
 }
 
-function liveDataEqual(prevLive: LiveDataRecord | undefined, nextLive: LiveDataRecord | undefined) {
-  if (prevLive === nextLive) {
-    return true;
-  }
-  if (!prevLive || !nextLive) {
-    return !prevLive && !nextLive;
-  }
-
-  return (
-    prevLive.message === nextLive.message &&
-    prevLive.cpu.usage === nextLive.cpu.usage &&
-    prevLive.ram.used === nextLive.ram.used &&
-    prevLive.disk.used === nextLive.disk.used &&
-    prevLive.network.up === nextLive.network.up &&
-    prevLive.network.down === nextLive.network.down &&
-    prevLive.network.totalUp === nextLive.network.totalUp &&
-    prevLive.network.totalDown === nextLive.network.totalDown
-  );
-}
-
 function basicInfoEqual(prevBasic: NodeBasicInfo, nextBasic: NodeBasicInfo) {
   return (
     prevBasic.uuid === nextBasic.uuid &&
@@ -693,8 +674,8 @@ function HomeNodeCardComponent({ basic, live, online, rates = defaultRates }: Ho
   return (
     <>
       <Card className={cn("group overflow-hidden rounded-2xl border border-border/40 bg-card shadow-sm transition-all duration-300 hover:border-border/60 hover:shadow-md", !online && "relative")}>
-        {!online && <div className="absolute inset-0 z-10 flex items-center justify-center"><div className="rounded-lg bg-black/70 px-3 py-1.5 text-sm font-medium text-white backdrop-blur-sm">离线</div></div>}
-        <CardContent className={cn("p-0 transition-all", !online && "blur-[2px] opacity-60 pointer-events-none select-none")}>
+        {!online && <div className="absolute inset-0 z-10 flex items-center justify-center bg-background/40"><div className="rounded-lg bg-black/70 px-3 py-1.5 text-sm font-medium text-white backdrop-blur-sm">离线</div></div>}
+        <CardContent className={cn("p-0 transition-all", !online && "opacity-60 pointer-events-none select-none")}>
           <div className={cn("h-1", online ? "bg-gradient-to-r from-emerald-500 to-blue-500" : "bg-gradient-to-r from-slate-500 to-slate-700")} />
 
           <div className="p-3">
@@ -821,7 +802,7 @@ export const HomeNodeCard = memo(HomeNodeCardComponent, (prevProps, nextProps) =
   return (
     prevProps.online === nextProps.online &&
     basicInfoEqual(prevProps.basic, nextProps.basic) &&
-    liveDataEqual(prevProps.live, nextProps.live) &&
+    liveRecordsEqual(prevProps.live, nextProps.live) &&
     ratesEqual(prevProps.rates, nextProps.rates, nextProps.basic.currency)
   );
 });
