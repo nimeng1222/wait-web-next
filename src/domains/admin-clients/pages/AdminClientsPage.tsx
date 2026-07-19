@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Copy, Pencil, Plus, Power, Search, TerminalSquare, Trash2 } from "lucide-react";
 
 import { ApiError } from "@/shared/utils/http";
+import { formatBillingCycle } from "@/shared/utils/billing";
 import { Badge } from "@/shared/ui/Badge";
 import { Button } from "@/shared/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
@@ -13,25 +14,13 @@ import { ResponsiveDataView } from "@/shared/ui/ResponsiveDataView";
 import { ResponsiveDialog } from "@/shared/ui/ResponsiveDialog";
 import { StatCard } from "@/shared/ui/StatCard";
 import { useLang } from "@/shared/i18n/LangProvider";
+import type { Lang } from "@/shared/i18n/LangProvider";
 import { useSiteSettings } from "@/domains/settings/hooks/useSiteSettings";
 import { AdminClientCreateDialog } from "./AdminClientCreateDialog";
 import { AdminClientDetailPanel } from "./AdminClientDetailPanel";
 import { AdminClientUninstallDialog } from "./AdminClientUninstallDialog";
 import { useAdminClients } from "../hooks/useAdminClients";
 import type { AdminClient } from "../types";
-
-function formatBillingCycle(days: number, t: (key: string) => string): string {
-  if (days === -1) return t("home.card.billingCycle.onetime");
-  if (days >= 27 && days <= 32) return t("home.card.billingCycle.month");
-  if (days >= 87 && days <= 95) return t("home.card.billingCycle.quarter");
-  if (days >= 175 && days <= 185) return t("home.card.billingCycle.halfyear");
-  if (days >= 360 && days <= 370) return t("home.card.billingCycle.year");
-  if (days >= 720 && days <= 750) return t("home.card.billingCycle.years2");
-  if (days >= 1080 && days <= 1150) return t("home.card.billingCycle.years3");
-  if (days >= 1800 && days <= 1850) return t("home.card.billingCycle.years5");
-  if (days > 0) return `${days} ${t("home.table.day")}`;
-  return t("home.table.day") === "天" ? "未知" : "Unknown";
-}
 
 function formatDateParts(date: Date) {
   const year = date.getFullYear();
@@ -279,6 +268,7 @@ function ClientRow({
   onRemoveRecord,
   onEdit,
   t,
+  lang,
   copy,
   uninstallDisabled,
 }: {
@@ -291,6 +281,7 @@ function ClientRow({
   onRemoveRecord: (client: AdminClient) => void;
   onEdit: (client: AdminClient) => void;
   t: (key: string) => string;
+  lang: Lang;
   copy: {
     free: string;
     terminal: string;
@@ -318,7 +309,7 @@ function ClientRow({
       <td className="max-w-[260px] px-4 py-3">{client.remark || "—"}</td>
       <td className="px-4 py-3">
         {client.price > 0
-          ? `${client.currency || "$"}${client.price.toFixed(2)} / ${formatBillingCycle(client.billing_cycle, t)}`
+          ? `${client.currency || "$"}${client.price.toFixed(2)} / ${formatBillingCycle(client.billing_cycle, t, lang)}`
           : copy.free}
       </td>
       <td className="px-4 py-3">
@@ -402,15 +393,25 @@ function ClientRow({
 }
 
 export function AdminClientsPage() {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const { settings } = useSiteSettings();
   const pageSize = 50;
   const [searchTerm, setSearchTerm] = useState("");
   const [page, setPage] = useState(1);
+  // 搜索防抖（review-P1 #29）：原实现 searchTerm 直接传给 hook，每输入一个字符
+  // 就触发一次 fetchAdminClients 请求。debounce 300ms 后，用户停止输入才发起请求。
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState("");
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearchTerm(searchTerm);
+      setPage(1);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchTerm]);
   const { clients, filteredTotal, total, loading, error, create, remove, forceRemove, edit, getToken } = useAdminClients({
     page,
     limit: pageSize,
-    keyword: searchTerm,
+    keyword: debouncedSearchTerm,
   });
   const [dialogOpen, setDialogOpen] = useState(false);
   const [newName, setNewName] = useState("");
@@ -605,12 +606,12 @@ export function AdminClientsPage() {
   }, [page, totalPages]);
 
   useEffect(() => {
-    if (displayedClients.length === 0) {
+    // 只在「列表空且 selected 非空」时清空 selected，不再在翻页时强制重置为第一行
+    // （review-P1 #28）。原实现翻到第二页会把 selected 强改成第二页第一行，导致
+    // 右侧详情面板「自动跳节点」。现在翻页后 selected 即便不在当前页也保留，
+    // 详情面板仍显示用户原本选中的节点。
+    if (displayedClients.length === 0 && selected) {
       setSelected(null);
-      return;
-    }
-    if (!selected || !displayedClients.some((client) => client.uuid === selected.uuid)) {
-      setSelected(displayedClients[0]);
     }
   }, [displayedClients, selected]);
 
@@ -841,8 +842,9 @@ export function AdminClientsPage() {
               placeholder={copy.searchPlaceholder}
               value={searchTerm}
               onChange={(e) => {
+                // 只更新本地 state，debounce effect 会在 300ms 后才触发请求 + setPage(1)
+                // （review-P1 #29）。
                 setSearchTerm(e.target.value);
-                setPage(1);
               }}
             />
           </label>
@@ -886,7 +888,7 @@ export function AdminClientsPage() {
                         <div className="mt-3 grid gap-2 text-xs text-muted-foreground">
                           <span>IP: {client.ipv4 || client.ipv6 || "—"}</span>
                           <span>{copy.colVersion}: {formatClientVersion(client.version)}</span>
-                          <span>{copy.colBilling}: {client.price > 0 ? `${client.currency || "$"}${client.price.toFixed(2)} / ${formatBillingCycle(client.billing_cycle, t)}` : copy.free}</span>
+                          <span>{copy.colBilling}: {client.price > 0 ? `${client.currency || "$"}${client.price.toFixed(2)} / ${formatBillingCycle(client.billing_cycle, t, lang)}` : copy.free}</span>
                         </div>
                         <div className="mt-4 grid gap-2">
                           <Button
@@ -1004,6 +1006,7 @@ export function AdminClientsPage() {
                           onRemoveRecord={(item) => void handleRemoveRecord(item)}
                           onEdit={(item) => void openEditDialog(item)}
                           t={t}
+                          lang={lang}
                           copy={copy}
                           uninstallDisabled={!settings.allow_remote_exec}
                         />
@@ -1037,7 +1040,7 @@ export function AdminClientsPage() {
         <AdminClientDetailPanel
           activeClient={activeClient}
           copy={copy}
-          formatBillingCycle={formatBillingCycle}
+          formatBillingCycle={(days, translate) => formatBillingCycle(days, translate, lang)}
           formatDisplayDate={formatDisplayDate}
           t={t}
         />

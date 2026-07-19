@@ -1,5 +1,7 @@
+import { useMemo, useState } from "react";
 import { useLang } from "@/shared/i18n/LangProvider";
 import { ApiError } from "@/shared/utils/http";
+import { debounce } from "@/shared/utils/debounce";
 import { Badge } from "@/shared/ui/Badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
 import { AlertBanner } from "@/shared/ui/AlertBanner";
@@ -62,12 +64,28 @@ export function NotificationGeneralPage() {
     idle: t("notificationGeneral.idle"),
   };
   const { settings, loading, error, saving, save } = useSiteSettings();
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  // 数字输入防抖（review-P1 #31）：原实现每输入一个字符就 handleSave，
+  // 输入 "100" 会触发 3 次 PATCH 请求竞态。debounce 500ms 后用户停止输入才保存。
+  // 失败时 setError 而不是 throw（原代码 throw 被 void 吞掉成 unhandled rejection）。
+  const debouncedSave = useMemo(
+    () =>
+      debounce((input: Partial<SiteSettings>, fallback?: string) => {
+        void save(input).catch((cause) => {
+          setLocalError(cause instanceof ApiError || cause instanceof Error ? cause.message : (fallback ?? copy.saveFallback));
+        });
+      }, 500),
+    [save, copy.saveFallback],
+  );
 
   async function handleSave(input: Partial<SiteSettings>, fallback?: string) {
+    setLocalError(null);
     try {
       await save(input);
     } catch (cause) {
-      throw new Error(cause instanceof ApiError || cause instanceof Error ? cause.message : (fallback ?? copy.saveFallback));
+      // 不再 throw（原 throw 被 void 调用吞成 unhandled rejection，review-P1 #31）。
+      setLocalError(cause instanceof ApiError || cause instanceof Error ? cause.message : (fallback ?? copy.saveFallback));
     }
   }
 
@@ -97,6 +115,7 @@ export function NotificationGeneralPage() {
       </Card>
 
       {error ? <AlertBanner variant="error">{error}</AlertBanner> : null}
+      {localError ? <AlertBanner variant="error">{localError}</AlertBanner> : null}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
@@ -106,7 +125,7 @@ export function NotificationGeneralPage() {
           </CardHeader>
           <CardContent className="grid gap-4">
             <ToggleRow checked={settings.expire_notification_enabled} label={copy.enableExpire} onChange={(checked) => void handleSave({ expire_notification_enabled: checked })} />
-            <NumberField label={copy.leadDaysLabel} value={settings.expire_notification_lead_days} onChange={(value) => void handleSave({ expire_notification_lead_days: value })} />
+            <NumberField label={copy.leadDaysLabel} value={settings.expire_notification_lead_days} onChange={(value) => debouncedSave({ expire_notification_lead_days: value })} />
           </CardContent>
         </Card>
 
@@ -117,7 +136,7 @@ export function NotificationGeneralPage() {
           </CardHeader>
           <CardContent className="grid gap-4">
             <ToggleRow checked={settings.login_notification} label={copy.enableLogin} onChange={(checked) => void handleSave({ login_notification: checked })} />
-            <NumberField label={copy.trafficThresholdLabel} value={settings.traffic_limit_percentage} onChange={(value) => void handleSave({ traffic_limit_percentage: value })} />
+            <NumberField label={copy.trafficThresholdLabel} value={settings.traffic_limit_percentage} onChange={(value) => debouncedSave({ traffic_limit_percentage: value })} />
             <div className="text-sm text-muted-foreground">{saving ? copy.saving : copy.idle}</div>
           </CardContent>
         </Card>

@@ -148,6 +148,15 @@ export async function requestJson<T>(input: string, init: RequestInit = {}, vali
   const body = await readBody(response);
 
   if (!response.ok) {
+    // 401 统一拦截（review-P1 #35）：session 过期后 API 返回 401，但原本各 hook 只显示
+    // "Request failed"，用户不会自动跳登录页。这里 dispatch 一个全局事件，
+    // AppStateProvider 监听后 refreshSession()，session 变 guest 触发 AdminLayout
+    // 显示 LoginCard。用事件而非直接 import React，保持 http.ts 纯净。
+    // 例外：/api/login 的 401 是"密码错误"这类用户可见的业务错误，不是 session 过期，
+    // 不能触发 refreshSession——sessionLoading 翻转会把登录表单卸载，错误信息被冲掉。
+    if (response.status === 401 && !input.includes("/api/login") && typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("wait:unauthorized"));
+    }
     throw new ApiError(getErrorMessage(body, response.statusText || "Request failed"), response.status, body);
   }
 

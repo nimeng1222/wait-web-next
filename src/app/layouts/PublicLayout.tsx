@@ -81,7 +81,7 @@ export function PublicLayout() {
               type="button"
               className={themeButtonClass}
               onClick={() => setLang(lang === "zh" ? "en" : "zh")}
-              aria-label={lang === "zh" ? "Switch language" : "切换语言"}
+              aria-label={lang === "zh" ? "切换语言" : "Switch language"}
             >
               <Globe className="h-4 w-4" />
               <span>{lang === "zh" ? "中文" : "EN"}</span>

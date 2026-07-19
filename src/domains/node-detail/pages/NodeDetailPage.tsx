@@ -346,7 +346,10 @@ function ChartPanel({
   emptyText: string;
   hoursLabels: { h1: string; h6: string; h24: string };
 }) {
-  const visibleSeries = series.filter((item) => item.points.length > 0);
+  // visibleSeries 必须用 useMemo（review-P1 #30）：原实现 series.filter(...) 在函数体内联，
+  // 每次 render 都是新数组引用，导致下游 meta/yTicks/timeTicks 的 useMemo 永远 miss，
+  // 实时推送时整个 ChartPanel 每帧都重算所有 SVG path 字符串。
+  const visibleSeries = useMemo(() => series.filter((item) => item.points.length > 0), [series]);
 
   const meta = useMemo(() => {
     const allPoints = visibleSeries.flatMap((item) => item.points);

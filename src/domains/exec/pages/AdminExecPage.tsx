@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Play, TerminalSquare } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
@@ -20,7 +20,9 @@ const execActionKeys = ["system_info", "process_list", "network_status"] as cons
 export function AdminExecPage() {
   const navigate = useNavigate();
   const { t } = useLang();
-    const copy = {
+    // copy 用 useMemo（review-P2 #47）：原实现每次 render 都新建对象，破坏下游
+    // useAdminExecController 的 useCallback memo（依赖 copy 的函数全部重建）。
+    const copy = useMemo(() => ({
     loadingTitle: t("exec.loadingTitle"),
     loadingDesc: t("exec.loadingDesc"),
     sectionLabel: t("exec.sectionLabel"),
@@ -94,7 +96,7 @@ export function AdminExecPage() {
     historyStatusSuccess: t("exec.historyStatusSuccess"),
     historyStatusFailed: t("exec.historyStatusFailed"),
     historyStatusPartial: t("exec.historyStatusPartial"),
-  };
+  }), [t]);
   const { nodes, loading } = useNodeDirectory();
   const { settings, loading: settingsLoading } = useSiteSettings();
   const [selectedAction, setSelectedAction] = useState<string>(execActionKeys[0]);

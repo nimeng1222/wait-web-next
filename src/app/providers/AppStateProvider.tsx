@@ -168,6 +168,17 @@ export function AppStateProvider({ children }: PropsWithChildren) {
     void refreshAll();
   }, [refreshAll]);
 
+  // 监听 401 统一事件（review-P1 #35）：http.ts 检测到 401 时 dispatch，
+  // 这里 refreshSession 会让 session 变成 guest，AdminLayout 兜底显示 LoginCard，
+  // 用户不需要手动刷新页面就会看到登录提示。
+  useEffect(() => {
+    const handler = () => {
+      void refreshSession();
+    };
+    window.addEventListener("wait:unauthorized", handler);
+    return () => window.removeEventListener("wait:unauthorized", handler);
+  }, [refreshSession]);
+
   const value = useMemo<AppStateContextValue>(
     () => ({
       publicInfo,

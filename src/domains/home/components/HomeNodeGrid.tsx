@@ -13,7 +13,9 @@ const defaultRates: RateMap = { CNY: 1 };
 
 export function HomeNodeGridComponent({ nodes, liveData }: HomeNodeGridProps) {
   const { t } = useLang();
-  const onlineSet = new Set(liveData.online);
+  // useMemo 复用 onlineSet（review-P2 #46）：原实现每次 render 都 new Set，
+  // 高频推送时无谓分配。
+  const onlineSet = useMemo(() => new Set(liveData.online), [liveData.online]);
   const [rates, setRates] = useState<RateMap>(defaultRates);
   const needsFxRates = useMemo(
     () => nodes.some((node) => normalizeCurrency(node.currency || "$") !== "CNY"),

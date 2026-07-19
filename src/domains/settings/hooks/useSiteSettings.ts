@@ -66,13 +66,12 @@ export function useSiteSettings() {
     setSaving(true);
     setError(null);
 
+    // 不在 hook 层 setError：所有调用方（SiteSettingsPage / NotificationGeneralPage 等）
+    // 都在页面层 catch 并显示自己的错误横幅，hook 再 setError 会同一错误显示两条。
+    // 错误直接向上抛，由页面层处理。
     try {
       await updateSiteSettings(input);
       await reload();
-    } catch (cause) {
-      const message = cause instanceof Error ? cause.message : "保存站点设置失败";
-      setError(message);
-      throw cause;
     } finally {
       setSaving(false);
     }

@@ -25,6 +25,22 @@ export interface JSONRPC2ErrorResponse {
   id: string | number | null;
 }
 
+/**
+ * RPC 业务错误：服务端返回了 JSON-RPC error 响应（比如权限不足、参数错误）。
+ *
+ * call() 默认会在 WS 失败时回退到 HTTP 重试，但业务错误绝不能回退——否则写操作
+ * 可能被重复执行，读操作会得到「错误被吞掉后的 HTTP 重试结果」（review-P1 #26）。
+ * 用专门的错误类标记，catch 时区分对待。
+ */
+export class RPC2BusinessError extends Error {
+  code: number;
+  constructor(code: number, message: string) {
+    super(`RPC Error ${code}: ${message}`);
+    this.name = "RPC2BusinessError";
+    this.code = code;
+  }
+}
+
 export type JSONRPC2Response<T = unknown> = JSONRPC2SuccessResponse<T> | JSONRPC2ErrorResponse;
 export type JSONRPC2BatchRequest = JSONRPC2Request[];
 export type JSONRPC2BatchResponse = JSONRPC2Response[];
@@ -163,6 +179,12 @@ export class RPC2Client {
   private reconnectAttempts = 0;
   private reconnectTimeout?: ReturnType<typeof setTimeout>;
   private heartbeatInterval?: ReturnType<typeof setInterval>;
+  // 运行时重连开关（review-P1 #33）。
+  // 区别于 options.autoReconnect（用户配置，不应被 disconnect 改写）：
+  // disconnect() 置 false 阻止正在关闭的连接触发重连；connect() 重置回 true。
+  // 这样 StrictMode 双调用 cleanup → disconnect → 重新 mount → connect 后，
+  // autoReconnect 行为完全恢复，不会永久冻结。
+  private shouldReconnect = true;
   private eventListeners: RPC2EventListeners = {};
 
   private readonly baseUrl: string;
@@ -205,6 +227,9 @@ export class RPC2Client {
       return;
     }
 
+    // 重置运行时重连开关（review-P1 #33）：disconnect 时置 false，connect 时恢复。
+    this.shouldReconnect = true;
+
     this.setConnectionState(RPC2ConnectionState.CONNECTING);
 
     try {
@@ -243,7 +268,12 @@ export class RPC2Client {
   }
 
   disconnect() {
-    this.options.autoReconnect = false;
+    // 注意：不要永久修改 this.options.autoReconnect（review-P1 #33）。
+    // 原实现写死 this.options.autoReconnect = false，StrictMode 双调用 effect cleanup
+    // 后，重新 mount 时 autoReconnect 仍是 false，WS 永久不重连，仪表盘冻结。
+    // 现在用局部 shouldReconnect 标志位控制本次 disconnect 的行为，
+    // options.autoReconnect 保持用户原始配置不变，便于下次 connect 复用。
+    this.shouldReconnect = false;
 
     if (this.reconnectTimeout) {
       clearTimeout(this.reconnectTimeout);
@@ -388,7 +418,14 @@ export class RPC2Client {
     if (this.connectionState === RPC2ConnectionState.CONNECTED) {
       try {
         return await this.callViaWebSocket(method, params, options);
-      } catch {
+      } catch (error) {
+        // 业务错误（权限不足、参数错误等）绝不回退到 HTTP：
+        // 1) 写操作回退会导致重复执行（如重复扣费、重复创建）；
+        // 2) 读操作回退会拿到「错误被吞掉后的重试结果」，掩盖真实错误。
+        // 只有网络/超时/连接类错误才回退（review-P1 #26）。
+        if (error instanceof RPC2BusinessError) {
+          throw error;
+        }
         return this.callViaHTTP(method, params, options);
       }
     }
@@ -457,6 +494,7 @@ export class RPC2Client {
 
       if (
         this.options.autoReconnect &&
+        this.shouldReconnect &&
         !retrySuppressed &&
         this.reconnectAttempts < this.options.maxReconnectAttempts
       ) {
@@ -492,7 +530,9 @@ export class RPC2Client {
     }
 
     if ("error" in data) {
-      pending.reject(new Error(`RPC Error ${data.error.code}: ${data.error.message}`));
+      // 用 RPC2BusinessError 标记业务错误，让 call() 能区分「业务错误」和「网络错误」。
+      // 业务错误绝不能回退到 HTTP 重试（review-P1 #26）。
+      pending.reject(new RPC2BusinessError(data.error.code, data.error.message));
       return;
     }
 

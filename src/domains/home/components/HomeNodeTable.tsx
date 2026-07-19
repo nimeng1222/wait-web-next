@@ -1,3 +1,4 @@
+import { memo, useMemo } from "react";
 import { Link } from "react-router-dom";
 import { ArrowUpDown } from "lucide-react";
 import type { LiveData, NodeBasicInfo } from "../types";
@@ -11,9 +12,11 @@ type HomeNodeTableProps = {
   liveData: LiveData;
 };
 
-export function HomeNodeTable({ nodes, liveData }: HomeNodeTableProps) {
+// 用 memo + onlineSet useMemo（review-P2 #46）：原实现每次 render 都 new Set，
+// 且整个函数未 memo，高频推送时表格视图每帧都重算 formatBytes 等。
+function HomeNodeTableComponent({ nodes, liveData }: HomeNodeTableProps) {
   const { t } = useLang();
-  const onlineSet = new Set(liveData.online);
+  const onlineSet = useMemo(() => new Set(liveData.online), [liveData.online]);
   const copy = {
     tableView: t("home.table.title"),
     node: t("home.table.node"),
@@ -100,3 +103,6 @@ export function HomeNodeTable({ nodes, liveData }: HomeNodeTableProps) {
     </Card>
   );
 }
+
+export const HomeNodeTable = memo(HomeNodeTableComponent);
+HomeNodeTable.displayName = "HomeNodeTable";

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type PropsWithChildren } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type PropsWithChildren } from "react";
 import { RPC2Client, RPC2ConnectionState, type RPC2CallOptions, type RPC2ConnectionStateType } from "@/shared/utils/rpc2";
 import { emitDashboardUpdate, isDashboardUpdateNotification } from "@/shared/utils/dashboardEvents";
 
@@ -68,6 +68,16 @@ export function RpcProvider({ children }: PropsWithChildren) {
     };
   }, []);
 
+  // call 用 useCallback + 空依赖稳定引用（review-P1 #27）。
+  // 原实现把 call 放在 useMemo([connectionState, connectionError]) 里，连接抖动时
+  // call 引用每次变 → 下游 useHomeNodes 的 refreshNodes/refreshLiveData 重建 →
+  // init effect 重跑 → 每次抖动都重新拉全量数据。
+  // client 本身是 ref（整个组件生命周期固定），所以依赖空数组是安全的。
+  const call = useCallback<RpcContextValue["call"]>(
+    (method, params, options) => clientRef.current!.call(method, params, options),
+    [],
+  );
+
   const value = useMemo<RpcContextValue>(() => {
     const client = clientRef.current!;
 
@@ -75,9 +85,9 @@ export function RpcProvider({ children }: PropsWithChildren) {
       client,
       connectionState,
       connectionError,
-      call: (method, params, options) => client.call(method, params, options),
+      call,
     };
-  }, [connectionError, connectionState]);
+  }, [connectionError, connectionState, call]);
 
   return <RpcContext.Provider value={value}>{children}</RpcContext.Provider>;
 }

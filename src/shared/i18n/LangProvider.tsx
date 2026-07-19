@@ -14,16 +14,46 @@ const loaders: Record<Lang, () => Promise<Messages>> = {
 };
 
 function readSavedLang(): Lang {
-  const saved = localStorage.getItem(STORAGE_KEY);
-  return saved === "en" || saved === "zh" ? saved : "zh";
+  // 隐私模式 / Safari 限制 / file:// 协议下 localStorage 访问会抛 SecurityError。
+  // LangProvider 位于唯一的 AppErrorBoundary 之外（main.tsx 无外层 boundary），
+  // 这里抛错会让整个应用白屏且无法恢复（review-P0 #7）。所有 localStorage 访问都用 try-catch。
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    return saved === "en" || saved === "zh" ? saved : "zh";
+  } catch {
+    return "zh";
+  }
+}
+
+function persistLang(lang: Lang): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, lang);
+  } catch {
+    // 写入失败（隐私模式 / 配额满 / 禁用）不影响当次会话的语言切换。
+  }
 }
 
 function resolveMessage(messages: Messages | undefined, key: string, params?: Record<string, string>): string {
   const value = messages?.[key];
-  if (value === undefined) return key;
+  if (value === undefined) {
+    // dev 期告警缺失 key（review-P3 #52）：原实现静默返回 key 本身，
+    // 开发时不容易发现漏配的 key（用户直接看到 home.card.foo 原文）。
+    // 生产构建时 import.meta.env.DEV 会被 vite 静态替换为 false，告警代码零开销。
+    if (import.meta.env.DEV) {
+      // 控制台 warn 一次，避免同一 key 刷屏（用 Set 去重）。
+      if (!warnedMissingKeys.has(key)) {
+        warnedMissingKeys.add(key);
+        console.warn(`[i18n] missing key: ${key}`);
+      }
+    }
+    return key;
+  }
   if (!params) return value;
   return value.replace(/\{(\w+)\}/g, (_, k: string) => params[k] || `{${k}}`);
 }
+
+// 已告警过的缺失 key，避免同一 key 在 dev 期反复刷屏。
+const warnedMissingKeys = new Set<string>();
 
 interface LangContextValue {
   lang: Lang;
@@ -64,7 +94,7 @@ export function LangProvider({ children }: { children: React.ReactNode }) {
   }, [lang, messages]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, lang);
+    persistLang(lang);
     document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
   }, [lang]);
 

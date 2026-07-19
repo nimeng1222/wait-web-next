@@ -158,6 +158,7 @@ export function TerminalPage() {
   const fitAddonRef = useRef<FitAddon | null>(null);
   const connectAttemptRef = useRef(0);
   const connectRef = useRef<(uuid: string) => void>(() => {});
+  const refreshClientsRef = useRef<() => Promise<void>>(async () => {});
   const manualCloseAttemptRef = useRef<number | null>(null);
   const autoReconnectCountRef = useRef(0);
   const allowAutoReconnectRef = useRef(true);
@@ -417,6 +418,9 @@ export function TerminalPage() {
                 return;
               }
 
+              // 纵深防御：虽然入口已校验 attempt，但未来若在此分支引入 await，
+              // 没有二次校验可能让旧会话输出写入新会话（review-P1 #34）。
+              if (attempt !== connectAttemptRef.current) return;
               writeTerminalLine(`[${nowTime()}] [system] ${JSON.stringify(payload)}`);
               return;
             } catch {
@@ -424,11 +428,13 @@ export function TerminalPage() {
             }
           }
 
+          if (attempt !== connectAttemptRef.current) return;
           writeTerminal(text);
           return;
         }
 
         if (event.data instanceof ArrayBuffer) {
+          if (attempt !== connectAttemptRef.current) return;
           const text = new TextDecoder().decode(new Uint8Array(event.data));
           writeTerminal(text);
           return;
@@ -445,6 +451,7 @@ export function TerminalPage() {
           return;
         }
 
+        if (attempt !== connectAttemptRef.current) return;
         writeTerminal(String(event.data));
       };
 
@@ -569,6 +576,12 @@ export function TerminalPage() {
     }
   }, [copy.loadClientsFailed, copy.noNodesAvailable, disconnect]);
 
+  // 同 connectRef：refreshClients 依赖 copy（随语言变化），挂载 effect 必须走 ref，
+  // 否则切语言时挂载 effect 重跑，cleanup 调 disconnect() 杀掉当前 WS 再重连（review-P0 #6）。
+  useEffect(() => {
+    refreshClientsRef.current = refreshClients;
+  }, [refreshClients]);
+
   useEffect(() => {
     const host = terminalHostRef.current;
     if (!host) {
@@ -631,20 +644,29 @@ export function TerminalPage() {
       setSelectedUuid(queryUuid);
     }
 
-    void refreshClients();
+    void refreshClientsRef.current();
 
     return () => {
       disconnect();
     };
-  }, [disconnect, refreshClients]);
+    // refreshClients 走 ref：它依赖 copy（随语言变化），放进依赖数组会让本 effect
+    // 在切语言时重跑，cleanup 调 disconnect() 杀掉当前 WS（review-P0 #6）。
+    // disconnect 的依赖全是稳定 useCallback（空依赖），不会随语言/打字变化。
+  }, [disconnect]);
 
+  // 自动连接：只在「节点切换 / 权限变化 / loading 完成」时触发。
+  // 关键：必须走 connectRef.current，而不是 connect 本身。否则 connect 闭包里捕获的
+  // loadAuditLogs（依赖 auditKeyword，打字即变）和 copy（依赖 t，切语言即变）每次变化
+  // 都会让 connect 重建，进而触发本 effect 重跑 → 杀掉当前远端 WS 重连，
+  // 导致用户在「审计关键词」框打字或切语言时终端会话被反复中断、PTY 上下文丢失（review-P0 #6）。
   useEffect(() => {
     if (settingsLoading || clientsLoading || !selectedUuid || !settings.allow_terminal_access) {
       return;
     }
 
-    connect(selectedUuid);
-  }, [clientsLoading, connect, selectedUuid, settings.allow_terminal_access, settingsLoading]);
+    connectRef.current(selectedUuid);
+    // 故意不把 connect / loadAuditLogs 放进依赖数组：那是触发重连的来源，不是我们要的。
+  }, [clientsLoading, selectedUuid, settings.allow_terminal_access, settingsLoading]);
 
   useEffect(() => {
     if (clientsLoading || !selectedUuid) {
