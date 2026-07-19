@@ -64,7 +64,7 @@ src/
     layouts/          PublicLayout, AdminLayout
     providers/        AppProviders, AppStateProvider, ThemeProvider
     styles/           Global CSS, theme definitions
-    router.tsx        Route definitions
+    router/           AppRouter, route definitions
   domains/
     about/            About page
     account/          Account settings (profile, 2FA, SSO)
