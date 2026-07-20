@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Palette, Save } from "lucide-react";
 
-import { asJsonRequest, requestEnvelope } from "@/shared/utils/http";
+import { ApiError, asJsonRequest, expectRecord, requestEnvelope, requestJson } from "@/shared/utils/http";
 import { useAppState } from "@/app/providers/AppStateProvider";
 import { useLang } from "@/shared/i18n/LangProvider";
 import { AlertBanner } from "@/shared/ui/AlertBanner";
@@ -109,17 +109,19 @@ export function ThemeManagedPage() {
       setActionState(null);
 
       try {
-        const response = await fetch(`/themes/${encodeURIComponent(theme)}/wait-theme.json`, {
-          cache: "no-cache",
-          credentials: "include",
-        });
+        // review M3：原实现用裸 fetch 绕过统一 401 兜底。/themes/.../wait-theme.json
+        // 是普通 JSON 静态资源，改用 requestJson（init 传 cache: "no-cache"）。
+        const payload = await requestJson<Record<string, unknown>>(
+          `/themes/${encodeURIComponent(theme)}/wait-theme.json`,
+          { cache: "no-cache" },
+          (body) => expectRecord(body, "Expected theme configuration object"),
+        );
 
-        if (!response.ok) {
-          throw new Error(copy.loadError(response.status));
-        }
-
-        const payload = await response.json();
-        const rawFields = Array.isArray(payload?.configuration?.data) ? (payload.configuration.data as ThemeField[]) : [];
+        const configuration =
+          payload && typeof payload.configuration === "object" && payload.configuration !== null
+            ? (payload.configuration as Record<string, unknown>)
+            : {};
+        const rawFields = Array.isArray(configuration?.data) ? (configuration.data as ThemeField[]) : [];
         const normalizedFields = rawFields.filter((field) => field && typeof field.type === "string");
 
         const sourceSettings =
@@ -149,7 +151,15 @@ export function ThemeManagedPage() {
         }
       } catch (cause) {
         if (!cancelled) {
-          setError(cause instanceof Error ? cause.message : copy.loadErrorFallback);
+          // 静态资源 404/5xx 的 body 是文本错误页，直接展示会塞进整段 HTML；
+          // 按状态码回退到本地化文案。
+          setError(
+            cause instanceof ApiError
+              ? copy.loadError(cause.status)
+              : cause instanceof Error
+                ? cause.message
+                : copy.loadErrorFallback,
+          );
           setFields([]);
           setValues({});
         }

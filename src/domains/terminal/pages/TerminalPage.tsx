@@ -4,7 +4,7 @@ import { Terminal as XTerm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 
-import { withRequestDefaults } from "@/shared/utils/http";
+import { requestJsonWithHeaders } from "@/shared/utils/http";
 import { AlertBanner } from "@/shared/ui/AlertBanner";
 import { Badge } from "@/shared/ui/Badge";
 import { Button } from "@/shared/ui/Button";
@@ -34,18 +34,18 @@ async function fetchAllClientBriefs() {
   const clients: ClientBrief[] = [];
 
   while (currentPage <= totalPages) {
-    const response = await fetch(`/api/admin/client/list?page=${currentPage}&limit=${pageSize}`, withRequestDefaults());
-    const body = await response.json();
-    if (!response.ok) {
-      throw new Error(response.statusText || "Failed to load clients");
-    }
+    // review M3：原实现用裸 fetch 绕过统一 401 兜底。需要读 X-Total-Count
+    // 做分页 totalPages 计算，改用 requestJsonWithHeaders。
+    const { data, headers } = await requestJsonWithHeaders(
+      `/api/admin/client/list?page=${currentPage}&limit=${pageSize}`,
+      {},
+      (body) => (Array.isArray(body) ? body : []),
+    );
 
-    const pageClients = Array.isArray(body)
-      ? body.map((item) => ({ uuid: String(item.uuid ?? ""), name: String(item.name ?? item.uuid ?? "") }))
-      : [];
+    const pageClients = data.map((item) => ({ uuid: String(item.uuid ?? ""), name: String(item.name ?? item.uuid ?? "") }));
     clients.push(...pageClients);
 
-    const filteredTotalHeader = response.headers.get("X-Total-Count");
+    const filteredTotalHeader = headers.get("X-Total-Count");
     const filteredTotal = Number.parseInt(filteredTotalHeader ?? "", 10);
     if (Number.isFinite(filteredTotal) && filteredTotal > 0) {
       totalPages = Math.max(1, Math.ceil(filteredTotal / pageSize));

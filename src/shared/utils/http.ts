@@ -148,19 +148,62 @@ export async function requestJson<T>(input: string, init: RequestInit = {}, vali
   const body = await readBody(response);
 
   if (!response.ok) {
-    // 401 统一拦截（review-P1 #35）：session 过期后 API 返回 401，但原本各 hook 只显示
-    // "Request failed"，用户不会自动跳登录页。这里 dispatch 一个全局事件，
-    // AppStateProvider 监听后 refreshSession()，session 变 guest 触发 AdminLayout
-    // 显示 LoginCard。用事件而非直接 import React，保持 http.ts 纯净。
-    // 例外：/api/login 的 401 是"密码错误"这类用户可见的业务错误，不是 session 过期，
-    // 不能触发 refreshSession——sessionLoading 翻转会把登录表单卸载，错误信息被冲掉。
-    if (response.status === 401 && !input.includes("/api/login") && typeof window !== "undefined") {
-      window.dispatchEvent(new CustomEvent("wait:unauthorized"));
-    }
-    throw new ApiError(getErrorMessage(body, response.statusText || "Request failed"), response.status, body);
+    throw await buildApiError(input, response, body);
   }
 
   return validateWith(body, validator);
+}
+
+// buildApiError 统一处理非 2xx 响应：先触发 401 全局兜底（与原 requestJson 行为一致），
+// 再构造 ApiError 抛出。供 requestJson / requestRaw / requestJsonWithHeaders 共用，
+// 避免裸 fetch 调用点漏掉 401 自动登录兜底（review M3）。
+async function buildApiError(input: string, response: Response, body: unknown): Promise<ApiError> {
+  // 401 统一拦截（review-P1 #35）：session 过期后 API 返回 401，但原本各 hook 只显示
+  // "Request failed"，用户不会自动跳登录页。这里 dispatch 一个全局事件，
+  // AppStateProvider 监听后 refreshSession()，session 变 guest 触发 AdminLayout
+  // 显示 LoginCard。用事件而非直接 import React，保持 http.ts 纯净。
+  // 例外：/api/login 的 401 是"密码错误"这类用户可见的业务错误，不是 session 过期，
+  // 不能触发 refreshSession——sessionLoading 翻转会把登录表单卸载，错误信息被冲掉。
+  if (response.status === 401 && !input.includes("/api/login") && typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("wait:unauthorized"));
+  }
+  return new ApiError(getErrorMessage(body, response.statusText || "Request failed"), response.status, body);
+}
+
+// requestRaw 返回原始 Response（已应用 withDefaults + 401 兜底）。
+// 适用于需要读 response header 或返回 blob 的调用点，避免再写裸 fetch。
+export async function requestRaw(input: string, init: RequestInit = {}): Promise<Response> {
+  const response = await fetch(input, withDefaults(init));
+  if (!response.ok) {
+    const body = await readBody(response).catch(() => null);
+    throw await buildApiError(input, response, body);
+  }
+  return response;
+}
+
+// requestJsonWithHeaders 适用于既需要解析 body 又需要读 response header
+// （如分页接口的 X-Page / X-Total-Count）的调用点。同样带 401 兜底。
+export interface ResponseWithHeaders<T> {
+  data: T;
+  headers: Headers;
+  status: number;
+}
+
+export async function requestJsonWithHeaders<T>(
+  input: string,
+  init: RequestInit = {},
+  validator?: Validator<T>,
+): Promise<ResponseWithHeaders<T>> {
+  const response = await fetch(input, withDefaults(init));
+  const body = await readBody(response);
+  if (!response.ok) {
+    throw await buildApiError(input, response, body);
+  }
+  return {
+    data: validateWith(body, validator),
+    headers: response.headers,
+    status: response.status,
+  };
 }
 
 export async function requestEnvelope<T>(input: string, init: RequestInit = {}, validator?: Validator<T>) {

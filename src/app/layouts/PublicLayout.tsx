@@ -4,18 +4,24 @@ import { Link, Outlet } from "react-router-dom";
 import { useTheme } from "next-themes";
 import { useAppState } from "@/app/providers/AppStateProvider";
 import { LoginCard } from "@/shared/ui/LoginCard";
+import { LoadingView } from "@/shared/ui/LoadingView";
 import { Badge } from "@/shared/ui/Badge";
 import { cn } from "@/shared/utils/cn";
 import { useLang } from "@/shared/i18n/LangProvider";
 
 export function PublicLayout() {
-  const { publicInfo, session } = useAppState();
+  const { publicInfo, publicLoading, session, sessionLoading } = useAppState();
   const { resolvedTheme, setTheme } = useTheme();
   const { t, lang, setLang } = useLang();
   const [mounted, setMounted] = useState(false);
   const sitename = typeof publicInfo?.sitename === "string" && publicInfo.sitename.trim() ? publicInfo.sitename : "wait-web-next";
   const isPrivateSite = !!publicInfo?.private_site;
   const isDark = mounted && resolvedTheme === "dark";
+  // review M7：私有站守卫加载窗口。首帧场景 AppRouter 已有门控；这里覆盖的是
+  // 挂载后的刷新窗口（私有站 401 → refreshSession、登录成功后的 refreshSession），
+  // 此时 publicInfo/session 悬而未决，直接按旧值渲染会闪现错误内容。
+  // 仅在守卫决策真正"悬而未决"时 gate（避免公开站首次渲染也要白等 session）。
+  const guardUnsettled = publicLoading || (sessionLoading && publicInfo?.private_site === true);
   const copy = {
     brandSubtitle: t("publicLayout.brandSubtitle"),
     admin: t("publicLayout.admin"),
@@ -101,7 +107,11 @@ export function PublicLayout() {
       </header>
 
       <main className="mx-auto max-w-[1400px] px-4 py-6 pb-[calc(env(safe-area-inset-bottom)+2rem)] sm:px-6 sm:py-8">
-        {isPrivateSite && !session.logged_in ? (
+        {guardUnsettled ? (
+          <div className="mx-auto max-w-2xl">
+            <LoadingView />
+          </div>
+        ) : isPrivateSite && !session.logged_in ? (
           <div className="mx-auto max-w-2xl">
             <LoginCard title={copy.privateTitle} description={copy.privateDesc} redirectTo={window.location.pathname + window.location.search} />
           </div>

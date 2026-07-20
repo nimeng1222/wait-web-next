@@ -1,4 +1,4 @@
-import { asJsonRequest, requestEnvelope } from "@/shared/utils/http";
+import { asJsonRequest, requestEnvelope, requestRaw } from "@/shared/utils/http";
 import type { AccountSession, BindRedirectPayload } from "./types";
 
 export async function updateAccount(input: { uuid: string; username?: string; password?: string; currentPassword?: string }) {
@@ -16,14 +16,9 @@ export async function updateAccount(input: { uuid: string; username?: string; pa
 }
 
 export async function generateTwoFactorQr() {
-  const response = await fetch("/api/admin/2fa/generate", {
-    credentials: "include",
-  });
-
-  if (!response.ok) {
-    throw new Error("生成 2FA 二维码失败");
-  }
-
+  // review M3：原实现用裸 fetch 绕过统一 401 兜底。GET 二维码 blob，
+  // 改用 requestRaw（返回 Response 并带 401 自动登录兜底）。
+  const response = await requestRaw("/api/admin/2fa/generate");
   const blob = await response.blob();
   return URL.createObjectURL(blob);
 }

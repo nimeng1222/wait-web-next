@@ -1,14 +1,12 @@
 import {
   asJsonRequest,
-  getErrorMessage,
-  withRequestDefaults,
-  ApiError,
   expectArray,
   expectNumber,
   expectRecord,
   expectString,
   optionalString,
   requestJson,
+  requestJsonWithHeaders,
 } from "@/shared/utils/http";
 import type { AdminClient, AdminClientListPage, NewClientResponse } from "./types";
 
@@ -17,14 +15,6 @@ type FetchAdminClientsOptions = {
   limit?: number;
   keyword?: string;
 };
-
-async function readResponseBody(response: Response) {
-  const contentType = response.headers.get("content-type") ?? "";
-  if (contentType.includes("application/json")) {
-    return response.json();
-  }
-  return response.text();
-}
 
 function parseCountHeader(value: string | null, fallback: number) {
   const parsed = Number.parseInt(value ?? "", 10);
@@ -100,17 +90,17 @@ export async function fetchAdminClients(options: FetchAdminClientsOptions = {}):
   }
 
   const url = params.size > 0 ? `/api/admin/client/list?${params.toString()}` : "/api/admin/client/list";
-  const response = await fetch(url, withRequestDefaults());
-  const body = await readResponseBody(response);
-  if (!response.ok) {
-    throw new ApiError(getErrorMessage(body, response.statusText || "Request failed"), response.status, body);
-  }
+  // review M3：原实现用裸 fetch 绕过统一 401 兜底，改为 requestJsonWithHeaders
+  // （需要读 X-Page / X-Total-Count 等 header，不能用普通 requestJson）。
+  const { data, headers } = await requestJsonWithHeaders(url, {}, (body) =>
+    expectArray(body, "Expected admin client list response"),
+  );
 
-  const items = expectArray(body, "Expected admin client list response").map(parseAdminClient);
-  const page = parseCountHeader(response.headers.get("X-Page"), options.page ?? 1);
-  const limit = parseCountHeader(response.headers.get("X-Limit"), options.limit ?? items.length);
-  const filteredTotal = parseCountHeader(response.headers.get("X-Total-Count"), items.length);
-  const total = parseCountHeader(response.headers.get("X-Total-Unfiltered-Count"), filteredTotal);
+  const items = data.map(parseAdminClient);
+  const page = parseCountHeader(headers.get("X-Page"), options.page ?? 1);
+  const limit = parseCountHeader(headers.get("X-Limit"), options.limit ?? items.length);
+  const filteredTotal = parseCountHeader(headers.get("X-Total-Count"), items.length);
+  const total = parseCountHeader(headers.get("X-Total-Unfiltered-Count"), filteredTotal);
 
   return { items, filteredTotal, total, page, limit };
 }

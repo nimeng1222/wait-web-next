@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import {
   getErrorMessage,
   isRecord,
@@ -11,6 +11,9 @@ import {
   optionalBoolean,
   optionalNumber,
   asJsonRequest,
+  ApiError,
+  requestRaw,
+  requestJsonWithHeaders,
 } from './http'
 
 describe('getErrorMessage', () => {
@@ -106,5 +109,103 @@ describe('asJsonRequest', () => {
     const req = asJsonRequest(undefined, { method: 'GET' })
     expect(req.body).toBeUndefined()
     expect(req.method).toBe('GET')
+  })
+})
+
+// review C7：requestRaw / requestJsonWithHeaders 的回归保护。
+// 这两个封装的语义关键点是「带 401 自动登录兜底」——原裸 fetch 调用点漏掉了这一点。
+describe('requestRaw 401 fallback', () => {
+  let originalFetch: typeof globalThis.fetch
+
+  beforeEach(() => {
+    originalFetch = globalThis.fetch
+  })
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch
+    vi.restoreAllMocks()
+  })
+
+  function mockFetch(status: number, body: unknown, headers: Record<string, string> = {}) {
+    const response = new Response(JSON.stringify(body), {
+      status,
+      headers: { 'content-type': 'application/json', ...headers },
+    })
+    globalThis.fetch = vi.fn(async () => response) as unknown as typeof globalThis.fetch
+  }
+
+  it('dispatches wait:unauthorized on 401 (non-login endpoint)', async () => {
+    mockFetch(401, { message: 'session expired' })
+    const handler = vi.fn()
+    window.addEventListener('wait:unauthorized', handler)
+
+    await expect(requestRaw('/api/admin/something')).rejects.toThrow(ApiError)
+    expect(handler).toHaveBeenCalledTimes(1)
+    window.removeEventListener('wait:unauthorized', handler)
+  })
+
+  it('does NOT dispatch wait:unauthorized on /api/login 401 (业务错误)', async () => {
+    mockFetch(401, { message: 'wrong password' })
+    const handler = vi.fn()
+    window.addEventListener('wait:unauthorized', handler)
+
+    await expect(requestRaw('/api/login')).rejects.toThrow(ApiError)
+    expect(handler).not.toHaveBeenCalled()
+    window.removeEventListener('wait:unauthorized', handler)
+  })
+
+  it('returns Response on success (for blob readers)', async () => {
+    mockFetch(200, { ok: true })
+    const response = await requestRaw('/api/admin/blob')
+    expect(response).toBeInstanceOf(Response)
+  })
+})
+
+describe('requestJsonWithHeaders', () => {
+  let originalFetch: typeof globalThis.fetch
+
+  beforeEach(() => {
+    originalFetch = globalThis.fetch
+  })
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch
+    vi.restoreAllMocks()
+  })
+
+  it('returns parsed body along with response headers (X-Page / X-Total-Count etc.)', async () => {
+    const response = new Response(JSON.stringify([{ uuid: 'a' }, { uuid: 'b' }]), {
+      status: 200,
+      headers: {
+        'content-type': 'application/json',
+        'X-Page': '2',
+        'X-Total-Count': '42',
+      },
+    })
+    globalThis.fetch = vi.fn(async () => response) as unknown as typeof globalThis.fetch
+
+    const { data, headers, status } = await requestJsonWithHeaders(
+      '/api/admin/client/list',
+      {},
+      (body) => (Array.isArray(body) ? body : []),
+    )
+    expect(status).toBe(200)
+    expect(data).toHaveLength(2)
+    expect(headers.get('X-Page')).toBe('2')
+    expect(headers.get('X-Total-Count')).toBe('42')
+  })
+
+  it('dispatches wait:unauthorized on 401 (same fallback as requestJson)', async () => {
+    const response = new Response(JSON.stringify({ message: 'session expired' }), {
+      status: 401,
+      headers: { 'content-type': 'application/json' },
+    })
+    globalThis.fetch = vi.fn(async () => response) as unknown as typeof globalThis.fetch
+    const handler = vi.fn()
+    window.addEventListener('wait:unauthorized', handler)
+
+    await expect(requestJsonWithHeaders('/api/admin/list', {}, (b) => b)).rejects.toThrow(ApiError)
+    expect(handler).toHaveBeenCalledTimes(1)
+    window.removeEventListener('wait:unauthorized', handler)
   })
 })
