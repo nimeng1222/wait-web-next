@@ -79,7 +79,7 @@ describe("RPC2Client notification handling", () => {
   beforeEach(() => {
     originalWebSocket = globalThis.WebSocket;
     MockWebSocket.lastInstance = null;
-    (globalThis as any).WebSocket = MockWebSocket;
+    (globalThis as unknown as { WebSocket: typeof MockWebSocket }).WebSocket = MockWebSocket;
   });
 
   afterEach(() => {

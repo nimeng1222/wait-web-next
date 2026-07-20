@@ -1,9 +1,10 @@
 import { Activity, Globe, Moon, Shield, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, Outlet } from "react-router-dom";
+import { Link, Outlet, useLocation } from "react-router-dom";
 import { useTheme } from "next-themes";
 import { useAppState } from "@/app/providers/AppStateProvider";
 import { LoginCard } from "@/shared/ui/LoginCard";
+import { RouteErrorBoundary } from "@/shared/ui/RouteErrorBoundary";
 import { LoadingView } from "@/shared/ui/LoadingView";
 import { Badge } from "@/shared/ui/Badge";
 import { cn } from "@/shared/utils/cn";
@@ -13,6 +14,7 @@ export function PublicLayout() {
   const { publicInfo, publicLoading, session, sessionLoading } = useAppState();
   const { resolvedTheme, setTheme } = useTheme();
   const { t, lang, setLang } = useLang();
+  const location = useLocation();
   const [mounted, setMounted] = useState(false);
   const sitename = typeof publicInfo?.sitename === "string" && publicInfo.sitename.trim() ? publicInfo.sitename : "wait-web-next";
   const isPrivateSite = !!publicInfo?.private_site;
@@ -116,7 +118,16 @@ export function PublicLayout() {
             <LoginCard title={copy.privateTitle} description={copy.privateDesc} redirectTo={window.location.pathname + window.location.search} />
           </div>
         ) : (
-          <Outlet />
+          <RouteErrorBoundary
+            resetKey={location.pathname}
+            copy={{
+              title: t("errorBoundary.title"),
+              description: t("errorBoundary.description"),
+              retry: t("errorBoundary.retry"),
+            }}
+          >
+            <Outlet />
+          </RouteErrorBoundary>
         )}
       </main>
     </div>

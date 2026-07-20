@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type PropsWithChildren } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type PropsWithChildren } from "react";
 import { RPC2Client, RPC2ConnectionState, type RPC2CallOptions, type RPC2ConnectionStateType } from "@/shared/utils/rpc2";
 import { emitDashboardUpdate, isDashboardUpdateNotification } from "@/shared/utils/dashboardEvents";
 
@@ -16,19 +16,15 @@ type RpcContextValue = {
 const RpcContext = createContext<RpcContextValue | undefined>(undefined);
 
 export function RpcProvider({ children }: PropsWithChildren) {
-  const clientRef = useRef<RPC2Client | null>(null);
+  // 用 useState 惰性初始化创建稳定的 client 实例（review-fix Q-L3）：避免 useRef + 手动
+  // if 初始化后到处使用 clientRef.current! 非空断言。
+  const [client] = useState(() => new RPC2Client("/api/rpc2", { autoConnect: true }));
   const [connectionState, setConnectionState] = useState<RPC2ConnectionStateType>(
     RPC2ConnectionState.DISCONNECTED,
   );
   const [connectionError, setConnectionError] = useState<string | null>(null);
 
-  if (!clientRef.current) {
-    clientRef.current = new RPC2Client("/api/rpc2", { autoConnect: true });
-  }
-
   useEffect(() => {
-    const client = clientRef.current!;
-
     client.setEventListeners({
       onConnect: () => {
         setConnectionState(RPC2ConnectionState.CONNECTED);
@@ -66,28 +62,25 @@ export function RpcProvider({ children }: PropsWithChildren) {
     return () => {
       client.disconnect();
     };
-  }, []);
+  }, [client]);
 
-  // call 用 useCallback + 空依赖稳定引用（review-P1 #27）。
-  // 原实现把 call 放在 useMemo([connectionState, connectionError]) 里，连接抖动时
-  // call 引用每次变 → 下游 useHomeNodes 的 refreshNodes/refreshLiveData 重建 →
-  // init effect 重跑 → 每次抖动都重新拉全量数据。
-  // client 本身是 ref（整个组件生命周期固定），所以依赖空数组是安全的。
+  // call 用 useCallback 保持稳定引用（review-P1 #27）：client 由 useState 惰性初始化、
+  // 整个组件生命周期固定，故 [client] 依赖恒定，call 引用不会随连接状态抖动而变，
+  // 下游 useHomeNodes 的 refresh* 不会被反复重建。
   const call = useCallback<RpcContextValue["call"]>(
-    (method, params, options) => clientRef.current!.call(method, params, options),
-    [],
+    (method, params, options) => client.call(method, params, options),
+    [client],
   );
 
-  const value = useMemo<RpcContextValue>(() => {
-    const client = clientRef.current!;
-
-    return {
+  const value = useMemo<RpcContextValue>(
+    () => ({
       client,
       connectionState,
       connectionError,
       call,
-    };
-  }, [connectionError, connectionState, call]);
+    }),
+    [client, connectionError, connectionState, call],
+  );
 
   return <RpcContext.Provider value={value}>{children}</RpcContext.Provider>;
 }

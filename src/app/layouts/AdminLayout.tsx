@@ -2,6 +2,7 @@ import { Activity, FolderCog, LayoutDashboard, LogOut, Logs, MonitorSmartphone, 
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAppState } from "@/app/providers/AppStateProvider";
 import { LoginCard } from "@/shared/ui/LoginCard";
+import { RouteErrorBoundary } from "@/shared/ui/RouteErrorBoundary";
 import { Button } from "@/shared/ui/Button";
 import { cn } from "@/shared/utils/cn";
 import { useEffect, useState } from "react";
@@ -320,7 +321,16 @@ export function AdminLayout() {
 
         {/* Page Content */}
         <main className="px-3 py-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] sm:px-6 sm:py-6">
-          <Outlet />
+          <RouteErrorBoundary
+            resetKey={location.pathname}
+            copy={{
+              title: t("errorBoundary.title"),
+              description: t("errorBoundary.description"),
+              retry: t("errorBoundary.retry"),
+            }}
+          >
+            <Outlet />
+          </RouteErrorBoundary>
         </main>
       </div>
     </div>

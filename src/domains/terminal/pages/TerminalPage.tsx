@@ -271,6 +271,13 @@ export function TerminalPage() {
     [copy.terminalNotConnected],
   );
 
+  // sendBinary 依赖 copy（随语言变化）；XTerm 初始化 effect 若直接依赖它，切语言会重建终端、
+  // 丢失滚动缓冲（review-fix Q-L5）。改为走 ref：onData 始终调用最新实现，effect 不因语言重建。
+  const sendBinaryRef = useRef(sendBinary);
+  useEffect(() => {
+    sendBinaryRef.current = sendBinary;
+  }, [sendBinary]);
+
   const sendResizeFrame = useCallback(
     (ws: WebSocket | null = wsRef.current) => {
       const term = terminalRef.current;
@@ -613,7 +620,7 @@ export function TerminalPage() {
     fitAddon.fit();
 
     const onData = term.onData((data) => {
-      void sendBinary(data);
+      void sendBinaryRef.current(data);
     });
 
     const onHostClick = () => {
@@ -628,7 +635,7 @@ export function TerminalPage() {
       terminalRef.current = null;
       term.dispose();
     };
-  }, [sendBinary]);
+  }, []);
 
   useEffect(() => {
     return () => {

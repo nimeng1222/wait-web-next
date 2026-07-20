@@ -138,6 +138,11 @@ export function optionalNumber(value: unknown) {
 
 export function validateWith<T>(value: unknown, validator?: Validator<T>) {
   if (!validator) {
+    // 未提供 validator 时响应未经运行时校验（review-fix Q-L2）。开发期告警帮助定位遗漏；
+    // 生产构建中 import.meta.env.DEV 会被 vite 静态替换为 false，此分支零开销。
+    if (import.meta.env.DEV) {
+      console.warn("[http] validateWith called without a validator; response is not runtime-validated");
+    }
     return value as T;
   }
   return validator(value);
