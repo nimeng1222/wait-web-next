@@ -16,6 +16,9 @@ export default defineConfig({
   build: {
     target: 'es2022',
     cssCodeSplit: true,
+    // 显式关闭 sourcemap（review-2026-07-21 F4）：默认虽为 false，
+    // 但显式声明可防止后续误改导致生产源码泄漏。
+    sourcemap: false,
     rollupOptions: {
       output: {
         manualChunks(id) {

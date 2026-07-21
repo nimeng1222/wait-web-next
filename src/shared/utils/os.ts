@@ -1,15 +1,17 @@
+// OS 图标自托管（review-2026-07-21 F2）：原为 cdn.jsdelivr.net 外链，无完整性校验。
+// 已下载到 public/os-icons/ 本地提供，去除第三方 CDN 供应链风险。
 const IMAGE_MAP: Array<{ match: RegExp; image: string }> = [
-  { match: /ubuntu/i, image: "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/ubuntu/ubuntu-plain.svg" },
-  { match: /debian/i, image: "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/debian/debian-plain.svg" },
-  { match: /centos|alma|rocky|red hat|rhel/i, image: "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/redhat/redhat-original.svg" },
-  { match: /arch/i, image: "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/archlinux/archlinux-original.svg" },
-  { match: /fedora/i, image: "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/fedora/fedora-original.svg" },
-  { match: /alpine/i, image: "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/alpinejs/alpinejs-original.svg" },
-  { match: /windows/i, image: "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/windows8/windows8-original.svg" },
-  { match: /mac|darwin|osx/i, image: "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/apple/apple-original.svg" },
+  { match: /ubuntu/i, image: "/os-icons/ubuntu.svg" },
+  { match: /debian/i, image: "/os-icons/debian.svg" },
+  { match: /centos|alma|rocky|red hat|rhel/i, image: "/os-icons/redhat.svg" },
+  { match: /arch/i, image: "/os-icons/archlinux.svg" },
+  { match: /fedora/i, image: "/os-icons/fedora.svg" },
+  { match: /alpine/i, image: "/os-icons/alpine.svg" },
+  { match: /windows/i, image: "/os-icons/windows.svg" },
+  { match: /mac|darwin|osx/i, image: "/os-icons/apple.svg" },
 ];
 
-const DEFAULT_IMAGE = "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/linux/linux-original.svg";
+const DEFAULT_IMAGE = "/os-icons/linux.svg";
 
 export function getOSImage(osString: string): string {
   const match = IMAGE_MAP.find((entry) => entry.match.test(osString || ""));

@@ -242,7 +242,13 @@ async function copyText(text: string) {
 
 function buildInstallScript(token: string) {
   const endpoint = window.location.origin;
-  return `curl -fsSL https://raw.githubusercontent.com/nimeng1222/wait-release/main/install-agent.sh -o install.sh && chmod +x install.sh && sudo ./install.sh --endpoint "${endpoint}" --token "${token}"`;
+  // 安全校验（review-2026-07-21 F3）：token 应为 alnum 格式，含特殊字符会破坏 shell 引用。
+  // 用单引号包裹防止 `"$/` 等字符被 shell 解释；endpoint 来自 window.location.origin 可信。
+  const safeToken = /^[A-Za-z0-9_-]+$/.test(token) ? token : "";
+  if (!safeToken) {
+    return "# Error: invalid token format. Please regenerate the agent token in admin panel.";
+  }
+  return `curl -fsSL https://raw.githubusercontent.com/nimeng1222/wait-release/main/install-agent.sh -o install.sh && chmod +x install.sh && sudo ./install.sh --endpoint '${endpoint}' --token '${safeToken}'`;
 }
 
 function buildUninstallScript() {

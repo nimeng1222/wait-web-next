@@ -68,11 +68,17 @@ async function fetchRates(): Promise<RateMap> {
       const response = await fetch(endpoint);
       if (!response.ok) continue;
       const data = await response.json();
-      const rates: RateMap = { CNY: data.rates.CNY ?? 1 };
+      // 严格校验响应结构（review-2026-07-21 F1）：data.rates 可能为 undefined，
+      // 直接 data.rates.CNY 会抛 TypeError（?? 不保护属性访问本身）。
+      if (!data || typeof data !== "object" || !data.rates || typeof data.rates !== "object") {
+        continue;
+      }
+      const cnyRate = typeof data.rates.CNY === "number" ? data.rates.CNY : 1;
+      const rates: RateMap = { CNY: cnyRate };
 
-      for (const [code, value] of Object.entries<number>(data.rates ?? {})) {
-        if (code !== "CNY") {
-          rates[code] = (data.rates.CNY ?? 1) / value;
+      for (const [code, value] of Object.entries<number>(data.rates)) {
+        if (code !== "CNY" && typeof value === "number") {
+          rates[code] = cnyRate / value;
         }
       }
 
