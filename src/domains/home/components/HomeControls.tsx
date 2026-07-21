@@ -3,7 +3,6 @@ import { Grid3X3, List, Search } from "lucide-react";
 import { Button } from "@/shared/ui/Button";
 import { Badge } from "@/shared/ui/Badge";
 import { useLang } from "@/shared/i18n/LangProvider";
-import { useIsMobile } from "@/shared/utils/useMediaQuery";
 
 type ViewMode = "grid" | "table";
 
@@ -35,7 +34,6 @@ export const HomeControls = memo(function HomeControls({
   tableSupported = true,
 }: HomeControlsProps) {
   const { t } = useLang();
-  const isMobile = useIsMobile();
   const copy = {
     searchPlaceholder: t("home.controls.search"),
     all: t("home.controls.all"),
@@ -99,24 +97,22 @@ export const HomeControls = memo(function HomeControls({
         </div>
       ) : null}
 
-      <div className="ml-auto flex items-center gap-3">
+      <div className="flex w-full items-center justify-between gap-3 sm:ml-auto sm:w-auto">
         <span className="text-xs tabular-nums text-muted-foreground">
           {searchTerm.trim() ? copy.found : copy.total}
         </span>
-        <div className="flex items-center gap-1 rounded-lg border border-border/60 bg-background/80 p-0.5">
-          <Button variant={viewMode === "grid" ? "secondary" : "ghost"} size="sm" onClick={() => onViewModeChange("grid")}>
-            <Grid3X3 className="h-4 w-4" />
-            {copy.grid}
-          </Button>
-          {tableSupported ? (
+        {tableSupported ? (
+          <div className="flex items-center gap-1 rounded-lg border border-border/60 bg-background/80 p-0.5">
+            <Button variant={viewMode === "grid" ? "secondary" : "ghost"} size="sm" onClick={() => onViewModeChange("grid")}>
+              <Grid3X3 className="h-4 w-4" />
+              {copy.grid}
+            </Button>
             <Button variant={viewMode === "table" ? "secondary" : "ghost"} size="sm" onClick={() => onViewModeChange("table")}>
               <List className="h-4 w-4" />
               {copy.table}
             </Button>
-          ) : (
-            <div className="px-3 text-xs text-muted-foreground">{isMobile ? copy.grid : copy.table}</div>
-          )}
-        </div>
+          </div>
+        ) : null}
       </div>
     </section>
   );
