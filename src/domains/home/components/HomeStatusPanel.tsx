@@ -16,11 +16,11 @@ type HomeStatusPanelProps = {
 
 function StatusMetricCard({ label, value, icon, accentClass }: { label: string; value: string; icon: React.ReactNode; accentClass: string }) {
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-border/60 bg-card/70 px-3.5 py-2.5 shadow-sm backdrop-blur">
-      <div className={cn("inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", accentClass)}>{icon}</div>
+    <div className="flex items-center gap-2 rounded-xl border border-border/60 bg-card/70 px-3 py-2 shadow-sm backdrop-blur sm:gap-3 sm:px-3.5 sm:py-2.5">
+      <div className={cn("inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg sm:h-9 sm:w-9", accentClass)}>{icon}</div>
       <div className="min-w-0">
-        <div className="text-xs leading-tight text-muted-foreground">{label}</div>
-        <div className="mt-0.5 truncate text-base font-semibold tracking-tight text-foreground">{value}</div>
+        <div className="text-[10px] leading-tight text-muted-foreground sm:text-xs">{label}</div>
+        <div className="mt-0.5 truncate text-sm font-semibold tracking-tight text-foreground sm:text-base">{value}</div>
       </div>
     </div>
   );
@@ -77,7 +77,7 @@ export const HomeStatusPanel = memo(function HomeStatusPanel(props: HomeStatusPa
   ];
 
   return (
-    <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
+    <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-5">
       <CurrentTimeCard label={t("home.status.currentTime")} />
       {cards.map((card) => (
         <StatusMetricCard key={card.key} label={card.label} value={getStatusValue(card.key, props)} icon={card.icon} accentClass={card.accentClass} />
