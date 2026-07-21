@@ -98,7 +98,7 @@ const messages: Record<string, string> = {
   "home.table.speed": "Speed",
   "home.table.traffic": "Traffic",
   "home.table.billing": "Billing",
-  "home.table.expiry": "Expiry",
+  "home.table.expiry": "Left",
   "home.table.uptime": "Uptime",
   "home.table.online": "Online",
   "home.table.offline": "Offline",

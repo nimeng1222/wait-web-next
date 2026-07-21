@@ -98,7 +98,7 @@ const messages: Record<string, string> = {
   "home.table.speed": "网速",
   "home.table.traffic": "流量",
   "home.table.billing": "账单",
-  "home.table.expiry": "到期",
+  "home.table.expiry": "剩余",
   "home.table.uptime": "运行时长",
   "home.table.online": "在线",
   "home.table.offline": "离线",
