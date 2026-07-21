@@ -65,15 +65,15 @@ function getBillingHealth(daysLeft: number, billingCycle: number): BillingHealth
 function MetricBar({ percent, tone, left, right, className }: { percent: number; tone: BarTone; left: ReactNode; right?: ReactNode; className?: string }) {
   const width = Math.max(0, Math.min(100, percent));
   return (
-    <div className={cn("relative h-8 min-w-[132px] overflow-hidden rounded-md bg-secondary/50", className)}>
+    <div className={cn("relative h-6 min-w-[132px] overflow-hidden rounded-md bg-secondary/50", className)}>
       <div
         className={cn("absolute inset-y-0 left-0 bg-gradient-to-r transition-[width] duration-500 ease-out", toneFill[tone])}
         style={{ width: `${width}%` }}
       />
       <div className={cn("absolute inset-y-0 w-[2px] rounded-full transition-[left] duration-500 ease-out", toneEdge[tone])} style={{ left: `calc(${width}% - 1px)` }} />
-      <div className="relative flex h-full items-center justify-between gap-2 px-2.5">
-        <span className="truncate font-mono text-xs text-foreground/85">{left}</span>
-        {right !== undefined ? <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-foreground">{right}</span> : null}
+      <div className="relative flex h-full items-center justify-between gap-2 px-2">
+        <span className="truncate font-mono text-[11px] leading-none text-foreground/85">{left}</span>
+        {right !== undefined ? <span className="shrink-0 font-mono text-[11px] font-semibold leading-none tabular-nums text-foreground">{right}</span> : null}
       </div>
     </div>
   );
@@ -113,20 +113,20 @@ function HomeNodeTableComponent({ nodes, liveData }: HomeNodeTableProps) {
           </div>
         </div>
         <div className="overflow-x-auto">
-          <table className="min-w-[1280px] w-full border-collapse text-sm">
+          <table className="min-w-[1280px] w-full border-collapse whitespace-nowrap text-sm">
             <thead className="bg-secondary/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
               <tr>
-                <th className="px-4 py-3">{copy.node}</th>
-                <th className="px-4 py-3">{copy.region}</th>
-                <th className="px-4 py-3">{copy.status}</th>
-                <th className="px-4 py-3">CPU</th>
-                <th className="px-4 py-3">{copy.memory}</th>
-                <th className="px-4 py-3">{copy.disk}</th>
-                <th className="px-4 py-3">{copy.speed}</th>
-                <th className="px-4 py-3">{copy.traffic}</th>
-                <th className="px-4 py-3">{copy.billing}</th>
-                <th className="px-4 py-3">{copy.expiry}</th>
-                <th className="px-4 py-3">{copy.uptime}</th>
+                <th className="px-4 py-2">{copy.node}</th>
+                <th className="px-4 py-2">{copy.region}</th>
+                <th className="px-4 py-2">{copy.status}</th>
+                <th className="px-4 py-2">CPU</th>
+                <th className="px-4 py-2">{copy.memory}</th>
+                <th className="px-4 py-2">{copy.disk}</th>
+                <th className="px-4 py-2">{copy.speed}</th>
+                <th className="px-4 py-2">{copy.traffic}</th>
+                <th className="px-4 py-2">{copy.billing}</th>
+                <th className="px-4 py-2">{copy.expiry}</th>
+                <th className="px-4 py-2">{copy.uptime}</th>
               </tr>
             </thead>
             <tbody>
@@ -145,7 +145,7 @@ function HomeNodeTableComponent({ nodes, liveData }: HomeNodeTableProps) {
 
                 return (
                   <tr key={node.uuid} className="border-b border-border/40 transition-colors hover:bg-secondary/20">
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-2">
                       <div className="flex items-center gap-2">
                         <span>{node.region || "🌐"}</span>
                         <Link className="font-medium text-foreground hover:text-primary" to={`/instance/${node.uuid}`}>
@@ -153,20 +153,20 @@ function HomeNodeTableComponent({ nodes, liveData }: HomeNodeTableProps) {
                         </Link>
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-muted-foreground">{node.group || node.region || "-"}</td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-2 text-muted-foreground">{node.group || node.region || "-"}</td>
+                    <td className="px-4 py-2">
                       <Badge variant={online ? "secondary" : "destructive"} className={online ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" : ""}>
                         {online ? copy.online : copy.offline}
                       </Badge>
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-2">
                       {record ? (
                         <MetricBar className="min-w-[96px]" percent={cpuUsage} tone={usageTone(cpuUsage, "blue")} left="CPU" right={`${cpuUsage.toFixed(1)}%`} />
                       ) : (
                         "-"
                       )}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-2">
                       {record ? (
                         <MetricBar
                           className="min-w-[180px]"
@@ -179,7 +179,7 @@ function HomeNodeTableComponent({ nodes, liveData }: HomeNodeTableProps) {
                         formatBytes(node.mem_total)
                       )}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-2">
                       {record ? (
                         <MetricBar
                           className="min-w-[180px]"
@@ -192,8 +192,8 @@ function HomeNodeTableComponent({ nodes, liveData }: HomeNodeTableProps) {
                         formatBytes(node.disk_total)
                       )}
                     </td>
-                    <td className="px-4 py-3">{record ? `↑ ${formatSpeed(record.network.up)} · ↓ ${formatSpeed(record.network.down)}` : "-"}</td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-2">{record ? `↑ ${formatSpeed(record.network.up)} · ↓ ${formatSpeed(record.network.down)}` : "-"}</td>
+                    <td className="px-4 py-2">
                       {record ? (
                         node.traffic_limit > 0 ? (
                           <MetricBar
@@ -210,8 +210,8 @@ function HomeNodeTableComponent({ nodes, liveData }: HomeNodeTableProps) {
                         "-"
                       )}
                     </td>
-                    <td className="px-4 py-3">{node.price > 0 ? `${node.currency || "$"}${node.price}` : copy.free}</td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-2">{node.price > 0 ? `${node.currency || "$"}${node.price}` : copy.free}</td>
+                    <td className="px-4 py-2">
                       {node.expired_at ? (
                         <MetricBar
                           className="min-w-[130px]"
@@ -224,7 +224,7 @@ function HomeNodeTableComponent({ nodes, liveData }: HomeNodeTableProps) {
                         "-"
                       )}
                     </td>
-                    <td className="px-4 py-3">{record ? formatUptime(record.uptime) : "-"}</td>
+                    <td className="px-4 py-2">{record ? formatUptime(record.uptime) : "-"}</td>
                   </tr>
                 );
               })}
