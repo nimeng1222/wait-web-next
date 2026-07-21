@@ -1140,6 +1140,7 @@ const messages: Record<string, string> = {
   "renewalAlerts.thStatus": "Status",
   "renewalAlerts.title": "Billing & Alerts",
   "renewalAlerts.noData": "No data",
+  "renewalAlerts.loginRequired": "Log in to view details",
   "renewalAlerts.expiredLabel": "Expired",
   "renewalAlerts.expiringLabel": "Renew in 7 days",
   "renewalAlerts.monthlyCost": "Monthly Cost",

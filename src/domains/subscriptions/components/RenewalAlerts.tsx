@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { AlertTriangle, CalendarClock, Coins, X } from "lucide-react";
 
 import { getRatesWithCache, toCNY, type RateMap } from "@/shared/utils/fxRate";
+import { useAppState } from "@/app/providers/AppStateProvider";
 import { cn } from "@/shared/utils/cn";
 import { Badge } from "@/shared/ui/Badge";
 import { Button } from "@/shared/ui/Button";
@@ -191,6 +192,8 @@ function RenewalList({ title, items, onClose }: { title: string; items: Subscrip
 
 export const RenewalAlerts = memo(function RenewalAlerts({ nodes }: RenewalAlertsProps) {
   const { t } = useLang();
+  const { session } = useAppState();
+  const loggedIn = session.logged_in;
   const [stats, setStats] = useState<SubscriptionStats | null>(null);
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [rates, setRates] = useState<RateMap>({ CNY: 1 });
@@ -220,10 +223,26 @@ export const RenewalAlerts = memo(function RenewalAlerts({ nodes }: RenewalAlert
     subscription: t("renewalAlerts.subscription"),
     items: t("renewalAlerts.items"),
     days: t("renewalAlerts.days"),
+    loginRequired: t("renewalAlerts.loginRequired"),
   };
 
   useEffect(() => {
     let cancelled = false;
+
+    // 订阅接口在 /api/admin/* 下，未登录直接跳过：
+    // 避免 401 触发 wait:unauthorized 全局事件，也避免明细里只有 VPS 价格。
+    if (!loggedIn) {
+      setStats(null);
+      setSubscriptions([]);
+      void getRatesWithCache().then((result) => {
+        if (!cancelled && result?.rates) {
+          setRates(result.rates);
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
 
     void Promise.allSettled([fetchSubscriptionStats(), fetchSubscriptions(), getRatesWithCache()]).then((results) => {
       if (cancelled) return;
@@ -248,7 +267,7 @@ export const RenewalAlerts = memo(function RenewalAlerts({ nodes }: RenewalAlert
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [loggedIn]);
 
   const expiredItems = Array.isArray(stats?.expired) ? stats.expired : [];
   const expiringSoonItems = Array.isArray(stats?.expiring_soon) ? stats.expiring_soon : [];
@@ -311,6 +330,7 @@ export const RenewalAlerts = memo(function RenewalAlerts({ nodes }: RenewalAlert
       <div className="flex items-center justify-between">
         <span className="text-sm font-semibold tracking-tight text-foreground">{copy.title}</span>
         {!hasAnyContent ? <span className="text-xs text-muted-foreground">{copy.noData}</span> : null}
+        {hasAnyContent && !loggedIn ? <span className="text-xs text-muted-foreground">{copy.loginRequired}</span> : null}
       </div>
 
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
@@ -338,8 +358,8 @@ export const RenewalAlerts = memo(function RenewalAlerts({ nodes }: RenewalAlert
           </Card>
         </button>
 
-        <button className="text-left" type="button" onClick={() => hasCostSummary && setOpenPanel(openPanel === "cost" ? null : "cost")} disabled={!hasCostSummary}>
-          <Card className={cn("shadow-sm transition-colors", hasCostSummary ? "border-border/60 bg-card/70 backdrop-blur cursor-pointer" : "border-border/60 bg-card/50 opacity-60 cursor-default")}>
+        <button className="text-left" type="button" onClick={() => hasCostSummary && loggedIn && setOpenPanel(openPanel === "cost" ? null : "cost")} disabled={!hasCostSummary || !loggedIn}>
+          <Card className={cn("shadow-sm transition-colors", hasCostSummary && loggedIn ? "border-border/60 bg-card/70 backdrop-blur cursor-pointer" : "border-border/60 bg-card/50 opacity-60 cursor-default")}>
             <CardContent className="flex flex-col justify-center gap-0.5 p-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2 sm:p-3">
               <div className="flex items-center gap-1 sm:gap-2">
                 <Coins className={cn("h-3.5 w-3.5 sm:h-4 sm:w-4", hasCostSummary ? "text-primary" : "text-muted-foreground")} />
@@ -357,20 +377,18 @@ export const RenewalAlerts = memo(function RenewalAlerts({ nodes }: RenewalAlert
       {openPanel === "cost" ? (
         <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
           <CardHeader>
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex items-start justify-between gap-3">
               <div>
                 <CardTitle className="text-xl">{copy.costPanel}</CardTitle>
                 <CardDescription>{copy.costDesc}</CardDescription>
               </div>
-              <div className="grid gap-2 sm:flex sm:items-center">
-                <Button asChild variant="outline" size="sm" className="w-full sm:w-auto">
-                  <Link to="/admin/subscription">{copy.goToSubscription}</Link>
-                </Button>
-                <Button variant="ghost" size="icon" onClick={() => setOpenPanel(null)} aria-label={copy.close}>
-                  <X className="h-4 w-4" />
-                </Button>
-              </div>
+              <Button variant="ghost" size="icon" onClick={() => setOpenPanel(null)} aria-label={copy.close}>
+                <X className="h-4 w-4" />
+              </Button>
             </div>
+            <Button asChild variant="outline" size="sm" className="mt-3 w-full sm:w-auto">
+              <Link to="/admin/subscription">{copy.goToSubscription}</Link>
+            </Button>
           </CardHeader>
           <CardContent className="grid gap-4">
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

@@ -1140,6 +1140,7 @@ const messages: Record<string, string> = {
   "renewalAlerts.thStatus": "状态",
   "renewalAlerts.title": "账单与提醒",
   "renewalAlerts.noData": "暂无数据",
+  "renewalAlerts.loginRequired": "登录后查看明细",
   "renewalAlerts.expiredLabel": "已过期",
   "renewalAlerts.expiringLabel": "7 天内续费",
   "renewalAlerts.monthlyCost": "月成本",
