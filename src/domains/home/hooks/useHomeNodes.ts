@@ -60,6 +60,8 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
     const result = await call<Record<string, never>, Record<string, Record<string, unknown>>>("common:getNodes");
     // 引用复用：字段未变的节点复用旧对象，列表完全不变则跳过 setState。
     setNodes((prev) => mergeNodeList(prev, result ?? {}));
+    // 成功后清除错误横幅：瞬时失败（如链路代理 503、服务端重启窗口）不应永久残留。
+    setError(null);
   }, [call]);
 
   /**
@@ -75,6 +77,8 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
         setLiveData(next);
       }
       setLiveReady(true);
+      // 实时数据成功到达（推送或 RPC）即清除错误横幅，避免瞬时故障的报错永久挂屏。
+      setError(null);
     },
     [liveDataUuid],
   );
