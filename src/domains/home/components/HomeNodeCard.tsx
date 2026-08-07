@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { Activity, ArrowUpRight, Cpu, HardDrive, Network, X } from "lucide-react";
 
 import type { LiveDataRecord, NodeBasicInfo } from "../types";
@@ -599,7 +599,7 @@ function NetworkQualityModal({ nodeUuid, nodeName, onClose }: { nodeUuid: string
                   </div>
                 </div>
               ) : (
-                <div className="rounded-3xl border border-border/60 bg-background/70 px-5 py-16 text-center text-sm text-muted-foreground">暂无 ping 数据，或该节点尚未配置网络质量监控。</div>
+                <div className="rounded-3xl border border-border/60 bg-background/70 px-5 py-16 text-center text-sm text-muted-foreground">{t("home.card.noPingData")}</div>
               )}
             </>
           ) : null}
@@ -674,7 +674,7 @@ function HomeNodeCardComponent({ basic, live, online, rates = defaultRates }: Ho
   return (
     <>
       <Card className={cn("group overflow-hidden rounded-2xl border border-border/40 bg-card shadow-sm transition-all duration-300 hover:border-border/60 hover:shadow-md", !online && "relative")}>
-        {!online && <div className="absolute inset-0 z-10 flex items-center justify-center bg-background/40"><div className="rounded-lg bg-black/70 px-3 py-1.5 text-sm font-medium text-white backdrop-blur-sm">离线</div></div>}
+        {!online && <div className="absolute inset-0 z-10 flex items-center justify-center bg-background/40"><div className="rounded-lg bg-black/70 px-3 py-1.5 text-sm font-medium text-white backdrop-blur-sm">{t("home.table.offline")}</div></div>}
         <CardContent className={cn("p-0 transition-all", !online && "opacity-60 pointer-events-none select-none")}>
           <div className={cn("h-1", online ? "bg-gradient-to-r from-emerald-500 to-blue-500" : "bg-gradient-to-r from-slate-500 to-slate-700")} />
 

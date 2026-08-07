@@ -87,19 +87,24 @@ export interface RPC2DisconnectEvent {
   retrySuppressed: boolean;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+// 以下几个纯函数导出仅供单元测试使用（review-2026-07-26）。
+//
+// 它们原本是私有的，于是测试只能在 rpc2.test.js 里**照抄一份实现**再测那份副本 ——
+// 那种测试即使真实代码写错了也照样绿，而且该文件还被 vitest.config.ts 显式 exclude 掉、
+// CI 从来没跑过。现在导出真身，由 rpc2.envelope.test.ts 直接测。
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-function isValidJSONRPCId(value: unknown): value is string | number | null {
+export function isValidJSONRPCId(value: unknown): value is string | number | null {
   return value === null || typeof value === "string" || (typeof value === "number" && Number.isFinite(value));
 }
 
-function isValidJSONRPCError(value: unknown): value is JSONRPC2Error {
+export function isValidJSONRPCError(value: unknown): value is JSONRPC2Error {
   return isRecord(value) && typeof value.code === "number" && typeof value.message === "string";
 }
 
-function parseJSONRPCResponse<T = unknown>(value: unknown): JSONRPC2Response<T> {
+export function parseJSONRPCResponse<T = unknown>(value: unknown): JSONRPC2Response<T> {
   if (!isRecord(value) || value.jsonrpc !== "2.0" || !isValidJSONRPCId(value.id)) {
     throw new Error("Invalid RPC2 response envelope");
   }
@@ -123,11 +128,11 @@ function parseJSONRPCResponse<T = unknown>(value: unknown): JSONRPC2Response<T> 
 
 // isNotificationFrame 判断一帧是否是 JSON-RPC notification（服务端主动推送，
 // 有 method 字段、无 id）。这类帧不参与 request/response 匹配，由 onMessage 分发。
-function isNotificationFrame(value: unknown): boolean {
+export function isNotificationFrame(value: unknown): boolean {
   return isRecord(value) && value.jsonrpc === "2.0" && typeof value.method === "string";
 }
 
-function parseJSONRPCBatchResponse(value: unknown): JSONRPC2BatchResponse {
+export function parseJSONRPCBatchResponse(value: unknown): JSONRPC2BatchResponse {
   if (!Array.isArray(value)) {
     throw new Error("Invalid RPC2 batch response payload");
   }
@@ -135,7 +140,7 @@ function parseJSONRPCBatchResponse(value: unknown): JSONRPC2BatchResponse {
   return value.map((entry) => parseJSONRPCResponse(entry));
 }
 
-function shouldSuppressReconnectForCloseCode(code: number) {
+export function shouldSuppressReconnectForCloseCode(code: number) {
   if (code === 1000 || code === 1001 || code === 1008) {
     return true;
   }
@@ -145,7 +150,7 @@ function shouldSuppressReconnectForCloseCode(code: number) {
   return false;
 }
 
-function buildDisconnectMessage(code: number, reason?: string) {
+export function buildDisconnectMessage(code: number, reason?: string) {
   const normalizedReason = typeof reason === "string" ? reason.trim() : "";
   switch (code) {
     case 1000:

@@ -126,8 +126,20 @@ export async function forceRemoveAdminClient(uuid: string, reason: string, confi
   );
 }
 
-export async function fetchAdminClientToken(uuid: string) {
-  return requestJson<{ token: string }>(`/api/admin/client/${uuid}/token`, {}, parseTokenResponse);
+/**
+ * 重置该 client 的 agent token 并返回新的明文值（仅此一次）。
+ *
+ * 名字不叫 fetch 是因为它并不是读取：库里只存 token 的 sha256，面板拿不回原值，
+ * 所以"查看 token"在实现上必然是"重置并返回新值"。后端也已从 GET 改成 POST ——
+ * GET 会被 CSRF 中间件豁免，且任何幂等重放都会静默轮换掉线上 agent 的凭证。
+ * review-2026-07-26 P1-1
+ */
+export async function resetAdminClientToken(uuid: string) {
+  return requestJson<{ token: string }>(
+    `/api/admin/client/${uuid}/token/reset`,
+    asJsonRequest({}, { method: "POST" }),
+    parseTokenResponse,
+  );
 }
 
 export async function editAdminClient(uuid: string, updates: Record<string, unknown>) {

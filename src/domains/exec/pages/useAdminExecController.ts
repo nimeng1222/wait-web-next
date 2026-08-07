@@ -23,8 +23,26 @@ export function useAdminExecController({ allowRemoteExec, copy }: UseAdminExecCo
 
   const intervalRef = useRef<number | null>(null);
   const timeoutRef = useRef<number | null>(null);
+  // 每次停止/替换轮询都会推进 generation。已经发出的旧请求即使晚到，
+  // 也不能再覆盖当前任务结果或清掉当前任务的计时器。review-2026-08-07 P2
+  const pollGenerationRef = useRef(0);
+  // 历史查询的请求序号：只有最新一次请求的响应可以写 state。
+  // 没有它的话，一次慢的旧请求可以在新请求之后返回，把列表覆盖成过期结果。
+  // review-2026-07-26 P2
+  const historyRequestSeqRef = useRef(0);
+
+  // 关键字防抖：loadHistory 依赖 historyKeyword，而 AdminExecPage 有一个
+  // useEffect 依赖 loadHistory —— 于是每敲一个字符就发一次请求。
+  // 这里只对关键字防抖，风险等级筛选是离散选择，立即生效更符合预期。
+  const [debouncedKeyword, setDebouncedKeyword] = useState("");
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedKeyword(historyKeyword), 300);
+    return () => window.clearTimeout(timer);
+  }, [historyKeyword]);
 
   const clearPolling = useCallback(() => {
+    pollGenerationRef.current += 1;
+
     if (intervalRef.current !== null) {
       window.clearInterval(intervalRef.current);
       intervalRef.current = null;
@@ -41,11 +59,16 @@ export function useAdminExecController({ allowRemoteExec, copy }: UseAdminExecCo
   useEffect(() => clearPolling, [clearPolling]);
 
   const loadHistory = useCallback(async (preferredTaskId?: string) => {
+    const seq = ++historyRequestSeqRef.current;
     setHistoryLoading(true);
     setHistoryError(null);
 
     try {
-      const nextTasks = await fetchExecHistory(historyKeyword, historyRisk);
+      const nextTasks = await fetchExecHistory(debouncedKeyword, historyRisk);
+      // 期间又发起了更新的请求 —— 丢弃这次的结果。
+      if (seq !== historyRequestSeqRef.current) {
+        return;
+      }
       setHistoryTasks(nextTasks);
       setSelectedHistoryTaskId((current) => {
         if (preferredTaskId && nextTasks.some((task) => task.task_id === preferredTaskId)) {
@@ -60,15 +83,24 @@ export function useAdminExecController({ allowRemoteExec, copy }: UseAdminExecCo
         return nextTasks[0]?.task_id ?? null;
       });
     } catch (cause) {
+      if (seq !== historyRequestSeqRef.current) {
+        return;
+      }
       setHistoryError(cause instanceof Error ? cause.message : copy.historyFailed);
     } finally {
-      setHistoryLoading(false);
+      // 只有最新一次请求负责关掉 loading，否则旧请求返回会提前熄灯。
+      if (seq === historyRequestSeqRef.current) {
+        setHistoryLoading(false);
+      }
     }
-  }, [copy.historyFailed, historyKeyword, historyRisk, taskId]);
+  }, [copy.historyFailed, debouncedKeyword, historyRisk, taskId]);
 
-  const pollTaskResult = useCallback(async (currentTaskId: string) => {
+  const pollTaskResult = useCallback(async (currentTaskId: string, generation: number) => {
     try {
       const response = await requestEnvelope<TaskResult[]>(`/api/admin/task/${encodeURIComponent(currentTaskId)}/result`);
+      if (generation !== pollGenerationRef.current) {
+        return;
+      }
       const list = Array.isArray(response.data) ? response.data : [];
       setResults(list);
 
@@ -83,15 +115,19 @@ export function useAdminExecController({ allowRemoteExec, copy }: UseAdminExecCo
 
   const startPolling = useCallback((currentTaskId: string) => {
     clearPolling();
+    const generation = pollGenerationRef.current;
     setPolling(true);
 
-    void pollTaskResult(currentTaskId);
+    void pollTaskResult(currentTaskId, generation);
 
     intervalRef.current = window.setInterval(() => {
-      void pollTaskResult(currentTaskId);
+      void pollTaskResult(currentTaskId, generation);
     }, 2000);
 
     timeoutRef.current = window.setTimeout(() => {
+      if (generation !== pollGenerationRef.current) {
+        return;
+      }
       clearPolling();
       setSubmitError(copy.errTimeout);
     }, 60_000);

@@ -156,7 +156,9 @@ export function AppStateProvider({ children }: PropsWithChildren) {
     try {
       await requestEnvelope<Record<string, unknown>>("/api/logout", { method: "POST" });
     } catch (error) {
-      if (!(error instanceof ApiError)) {
+      // 会话本来就失效时，401 等价于注销成功；CSRF 403、5xx 等错误必须上抛，
+      // 否则界面会静默留下仍然有效的服务端会话。review-2026-08-07 P2
+      if (!(error instanceof ApiError && error.status === 401)) {
         throw error;
       }
     } finally {

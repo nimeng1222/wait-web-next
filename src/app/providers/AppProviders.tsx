@@ -1,6 +1,6 @@
 import type { PropsWithChildren } from "react";
 import { useEffect } from "react";
-import { BrowserRouter } from "react-router-dom";
+import { BrowserRouter } from "react-router";
 import { useTheme } from "next-themes";
 import { AppStateProvider } from "./AppStateProvider";
 import { RpcProvider } from "./RpcProvider";

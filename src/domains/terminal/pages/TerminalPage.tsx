@@ -10,16 +10,14 @@ import { Badge } from "@/shared/ui/Badge";
 import { Button } from "@/shared/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
 import { useLang } from "@/shared/i18n/LangProvider";
-import { fetchLogs } from "@/domains/logs/api";
-import type { AuditLog } from "@/domains/logs/types";
 import { useSiteSettings } from "@/domains/settings/hooks/useSiteSettings";
+import { useTerminalAuditLogs } from "@/domains/terminal/hooks/useTerminalAuditLogs";
 import { buildTerminalWebSocketUrl } from "@/domains/terminal/ws";
 import { TerminalAuditSection } from "./TerminalAuditSection";
 import {
   describeTerminalCloseCode,
   normalizeCommandInput,
   nowTime,
-  resolveSelectedAuditLog,
   shouldAutoReconnectByCloseCode,
   statusBadgeClass,
   statusLabel,
@@ -141,10 +139,6 @@ export function TerminalPage() {
   const [info, setInfo] = useState<string | null>(null);
   const [connectedAt, setConnectedAt] = useState<string | null>(null);
   const [auditKeyword, setAuditKeyword] = useState("");
-  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
-  const [auditLoading, setAuditLoading] = useState(false);
-  const [auditError, setAuditError] = useState<string | null>(null);
-  const [selectedAuditId, setSelectedAuditId] = useState<number | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
   const selectedUuidRef = useRef("");
@@ -191,43 +185,20 @@ export function TerminalPage() {
   const selectedClientName = useMemo(() => {
     return clients.find((item) => item.uuid === selectedUuid)?.name || selectedUuid || copy.noSelection;
   }, [clients, selectedUuid, copy.noSelection]);
-  const auditQueryKeyword = useMemo(() => [selectedUuid, auditKeyword.trim()].filter(Boolean).join(" "), [auditKeyword, selectedUuid]);
-  const selectedAuditLog = useMemo(() => resolveSelectedAuditLog(auditLogs, selectedAuditId), [auditLogs, selectedAuditId]);
-
-  const loadAuditLogs = useCallback(async (preferredAuditId?: number) => {
-    if (!selectedUuid) {
-      setAuditLogs([]);
-      setSelectedAuditId(null);
-      setAuditError(null);
-      return;
-    }
-
-    setAuditLoading(true);
-    setAuditError(null);
-
-    try {
-      const payload = await fetchLogs(1, 12, {
-        msg_type: "terminal",
-        uuid: "",
-        keyword: auditQueryKeyword,
-      });
-      const nextLogs = Array.isArray(payload.logs) ? payload.logs : [];
-      setAuditLogs(nextLogs);
-      setSelectedAuditId((current) => {
-        if (preferredAuditId && nextLogs.some((item) => item.id === preferredAuditId)) {
-          return preferredAuditId;
-        }
-        if (current !== null && nextLogs.some((item) => item.id === current)) {
-          return current;
-        }
-        return nextLogs[0]?.id ?? null;
-      });
-    } catch (cause) {
-      setAuditError(cause instanceof Error ? cause.message : copy.auditLoadFailed);
-    } finally {
-      setAuditLoading(false);
-    }
-  }, [auditQueryKeyword, copy.auditLoadFailed, selectedUuid]);
+  const {
+    auditError,
+    auditLoading,
+    auditLogs,
+    loadAuditLogs,
+    selectedAuditId,
+    selectedAuditLog,
+    setSelectedAuditId,
+  } = useTerminalAuditLogs({
+    enabled: !clientsLoading,
+    keyword: auditKeyword,
+    loadFailedMessage: copy.auditLoadFailed,
+    selectedUuid,
+  });
 
   const clearHeartbeat = useCallback(() => {
     if (heartbeatRef.current !== null) {
@@ -674,14 +645,6 @@ export function TerminalPage() {
     connectRef.current(selectedUuid);
     // 故意不把 connect / loadAuditLogs 放进依赖数组：那是触发重连的来源，不是我们要的。
   }, [clientsLoading, selectedUuid, settings.allow_terminal_access, settingsLoading]);
-
-  useEffect(() => {
-    if (clientsLoading || !selectedUuid) {
-      return;
-    }
-
-    void loadAuditLogs();
-  }, [clientsLoading, loadAuditLogs, selectedUuid]);
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {

@@ -4,6 +4,7 @@ import { Copy, Pencil, Plus, Power, Search, TerminalSquare, Trash2 } from "lucid
 
 import { ApiError } from "@/shared/utils/http";
 import { formatBillingCycle } from "@/shared/utils/billing";
+import { copyText } from "@/shared/utils/clipboard";
 import { Badge } from "@/shared/ui/Badge";
 import { Button } from "@/shared/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
@@ -224,22 +225,6 @@ function FormSection({
   );
 }
 
-async function copyText(text: string) {
-  if (navigator.clipboard?.writeText) {
-    await navigator.clipboard.writeText(text);
-    return;
-  }
-  const textarea = document.createElement("textarea");
-  textarea.value = text;
-  textarea.setAttribute("readonly", "true");
-  textarea.style.position = "fixed";
-  textarea.style.opacity = "0";
-  document.body.appendChild(textarea);
-  textarea.select();
-  document.execCommand("copy");
-  document.body.removeChild(textarea);
-}
-
 function buildInstallScript(token: string) {
   const endpoint = window.location.origin;
   // 安全校验（review-2026-07-21 F3）：token 应为 alnum 格式，含特殊字符会破坏 shell 引用。
@@ -414,7 +399,7 @@ export function AdminClientsPage() {
     }, 300);
     return () => window.clearTimeout(timer);
   }, [searchTerm]);
-  const { clients, filteredTotal, total, loading, error, create, remove, forceRemove, edit, getToken } = useAdminClients({
+  const { clients, filteredTotal, total, loading, error, create, remove, forceRemove, edit, resetToken } = useAdminClients({
     page,
     limit: pageSize,
     keyword: debouncedSearchTerm,
@@ -451,6 +436,9 @@ export function AdminClientsPage() {
   const [uninstallError, setUninstallError] = useState<string | null>(null);
   const [installTarget, setInstallTarget] = useState<AdminClient | null>(null);
   const [installSubmitting, setInstallSubmitting] = useState(false);
+  const [generatedInstall, setGeneratedInstall] = useState<{ script: string; token: string } | null>(null);
+  const [installError, setInstallError] = useState<string | null>(null);
+  const [installStatus, setInstallStatus] = useState<string | null>(null);
 
   const billingOptions = [
     { label: t("home.card.billingCycle.onetime"), days: -1 },
@@ -493,6 +481,12 @@ export function AdminClientsPage() {
     installConfirmDialog: t("adminClients.installConfirmDialog"),
     installConfirmDialogDesc: t("adminClients.installConfirmDialogDesc"),
     installConfirmSubmit: t("adminClients.installConfirmSubmit"),
+    installReadyDesc: t("adminClients.installReadyDesc"),
+    oneTimeToken: t("adminClients.oneTimeToken"),
+    copyToken: t("adminClients.copyToken"),
+    tokenCopied: t("adminClients.tokenCopied"),
+    tokenCopyFailed: t("adminClients.tokenCopyFailed"),
+    copyInstallScript: t("adminClients.copyInstallScript"),
     uninstallScriptCopied: t("adminClients.uninstallScriptCopied"),
     uninstallScriptCopyFailed: t("adminClients.uninstallScriptCopyFailed"),
     uninstallFailed: t("adminClients.uninstallFailed"),
@@ -636,22 +630,52 @@ export function AdminClientsPage() {
   }
 
   function requestCopyInstallScript(client: AdminClient) {
+    setGeneratedInstall(null);
+    setInstallError(null);
+    setInstallStatus(null);
     setInstallTarget(client);
+  }
+
+  function closeInstallDialog() {
+    if (installSubmitting) return;
+    setInstallTarget(null);
+    setGeneratedInstall(null);
+    setInstallError(null);
+    setInstallStatus(null);
   }
 
   async function handleConfirmInstallScript() {
     if (!installTarget) return;
     setInstallSubmitting(true);
+    setInstallError(null);
+    setInstallStatus(null);
     try {
-      const token = await getToken(installTarget.uuid);
+      const token = await resetToken(installTarget.uuid);
       if (!token) throw new Error(copy.tokenMissing);
-      await copyText(buildInstallScript(token));
-      setInstallTarget(null);
-      window.alert(copy.scriptCopied);
-    } catch {
-      window.alert(copy.scriptCopyFailed);
+      const generated = { script: buildInstallScript(token), token };
+      setGeneratedInstall(generated);
+
+      try {
+        await copyText(generated.script);
+        setInstallStatus(copy.scriptCopied);
+      } catch {
+        setInstallError(copy.scriptCopyFailed);
+      }
+    } catch (cause) {
+      setInstallError(cause instanceof Error ? cause.message : copy.tokenMissing);
     } finally {
       setInstallSubmitting(false);
+    }
+  }
+
+  async function handleCopyGeneratedInstall(value: string, successMessage: string, failureMessage: string) {
+    setInstallError(null);
+    setInstallStatus(null);
+    try {
+      await copyText(value);
+      setInstallStatus(successMessage);
+    } catch {
+      setInstallError(failureMessage);
     }
   }
 
@@ -1249,13 +1273,15 @@ export function AdminClientsPage() {
 
       {/* 复制安装脚本确认弹窗：生成新脚本会重置节点 Token */}
       {installTarget ? (
-        <ResponsiveDialog open onClose={() => { if (!installSubmitting) setInstallTarget(null); }} className="sm:max-w-lg">
+        <ResponsiveDialog open onClose={closeInstallDialog} className="sm:max-w-2xl">
           <CardHeader className="flex flex-col gap-3 space-y-0 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <CardTitle className="text-xl">{copy.installConfirmDialog}</CardTitle>
-              <CardDescription className="mt-2">{copy.installConfirmDialogDesc}</CardDescription>
+              <CardDescription className="mt-2">
+                {generatedInstall ? copy.installReadyDesc : copy.installConfirmDialogDesc}
+              </CardDescription>
             </div>
-            <Button variant="ghost" size="sm" type="button" className="w-full sm:w-auto" onClick={() => setInstallTarget(null)} disabled={installSubmitting}>
+            <Button variant="ghost" size="sm" type="button" className="w-full sm:w-auto" onClick={closeInstallDialog} disabled={installSubmitting}>
               {copy.close}
             </Button>
           </CardHeader>
@@ -1266,14 +1292,59 @@ export function AdminClientsPage() {
               <div className="mt-1 text-xs text-muted-foreground">{installTarget.name || installTarget.uuid}</div>
             </div>
 
-            <div className="grid gap-2 sm:flex sm:justify-end">
-              <Button variant="outline" type="button" onClick={() => setInstallTarget(null)} disabled={installSubmitting}>
-                {copy.cancel}
-              </Button>
-              <Button type="button" onClick={() => void handleConfirmInstallScript()} disabled={installSubmitting}>
-                {installSubmitting ? copy.creating : copy.installConfirmSubmit}
-              </Button>
-            </div>
+            {installError ? <AlertBanner variant="error">{installError}</AlertBanner> : null}
+            {installStatus ? <AlertBanner variant="success">{installStatus}</AlertBanner> : null}
+
+            {generatedInstall ? (
+              <div className="grid gap-4">
+                <label className="grid gap-2 text-sm font-medium text-muted-foreground">
+                  <span>{copy.oneTimeToken}</span>
+                  <input
+                    className="h-11 w-full rounded-xl border border-input bg-background px-3 font-mono text-sm text-foreground"
+                    readOnly
+                    value={generatedInstall.token}
+                  />
+                </label>
+                <Button
+                  variant="outline"
+                  type="button"
+                  onClick={() => void handleCopyGeneratedInstall(generatedInstall.token, copy.tokenCopied, copy.tokenCopyFailed)}
+                >
+                  <Copy className="h-4 w-4" />
+                  {copy.copyToken}
+                </Button>
+
+                <label className="grid gap-2 text-sm font-medium text-muted-foreground">
+                  <span>{copy.installScript}</span>
+                  <textarea
+                    className="min-h-40 w-full resize-y rounded-xl border border-input bg-background px-3 py-3 font-mono text-xs leading-5 text-foreground"
+                    readOnly
+                    value={generatedInstall.script}
+                  />
+                </label>
+                <div className="grid gap-2 sm:flex sm:justify-end">
+                  <Button variant="outline" type="button" onClick={closeInstallDialog}>
+                    {copy.close}
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={() => void handleCopyGeneratedInstall(generatedInstall.script, copy.scriptCopied, copy.scriptCopyFailed)}
+                  >
+                    <Copy className="h-4 w-4" />
+                    {copy.copyInstallScript}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="grid gap-2 sm:flex sm:justify-end">
+                <Button variant="outline" type="button" onClick={closeInstallDialog} disabled={installSubmitting}>
+                  {copy.cancel}
+                </Button>
+                <Button type="button" onClick={() => void handleConfirmInstallScript()} disabled={installSubmitting}>
+                  {installSubmitting ? copy.creating : copy.installConfirmSubmit}
+                </Button>
+              </div>
+            )}
           </CardContent>
         </ResponsiveDialog>
       ) : null}

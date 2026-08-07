@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router";
 import { Activity, ArrowDown, ArrowLeft, ArrowUp, ChevronDown, Cpu, HardDrive, Network } from "lucide-react";
 
 import { useRpc } from "@/app/providers/RpcProvider";

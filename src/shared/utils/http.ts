@@ -169,7 +169,15 @@ async function buildApiError(input: string, response: Response, body: unknown): 
   // 显示 LoginCard。用事件而非直接 import React，保持 http.ts 纯净。
   // 例外：/api/login 的 401 是"密码错误"这类用户可见的业务错误，不是 session 过期，
   // 不能触发 refreshSession——sessionLoading 翻转会把登录表单卸载，错误信息被冲掉。
-  if (response.status === 401 && !input.includes("/api/login") && typeof window !== "undefined") {
+  // /api/oauth/2fa 同理：验证码错误返回 401，属于用户可见的业务错误。
+  // 触发 refreshSession 会把 LoginCard 卸载重挂，错误提示和已输入的验证码一起消失。
+  // review-2026-07-26 复审
+  const businessAuthErrorPaths = ["/api/login", "/api/oauth/2fa"];
+  if (
+    response.status === 401 &&
+    !businessAuthErrorPaths.some((path) => input.includes(path)) &&
+    typeof window !== "undefined"
+  ) {
     window.dispatchEvent(new CustomEvent("wait:unauthorized"));
   }
   return new ApiError(getErrorMessage(body, response.statusText || "Request failed"), response.status, body);

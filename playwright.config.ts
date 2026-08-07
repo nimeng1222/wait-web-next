@@ -1,5 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
+const previewPort = Number(process.env.PLAYWRIGHT_PORT || 4174);
+
 export default defineConfig({
   testDir: './tests/e2e',
   timeout: 30_000,
@@ -12,12 +14,12 @@ export default defineConfig({
   workers: process.env.CI ? 1 : undefined,
   reporter: 'list',
   use: {
-    baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:4174',
+    baseURL: process.env.PLAYWRIGHT_BASE_URL || `http://127.0.0.1:${previewPort}`,
     trace: 'on-first-retry',
   },
   webServer: {
-    command: 'npm run build && npm run preview -- --host 127.0.0.1 --port 4174',
-    port: 4174,
+    command: `npm run build && npm run preview -- --host 127.0.0.1 --port ${previewPort}`,
+    port: previewPort,
     timeout: 180_000,
     reuseExistingServer: false,
   },

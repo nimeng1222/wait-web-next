@@ -52,7 +52,9 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [liveReady, setLiveReady] = useState(false);
-  const stoppedRef = useRef(false);
+  // 新请求、节点切换或推送快照都会推进序号；旧 RPC 响应不得覆盖更新的数据。
+  // review-2026-08-07 P2
+  const liveSnapshotSeqRef = useRef(0);
   // 上一份 liveData，用于 structural sharing 比较（mergeLiveData 返回同一引用则跳过 setState）。
   const liveDataRef = useRef<LiveData>(emptyLiveData);
 
@@ -84,16 +86,20 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
   );
 
   const refreshLiveData = useCallback(async () => {
+    const seq = ++liveSnapshotSeqRef.current;
     const params = liveDataUuid ? { uuid: liveDataUuid } : undefined;
     const result = await call<{ uuid: string } | undefined, Record<string, Record<string, unknown>>>(
       "common:getNodesLatestStatus",
       params,
     );
+    if (seq !== liveSnapshotSeqRef.current) {
+      return;
+    }
     applyLiveSnapshot(result ?? {});
   }, [call, liveDataUuid, applyLiveSnapshot]);
 
   useEffect(() => {
-    stoppedRef.current = false;
+    let cancelled = false;
     setLoading(true);
     setError(null);
     if (!includeLiveData) {
@@ -114,13 +120,14 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
         }
       })
       .finally(() => {
-        if (!stoppedRef.current) {
+        if (!cancelled) {
           setLoading(false);
         }
       });
 
     return () => {
-      stoppedRef.current = true;
+      cancelled = true;
+      liveSnapshotSeqRef.current += 1;
     };
   }, [includeLiveData, refreshLiveData, refreshNodes]);
 
@@ -145,6 +152,8 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
         return;
       }
       if (snapshot) {
+        // 服务端推送比任何在途轮询都新；使这些轮询结果失效。
+        liveSnapshotSeqRef.current += 1;
         applyLiveSnapshot(snapshot);
         return;
       }

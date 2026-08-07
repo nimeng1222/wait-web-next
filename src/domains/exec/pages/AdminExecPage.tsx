@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Play, TerminalSquare } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 
 import { useLang } from "@/shared/i18n/LangProvider";
 import { AlertBanner } from "@/shared/ui/AlertBanner";

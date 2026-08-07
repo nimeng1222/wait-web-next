@@ -1,7 +1,7 @@
 # wait-web-next/src — Frontend
 
 ## OVERVIEW
-Next.js-style SPA: React 19 + React Router v7 + TypeScript + Vite + Tailwind CSS v4.
+React SPA: React 19 + React Router v8 + TypeScript + Vite + Tailwind CSS v4 (not Next.js).
 
 ## STRUCTURE
 ```
@@ -18,7 +18,7 @@ src/
 │   ├── ping-tasks/    # Network monitoring
 │   ├── subscriptions/  # Payment/plans
 │   ├── node-detail/   # Single node view
-│   └── ... (14 domains total)
+│   └── ... (16 domains total)
 ├── app/            # App shell (bootstrap, providers, layouts, router)
 ├── shared/         # Reusable (ui/ Radix components, utils/, i18n/)
 └── main.tsx        # Entry → ReactDOM.createRoot → AppBootstrap

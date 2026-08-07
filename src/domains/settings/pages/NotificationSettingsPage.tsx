@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { Bell, Send } from "lucide-react";
 
 import { ApiError } from "@/shared/utils/http";
@@ -57,6 +57,88 @@ function ToggleRow({ checked, label, onChange }: { checked: boolean; label: stri
   );
 }
 
+function NotificationThresholdFields({
+  invalidMessage,
+  leadDays,
+  leadDaysLabel,
+  onInvalid,
+  onSave,
+  saveLabel,
+  saving,
+  savingLabel,
+  trafficThreshold,
+  trafficThresholdLabel,
+}: {
+  invalidMessage: string;
+  leadDays: number;
+  leadDaysLabel: string;
+  onInvalid: (message: string) => void;
+  onSave: (input: Pick<SiteSettings, "expire_notification_lead_days" | "traffic_limit_percentage">) => Promise<void>;
+  saveLabel: string;
+  saving: boolean;
+  savingLabel: string;
+  trafficThreshold: number;
+  trafficThresholdLabel: string;
+}) {
+  const [leadDaysDraft, setLeadDaysDraft] = useState(() => String(leadDays));
+  const [trafficThresholdDraft, setTrafficThresholdDraft] = useState(() => String(trafficThreshold));
+
+  async function saveThresholds() {
+    const nextLeadDays = Number(leadDaysDraft.trim());
+    const nextTrafficThreshold = Number(trafficThresholdDraft.trim());
+    if (
+      !leadDaysDraft.trim() ||
+      !trafficThresholdDraft.trim() ||
+      !Number.isInteger(nextLeadDays) ||
+      nextLeadDays < 0 ||
+      !Number.isFinite(nextTrafficThreshold) ||
+      nextTrafficThreshold < 0 ||
+      nextTrafficThreshold > 100
+    ) {
+      onInvalid(invalidMessage);
+      return;
+    }
+
+    await onSave({
+      expire_notification_lead_days: nextLeadDays,
+      traffic_limit_percentage: nextTrafficThreshold,
+    });
+  }
+
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <Field label={leadDaysLabel}>
+        <input
+          type="number"
+          min="0"
+          step="1"
+          className="h-11 rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          disabled={saving}
+          value={leadDaysDraft}
+          onChange={(event) => setLeadDaysDraft(event.target.value)}
+        />
+      </Field>
+      <Field label={trafficThresholdLabel}>
+        <input
+          type="number"
+          min="0"
+          max="100"
+          step="0.1"
+          className="h-11 rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          disabled={saving}
+          value={trafficThresholdDraft}
+          onChange={(event) => setTrafficThresholdDraft(event.target.value)}
+        />
+      </Field>
+      <div className="sm:col-span-2 sm:flex sm:justify-end">
+        <Button type="button" variant="outline" disabled={saving} onClick={() => void saveThresholds()}>
+          {saving ? savingLabel : saveLabel}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export function NotificationSettingsPage() {
   const { t } = useLang();
   const copy = {
@@ -79,6 +161,8 @@ export function NotificationSettingsPage() {
     enableLoginNotification: t("notificationSettings.enableLoginNotification"),
     leadDaysLabel: t("notificationSettings.leadDaysLabel"),
     trafficThresholdLabel: t("notificationSettings.trafficThresholdLabel"),
+    saveThresholds: t("notificationSettings.saveThresholds"),
+    invalidThresholds: t("notificationSettings.invalidThresholds"),
     templateLabel: t("notificationSettings.templateLabel"),
     saving: t("notificationSettings.saving"),
     saveTemplate: t("notificationSettings.saveTemplate"),
@@ -173,7 +257,8 @@ export function NotificationSettingsPage() {
           return;
         }
 
-        let parsed: Record<string, unknown> = {};
+        // 声明时不给初值：两条分支都必然赋值，多余的初值会被 no-useless-assignment 命中。
+        let parsed: Record<string, unknown>;
         try {
           parsed = config.addition ? (JSON.parse(config.addition) as Record<string, unknown>) : {};
         } catch {
@@ -305,32 +390,22 @@ export function NotificationSettingsPage() {
             <ToggleRow checked={settings.notification_enabled} label={copy.enableNotification} onChange={(checked) => void handleSave({ notification_enabled: checked })} />
             <ToggleRow checked={settings.expire_notification_enabled} label={copy.enableExpiryNotification} onChange={(checked) => void handleSave({ expire_notification_enabled: checked })} />
             <ToggleRow checked={settings.login_notification} label={copy.enableLoginNotification} onChange={(checked) => void handleSave({ login_notification: checked })} />
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label={copy.leadDaysLabel}>
-                <input
-                  className="h-11 rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                  value={String(settings.expire_notification_lead_days ?? 7)}
-                  onChange={(event) => {
-                    const value = Number.parseInt(event.target.value, 10);
-                    if (!Number.isNaN(value)) {
-                      void handleSave({ expire_notification_lead_days: value });
-                    }
-                  }}
-                />
-              </Field>
-              <Field label={copy.trafficThresholdLabel}>
-                <input
-                  className="h-11 rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                  value={String(settings.traffic_limit_percentage ?? 80)}
-                  onChange={(event) => {
-                    const value = Number.parseFloat(event.target.value);
-                    if (!Number.isNaN(value)) {
-                      void handleSave({ traffic_limit_percentage: value });
-                    }
-                  }}
-                />
-              </Field>
-            </div>
+            <NotificationThresholdFields
+              key={`${settings.expire_notification_lead_days}:${settings.traffic_limit_percentage}`}
+              invalidMessage={copy.invalidThresholds}
+              leadDays={settings.expire_notification_lead_days ?? 7}
+              leadDaysLabel={copy.leadDaysLabel}
+              onInvalid={(message) => {
+                setSubmitError(message);
+                setActionState(null);
+              }}
+              onSave={(input) => handleSave(input)}
+              saveLabel={copy.saveThresholds}
+              saving={saving}
+              savingLabel={copy.saving}
+              trafficThreshold={settings.traffic_limit_percentage ?? 80}
+              trafficThresholdLabel={copy.trafficThresholdLabel}
+            />
             <Field label={copy.templateLabel}>
               <textarea className="min-h-40 rounded-xl border border-input bg-background px-3 py-3 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" value={template} onChange={(event) => setTemplate(event.target.value)} />
             </Field>

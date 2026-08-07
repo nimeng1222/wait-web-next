@@ -27,10 +27,17 @@ export async function enableTwoFactor(code: string) {
   await requestEnvelope<string>("/api/admin/2fa/enable", asJsonRequest({ code }, { method: "POST" }));
 }
 
-export async function disableTwoFactor() {
-  await requestEnvelope<string>("/api/admin/2fa/disable", {
-    method: "POST",
-  });
+/**
+ * 关闭 2FA 需要出示一个当前有效的验证码。
+ *
+ * 后端过去只看会话是否有效就直接关闭，等于任何被窃取的会话都能摘掉第二因素 ——
+ * 而第二因素的意义正是"光有会话还不够"。review-2026-07-26 P2
+ */
+export async function disableTwoFactor(code: string) {
+  await requestEnvelope<string>(
+    "/api/admin/2fa/disable",
+    asJsonRequest({ "2fa_code": code }, { method: "POST" }),
+  );
 }
 
 export async function bindExternalAccount() {

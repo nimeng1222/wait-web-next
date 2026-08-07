@@ -1,4 +1,4 @@
-import { Link, Navigate, useLocation } from "react-router-dom";
+import { Link, Navigate, useLocation } from "react-router";
 import { ArrowRight, Layers3 } from "lucide-react";
 
 import { Button } from "@/shared/ui/Button";

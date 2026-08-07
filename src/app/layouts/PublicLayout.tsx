@@ -1,6 +1,6 @@
 import { Activity, Globe, Moon, Shield, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, Outlet, useLocation } from "react-router-dom";
+import { Link, Outlet, useLocation } from "react-router";
 import { useTheme } from "next-themes";
 import { useAppState } from "@/app/providers/AppStateProvider";
 import { LoginCard } from "@/shared/ui/LoginCard";

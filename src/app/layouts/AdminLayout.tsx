@@ -1,11 +1,12 @@
 import { Activity, FolderCog, LayoutDashboard, LogOut, Logs, MonitorSmartphone, PackageOpen, Settings, TerminalSquare, UserCircle2, Waves, ChevronRight, Home, Menu, X, Globe, ArrowLeft, Moon, Sun } from "lucide-react";
-import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import { useAppState } from "@/app/providers/AppStateProvider";
 import { LoginCard } from "@/shared/ui/LoginCard";
 import { RouteErrorBoundary } from "@/shared/ui/RouteErrorBoundary";
 import { Button } from "@/shared/ui/Button";
+import { AlertBanner } from "@/shared/ui/AlertBanner";
 import { cn } from "@/shared/utils/cn";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useLang } from "@/shared/i18n/LangProvider";
 import { useTheme } from "next-themes";
 
@@ -68,6 +69,8 @@ export function AdminLayout() {
   const [mounted, setMounted] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [expandedMenus, setExpandedMenus] = useState<string[]>([]);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
+  const [logoutPending, setLogoutPending] = useState(false);
   const sitename = typeof publicInfo?.sitename === "string" && publicInfo.sitename.trim() ? publicInfo.sitename : "wait";
   const isDark = mounted && resolvedTheme === "dark";
   const ThemeIcon = isDark ? Sun : Moon;
@@ -77,9 +80,27 @@ export function AdminLayout() {
     setMounted(true);
   }, []);
 
+  const sidebarRef = useRef<HTMLElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+
   useEffect(() => {
     setSidebarOpen(false);
   }, [location.pathname]);
+
+  // 侧边栏收起前，如果焦点还停在它内部，先交给顶栏的菜单按钮。
+  //
+  // 不这么做的话，子树变成 inert 的瞬间焦点持有者失效，浏览器会把焦点重置到
+  // document 顶部 —— 键盘用户每次点击导航都要从头 Tab 一遍。
+  // review-2026-07-26 复审
+  useEffect(() => {
+    if (sidebarOpen) {
+      return;
+    }
+    const active = document.activeElement as HTMLElement | null;
+    if (active && sidebarRef.current?.contains(active)) {
+      menuButtonRef.current?.focus();
+    }
+  }, [sidebarOpen]);
 
   const toggleExpand = (id: string) => {
     setExpandedMenus((prev) =>
@@ -95,6 +116,19 @@ export function AdminLayout() {
   const breadcrumb = getBreadcrumb(location.pathname, t);
   const settingsChildren = navItems.find((item) => item.to === "/admin/settings" && item.expandable)?.children ?? [];
   const isSettingsRoute = location.pathname.startsWith("/admin/settings");
+
+  async function handleLogout() {
+    if (logoutPending) return;
+    setLogoutPending(true);
+    setLogoutError(null);
+    try {
+      await logout();
+    } catch (cause) {
+      setLogoutError(cause instanceof Error ? cause.message : t("admin.nav.logout"));
+    } finally {
+      setLogoutPending(false);
+    }
+  }
 
   if (!session.logged_in) {
     return (
@@ -119,17 +153,27 @@ export function AdminLayout() {
       )}
 
       {/* Sidebar */}
+      {/*
+        侧边栏用 translate-x 移出视口，但 transform 不会把元素移出可访问性树 ——
+        关闭状态下它仍然可被 Tab 聚焦，键盘用户会"消失"进一段看不见的导航里。
+        用 inert 把整棵子树移出交互与 Tab 序列（浏览器不支持 inert 时，
+        aria-hidden 至少让屏幕阅读器跳过）。review-2026-07-26 P2
+      */}
       <aside
+        ref={sidebarRef}
         className={cn(
           "fixed inset-y-0 left-0 z-50 flex w-60 flex-col border-r border-border/40 bg-card shadow-xl transition-transform duration-300",
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         )}
+        aria-hidden={!sidebarOpen}
+        inert={!sidebarOpen}
       >
         {/* Logo */}
         <div className="flex h-14 items-center justify-between border-b border-border/40 px-4">
           <button
             onClick={() => navigate("/")}
             className="flex items-center gap-2"
+            aria-label={t("adminLayout.goHome")}
           >
             <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary">
               <Activity className="h-4 w-4 text-primary-foreground" />
@@ -141,8 +185,9 @@ export function AdminLayout() {
             size="sm"
             className="h-8 w-8 p-0"
             onClick={() => setSidebarOpen(false)}
+            aria-label={t("adminLayout.closeSidebar")}
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" aria-hidden="true" />
           </Button>
         </div>
 
@@ -235,7 +280,8 @@ export function AdminLayout() {
           <Button
             variant="ghost"
             className="mt-1 w-full justify-start gap-2.5 px-3 py-2 text-sm font-medium text-muted-foreground hover:text-destructive"
-            onClick={() => void logout()}
+            disabled={logoutPending}
+            onClick={() => void handleLogout()}
           >
             <LogOut className="h-4.5 w-4.5" />
             {t("admin.nav.logout")}
@@ -253,9 +299,12 @@ export function AdminLayout() {
               variant="ghost"
               size="sm"
               className="h-8 w-8 p-0"
+              ref={menuButtonRef}
               onClick={() => setSidebarOpen(true)}
+              aria-label={t("adminLayout.openSidebar")}
+              aria-expanded={sidebarOpen}
             >
-              <Menu className="h-5 w-5" />
+              <Menu className="h-5 w-5" aria-hidden="true" />
             </Button>
             <div className="min-w-0">
               <div className="text-[11px] font-semibold uppercase tracking-[0.2em] text-primary">{breadcrumb.main}</div>
@@ -321,6 +370,7 @@ export function AdminLayout() {
 
         {/* Page Content */}
         <main className="px-3 py-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] sm:px-6 sm:py-6">
+          {logoutError ? <AlertBanner variant="error" className="mb-4">{logoutError}</AlertBanner> : null}
           <RouteErrorBoundary
             resetKey={location.pathname}
             copy={{

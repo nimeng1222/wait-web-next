@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useState } from "react";
-import { matchRoutes, useLocation, useRoutes } from "react-router-dom";
+import { matchRoutes, useLocation, useRoutes } from "react-router";
 import { useAppState } from "@/app/providers/AppStateProvider";
 import { useLang } from "@/shared/i18n/LangProvider";
 import { LoadingView } from "@/shared/ui/LoadingView";
@@ -37,7 +37,7 @@ export function AppRouter() {
   // 公开路由（PublicLayout 下的首页和节点详情）只需 publicInfo 就绪即可开始渲染，
   // 不必等 /api/me；私密站点额外等 /api/me，避免已登录用户闪现登录框。
   // 其余路由（/admin、/terminal 等）维持原门控：等 isBootstrapping（含 /api/me）完成，
-  // 由 AdminLayout 的 session 判断兜底鉴权，不提前放出后台内容。
+  // 再由各自的 session guard 鉴权，不提前放出后台内容。
   const isPublicRoute = location.pathname === "/" || location.pathname.startsWith("/instance/");
   const publicRouteReady = !publicLoading && (!publicInfo?.private_site || !sessionLoading);
 

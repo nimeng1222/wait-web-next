@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { addAdminClient, editAdminClient, fetchAdminClients, fetchAdminClientToken, removeAdminClient, forceRemoveAdminClient } from "../api";
+import { addAdminClient, editAdminClient, fetchAdminClients, resetAdminClientToken, removeAdminClient, forceRemoveAdminClient } from "../api";
 import type { AdminClient } from "../types";
 
 type UseAdminClientsQuery = {
@@ -71,8 +71,11 @@ export function useAdminClients(query: UseAdminClientsQuery) {
     await reload();
   }, [reload]);
 
-  const getToken = useCallback(async (uuid: string) => {
-    const response = await fetchAdminClientToken(uuid);
+  // 注意：这会**重置** token（后端只存哈希，取不回原值），并让当前在线的 agent
+  // 立刻失效，直到用新 token 重新安装。仅在用户主动要求生成安装脚本时调用。
+  // review-2026-07-26 P1-1
+  const resetToken = useCallback(async (uuid: string) => {
+    const response = await resetAdminClientToken(uuid);
     return response.token ?? "";
   }, []);
 
@@ -87,6 +90,6 @@ export function useAdminClients(query: UseAdminClientsQuery) {
     remove,
     forceRemove,
     edit,
-    getToken,
+    resetToken,
   };
 }

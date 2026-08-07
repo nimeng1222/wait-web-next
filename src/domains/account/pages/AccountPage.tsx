@@ -175,19 +175,29 @@ export function AccountPage() {
   }
 
   async function handleEnableTwoFactor() {
-    await runAction(
-      async () => {
-        await enableTwoFactor(twoFactorCode);
-        setTwoFactorCode("");
-        await refreshSession();
-      },
+    // 与关闭路径写成同一个形状：runAction 自己会在成功后 refreshSession，
+    // 所以内层不能再调一次 —— 原实现内层 await refreshSession() 加上
+    // { refreshSession: true }，每次开启 2FA 都会打两次会话刷新请求。
+    // 验证码也统一 trim（禁用路径与按钮的可用性判断都是按 trim 后算的）。
+    // review-2026-07-27 复审
+    const ok = await runAction(
+      () => enableTwoFactor(twoFactorCode.trim()),
       copy.notice2FAEnabled,
       { refreshSession: true },
     );
+    if (ok) {
+      setTwoFactorCode("");
+    }
   }
 
   async function handleDisableTwoFactor() {
-    await runAction(() => disableTwoFactor(), copy.notice2FADisabled, { refreshSession: true });
+    const ok = await runAction(() => disableTwoFactor(twoFactorCode.trim()), copy.notice2FADisabled, { refreshSession: true });
+    // 与启用路径一致：**成功之后**才清空 —— 用过的一次性验证码不该留在输入框里。
+    // 失败时保留输入内容：注释一直是这么写的，但原实现无条件清空，于是验证码打错一位
+    // 就得整串重打（TOTP 还可能已经跳到下一个窗口）。review-2026-07-27 low
+    if (ok) {
+      setTwoFactorCode("");
+    }
   }
 
   async function handleBindSso() {
@@ -315,11 +325,17 @@ export function AccountPage() {
                 </div>
               </>
             ) : (
-              <div className="grid gap-2 sm:flex sm:justify-end">
-                <Button variant="destructive" type="button" disabled={busy} onClick={() => void handleDisableTwoFactor()}>
-                  {copy.disable2FA}
-                </Button>
-              </div>
+              <>
+                {/* 关闭 2FA 同样需要验证码（review-2026-07-26 P2）。 */}
+                <Field label={copy.fieldVerifyCode} inputId={twoFactorFieldId}>
+                  <input id={twoFactorFieldId} className="h-11 rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" value={twoFactorCode} onChange={(event) => setTwoFactorCode(event.target.value)} inputMode="numeric" autoComplete="one-time-code" />
+                </Field>
+                <div className="grid gap-2 sm:flex sm:justify-end">
+                  <Button variant="destructive" type="button" disabled={busy || !twoFactorCode.trim()} onClick={() => void handleDisableTwoFactor()}>
+                    {copy.disable2FA}
+                  </Button>
+                </div>
+              </>
             )}
           </CardContent>
         </Card>

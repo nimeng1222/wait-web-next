@@ -1,8 +1,9 @@
-import type { RouteObject } from "react-router-dom";
-import { Navigate } from "react-router-dom";
+import type { RouteObject } from "react-router";
+import { Navigate } from "react-router";
 import { PublicLayout } from "../layouts/PublicLayout";
 import { HomePage } from "@/domains/home/pages/HomePage";
 import { lazyPage, type PreloadableLazyComponent } from "./lazyPage";
+import { AuthenticatedRoute } from "./AuthenticatedRoute";
 
 const AdminLayout = lazyPage(() => import("../layouts/AdminLayout"), "AdminLayout");
 const NodeDetailPage = lazyPage(() => import("@/domains/node-detail/pages/NodeDetailPage"), "NodeDetailPage");
@@ -76,7 +77,12 @@ export const routes: RouteObject[] = [
       { path: "exec", ...lazyRoute(AdminExecPage) },
     ],
   },
-  { path: "/terminal", ...lazyRoute(TerminalPage) },
+  {
+    element: <AuthenticatedRoute />,
+    children: [
+      { path: "/terminal", ...lazyRoute(TerminalPage) },
+    ],
+  },
   { path: "/manage/*", ...lazyRoute(ManageCompatibilityPage) },
   { path: "*", ...lazyRoute(NotFoundPage) },
 ];

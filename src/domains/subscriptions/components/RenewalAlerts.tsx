@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { AlertTriangle, CalendarClock, Coins, X } from "lucide-react";
 
 import { getRatesWithCache, toCNY, type RateMap } from "@/shared/utils/fxRate";

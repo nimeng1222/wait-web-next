@@ -177,7 +177,8 @@ export function SignOnSettingsPage() {
           return;
         }
 
-        let parsed: Record<string, unknown> = {};
+        // 声明时不给初值：两条分支都必然赋值，多余的初值会被 no-useless-assignment 命中。
+        let parsed: Record<string, unknown>;
         try {
           parsed = config.addition ? (JSON.parse(config.addition) as Record<string, unknown>) : {};
         } catch {

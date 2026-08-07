@@ -1,5 +1,5 @@
 import { memo, useMemo, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { ArrowUpDown } from "lucide-react";
 import type { LiveData, NodeBasicInfo } from "../types";
 import { formatBytes, formatSpeed, formatUptime } from "@/shared/utils/format";

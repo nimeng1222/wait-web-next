@@ -463,6 +463,52 @@ test.describe('wait-web-next smoke', () => {
     await expect(page.getByRole('button', { name: /粘贴并发送|Paste & Send/i })).toBeDisabled();
   });
 
+  test('guards the terminal route for signed-out visitors', async ({ page }) => {
+    await mockPublicInfo(page);
+    await mockSession(page, { logged_in: false, username: 'Guest' });
+
+    await page.goto(`/terminal?uuid=${adminClients[0].uuid}`);
+
+    await expect(page.getByRole('heading', { name: /Admin 登录|Admin Login/i })).toBeVisible();
+    await expect(page.getByLabel(/用户名|Username/i)).toBeVisible();
+    await expect(page.getByText(/网页终端|Web Terminal/i)).toHaveCount(0);
+  });
+
+  test('keeps the rotated token visible when every clipboard path fails', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: async () => Promise.reject(new Error('clipboard denied')) },
+      });
+      Object.defineProperty(document, 'execCommand', {
+        configurable: true,
+        value: () => false,
+      });
+    });
+    await mockPublicInfo(page);
+    await mockSession(page, { logged_in: true, username: 'admin' });
+    await mockSiteSettings(page, { overrides: { allow_remote_exec: true } });
+    await mockAdminClientList(page);
+    await page.route('**/api/admin/client/*/token/reset', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ token: 'rotated-token-123' }),
+      });
+    });
+
+    await page.goto('/admin');
+    const alphaRow = page.getByRole('row', { name: /Alpha Node/ });
+    await alphaRow.getByRole('button', { name: /安装脚本|Install script/i }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: /重置 Token 并复制|Reset token & copy/i }).click();
+
+    await expect(dialog.getByLabel(/一次性 Token|One-time token/i)).toHaveValue('rotated-token-123');
+    await expect(dialog.locator('textarea')).toHaveValue(/rotated-token-123/);
+    await expect(dialog.getByText(/复制安装脚本失败|Failed to copy install script/i)).toBeVisible();
+    await expect(dialog).toBeVisible();
+  });
+
   test('shows mobile node cards on small viewport', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await mockPublicInfo(page);
