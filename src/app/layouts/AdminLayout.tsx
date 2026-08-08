@@ -1,4 +1,4 @@
-import { Activity, FolderCog, LayoutDashboard, LogOut, Logs, MonitorSmartphone, PackageOpen, Settings, TerminalSquare, UserCircle2, Waves, ChevronRight, Home, Menu, X, Globe, ArrowLeft, Moon, Sun } from "lucide-react";
+import { Activity, FolderCog, LayoutDashboard, LogOut, Logs, MonitorSmartphone, PackageOpen, Settings, TerminalSquare, UserCircle2, Waves, ChevronRight, Home, Menu, X, Globe, ArrowLeft, Moon, Sun, Radar, ShieldAlert } from "lucide-react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import { useAppState } from "@/app/providers/AppStateProvider";
 import { LoginCard } from "@/shared/ui/LoginCard";
@@ -15,6 +15,8 @@ const navItems = [
   { to: "/admin/sessions", labelKey: "admin.nav.sessions", icon: Waves },
   { to: "/admin/account", labelKey: "admin.nav.account", icon: UserCircle2 },
   { to: "/admin/ping", labelKey: "admin.nav.latency", icon: Activity },
+  { to: "/admin/monitoring", labelKey: "admin.nav.monitoring", icon: Radar },
+  { to: "/admin/incidents", labelKey: "admin.nav.incidents", icon: ShieldAlert },
   { to: "/admin/subscription", labelKey: "admin.nav.subscription", icon: PackageOpen },
   {
     to: "/admin/settings",
@@ -41,6 +43,8 @@ function getBreadcrumb(path: string, t: (key: string) => string) {
   if (path === "/admin/sessions") return { main: t("admin.breadcrumb.admin"), sub: t("admin.breadcrumb.sessions") };
   if (path === "/admin/account") return { main: t("admin.breadcrumb.admin"), sub: t("admin.breadcrumb.account") };
   if (path === "/admin/ping") return { main: t("admin.breadcrumb.admin"), sub: t("admin.breadcrumb.latency") };
+  if (path === "/admin/monitoring") return { main: t("admin.breadcrumb.admin"), sub: t("admin.breadcrumb.monitoring") };
+  if (path === "/admin/incidents") return { main: t("admin.breadcrumb.admin"), sub: t("admin.breadcrumb.incidents") };
   if (path === "/admin/subscription") return { main: t("admin.breadcrumb.subscription"), sub: t("admin.breadcrumb.subscription") };
   if (path.startsWith("/admin/settings")) {
     const sub = path.split("/").pop();

@@ -19,6 +19,8 @@ const SessionsPage = lazyPage(() => import("@/domains/sessions/pages/SessionsPag
 const LogsPage = lazyPage(() => import("@/domains/logs/pages/LogsPage"), "LogsPage");
 const AccountPage = lazyPage(() => import("@/domains/account/pages/AccountPage"), "AccountPage");
 const PingTasksPage = lazyPage(() => import("@/domains/ping-tasks/pages/PingTasksPage"), "PingTasksPage");
+const MonitoringPage = lazyPage(() => import("@/domains/monitoring/pages/MonitoringPage"), "MonitoringPage");
+const IncidentsPage = lazyPage(() => import("@/domains/monitoring/pages/IncidentsPage"), "IncidentsPage");
 const AboutPage = lazyPage(() => import("@/domains/about/pages/AboutPage"), "AboutPage");
 const NotificationGeneralPage = lazyPage(() => import("@/domains/notifications/pages/NotificationGeneralPage"), "NotificationGeneralPage");
 const NotificationOfflinePage = lazyPage(() => import("@/domains/notifications/pages/NotificationOfflinePage"), "NotificationOfflinePage");
@@ -72,6 +74,8 @@ export const routes: RouteObject[] = [
       { path: "notification/load", ...lazyRoute(NotificationLoadPage) },
       { path: "notification/general", ...lazyRoute(NotificationGeneralPage) },
       { path: "ping", ...lazyRoute(PingTasksPage) },
+      { path: "monitoring", ...lazyRoute(MonitoringPage) },
+      { path: "incidents", ...lazyRoute(IncidentsPage) },
       { path: "about", ...lazyRoute(AboutPage) },
       { path: "logs", ...lazyRoute(LogsPage) },
       { path: "exec", ...lazyRoute(AdminExecPage) },
