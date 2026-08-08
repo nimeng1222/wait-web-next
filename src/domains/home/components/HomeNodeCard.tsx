@@ -12,8 +12,9 @@ import { Button } from "@/shared/ui/Button";
 import { Card, CardContent } from "@/shared/ui/Card";
 import { cn } from "@/shared/utils/cn";
 import { useLang } from "@/shared/i18n/LangProvider";
-import { HomeNodeLatency } from "./HomeNodeLatency";
-import type { LatencyChartMode } from "../utils/latencyChart";
+import { useLocalStorageState } from "@/shared/utils/storage";
+import { NetworkQualityChart } from "./NetworkQualityChart";
+import { buildLatencySeries, isLatencyChartMode, LATENCY_CHART_MODES } from "../utils/latencyChart";
 
 type BillingHealth = "green" | "yellow" | "red";
 type PingHours = 1 | 6 | 24;
@@ -44,7 +45,6 @@ type HomeNodeCardProps = {
   live?: LiveDataRecord;
   online: boolean;
   rates?: RateMap;
-  latencyChartMode: LatencyChartMode;
 };
 
 type ChartPoint = {
@@ -212,7 +212,9 @@ function NetworkQualityModal({ nodeUuid, nodeName, onClose }: { nodeUuid: string
   const [error, setError] = useState<string | null>(null);
   const [tasks, setTasks] = useState<PingTaskSummary[]>([]);
   const [records, setRecords] = useState<PingRecord[]>([]);
+  const [storedChartMode, setStoredChartMode] = useLocalStorageState("home:latency-chart-mode", "tracks");
   const [hoveredGroup, setHoveredGroup] = useState<HoveredChartGroup | null>(null);
+  const chartMode = isLatencyChartMode(storedChartMode) ? storedChartMode : "tracks";
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
@@ -292,7 +294,8 @@ function NetworkQualityModal({ nodeUuid, nodeName, onClose }: { nodeUuid: string
   }, [records, tasks]);
 
   const chartMeta = useMemo(() => {
-    const validSeries = chartSeries.filter((series) => series.points.length > 0);
+    const selectedIds = new Set(buildLatencySeries(tasks, records, 3).map((series) => series.id));
+    const validSeries = chartSeries.filter((series) => series.points.length > 0 && selectedIds.has(series.id));
     const allPoints = validSeries.flatMap((series) => series.points);
     if (allPoints.length === 0) {
       return null;
@@ -308,7 +311,7 @@ function NetworkQualityModal({ nodeUuid, nodeName, onClose }: { nodeUuid: string
       maxTime,
       maxValue,
     };
-  }, [chartSeries]);
+  }, [chartSeries, records, tasks]);
 
   const timeTicks = useMemo(() => {
     if (!chartMeta) {
@@ -467,6 +470,7 @@ function NetworkQualityModal({ nodeUuid, nodeName, onClose }: { nodeUuid: string
                   key={item}
                   type="button"
                   onClick={() => setHours(item as PingHours)}
+                  aria-pressed={hours === item}
                   className={cn(
                     "rounded-full px-3 py-1 text-xs font-medium transition-colors",
                     hours === item ? "bg-foreground text-background" : "text-muted-foreground hover:bg-secondary hover:text-foreground",
@@ -500,10 +504,35 @@ function NetworkQualityModal({ nodeUuid, nodeName, onClose }: { nodeUuid: string
                 ))}
               </div>
 
-              {chartMeta ? (
-                <div className="rounded-3xl border border-border/60 bg-background/80 p-4 md:p-6">
-                  <div className="relative overflow-x-auto">
-                    <svg
+              <div className="rounded-3xl border border-border/60 bg-background/80 p-4 md:p-6">
+                <div className="mb-4 flex flex-col gap-3 border-b border-border/40 pb-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <div className="text-sm font-semibold text-foreground">{t("home.controls.latencyChart")}</div>
+                    <div className="mt-1 text-xs text-muted-foreground">{t("home.card.latencyComparisonAria")}</div>
+                  </div>
+                  <div className="grid grid-cols-4 gap-0.5 rounded-xl border border-border/60 bg-background/80 p-0.5" role="group" aria-label={t("home.controls.latencyChart")}>
+                    {LATENCY_CHART_MODES.map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        className={cn(
+                          "min-w-0 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors sm:px-3",
+                          chartMode === mode ? "bg-foreground text-background" : "text-muted-foreground hover:bg-secondary hover:text-foreground",
+                        )}
+                        aria-pressed={chartMode === mode}
+                        onClick={() => setStoredChartMode(mode)}
+                      >
+                        {t(`home.controls.latency.${mode}`)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {chartMode !== "shared" ? <NetworkQualityChart mode={chartMode} tasks={tasks} records={records} hours={hours} /> : null}
+
+                {chartMode === "shared" && chartMeta ? (
+                  <>
+                    <div className="relative overflow-x-auto">
+                      <svg
                       viewBox="0 0 900 280"
                       className="w-[900px] min-w-[720px] max-w-none text-muted-foreground"
                       role="img"
@@ -562,7 +591,7 @@ function NetworkQualityModal({ nodeUuid, nodeName, onClose }: { nodeUuid: string
                         onPointerMove={handleChartPointerMove}
                         onPointerLeave={handleChartPointerLeave}
                       />
-                    </svg>
+                      </svg>
 
                     {hoveredGroup ? (
                       <div
@@ -600,10 +629,11 @@ function NetworkQualityModal({ nodeUuid, nodeName, onClose }: { nodeUuid: string
                       </div>
                     ))}
                   </div>
-                </div>
-              ) : (
-                <div className="rounded-3xl border border-border/60 bg-background/70 px-5 py-16 text-center text-sm text-muted-foreground">{t("home.card.noPingData")}</div>
-              )}
+                  </>
+                ) : chartMode === "shared" ? (
+                  <div className="flex min-h-48 items-center justify-center px-5 text-center text-sm text-muted-foreground">{t("home.card.noPingData")}</div>
+                ) : null}
+              </div>
             </>
           ) : null}
         </div>
@@ -654,7 +684,7 @@ function basicInfoEqual(prevBasic: NodeBasicInfo, nextBasic: NodeBasicInfo) {
   );
 }
 
-function HomeNodeCardComponent({ basic, live, online, rates = defaultRates, latencyChartMode }: HomeNodeCardProps) {
+function HomeNodeCardComponent({ basic, live, online, rates = defaultRates }: HomeNodeCardProps) {
   const { t } = useLang();
   const [showQualityModal, setShowQualityModal] = useState(false);
   const liveData = live ?? defaultLive;
@@ -793,7 +823,6 @@ function HomeNodeCardComponent({ basic, live, online, rates = defaultRates, late
               </span>
             </div>
 
-            <HomeNodeLatency nodeUuid={basic.uuid} online={online} mode={latencyChartMode} />
           </div>
         </CardContent>
       </Card>
@@ -808,8 +837,7 @@ export const HomeNodeCard = memo(HomeNodeCardComponent, (prevProps, nextProps) =
     prevProps.online === nextProps.online &&
     basicInfoEqual(prevProps.basic, nextProps.basic) &&
     liveRecordsEqual(prevProps.live, nextProps.live) &&
-    ratesEqual(prevProps.rates, nextProps.rates, nextProps.basic.currency) &&
-    prevProps.latencyChartMode === nextProps.latencyChartMode
+    ratesEqual(prevProps.rates, nextProps.rates, nextProps.basic.currency)
   );
 });
 

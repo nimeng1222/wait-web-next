@@ -13,7 +13,6 @@ import { useHomeNodes } from "../hooks/useHomeNodes";
 import { RenewalAlerts } from "@/domains/subscriptions/components/RenewalAlerts";
 import { useLang } from "@/shared/i18n/LangProvider";
 import { useIsMobile } from "@/shared/utils/useMediaQuery";
-import { isLatencyChartMode, type LatencyChartMode } from "../utils/latencyChart";
 
 const DashboardHero = memo(function DashboardHero({ connectionState, liveReady, t }: { connectionState: string; liveReady: boolean; t: (key: string, params?: Record<string, string>) => string }) {
   const copy = {
@@ -71,9 +70,7 @@ export function HomePage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedGroup, setSelectedGroup] = useLocalStorageState<string>("home:selected-group", "all");
   const [viewMode, setViewMode] = useLocalStorageState<ViewMode>("home:view-mode", "grid");
-  const [storedLatencyChartMode, setLatencyChartMode] = useLocalStorageState<LatencyChartMode>("home:latency-chart-mode", "tracks");
   const effectiveViewMode: ViewMode = isMobile ? "grid" : viewMode;
-  const latencyChartMode = isLatencyChartMode(storedLatencyChartMode) ? storedLatencyChartMode : "tracks";
 
   const groups = useMemo(() => {
     const set = new Set(nodes.map((node) => node.group).filter((group) => group.trim()));
@@ -159,8 +156,6 @@ export function HomePage() {
         groups={groups}
         viewMode={effectiveViewMode}
         onViewModeChange={setViewMode}
-        latencyChartMode={latencyChartMode}
-        onLatencyChartModeChange={setLatencyChartMode}
         filteredCount={filteredNodes.length}
         totalCount={selectedGroup === "all" ? nodes.length : nodes.filter((node) => node.group === selectedGroup).length}
         onlineCount={filteredOnlineCount}
@@ -172,7 +167,7 @@ export function HomePage() {
       {filteredNodes.length === 0 ? (
         <EmptyNodesState t={t} />
       ) : effectiveViewMode === "grid" ? (
-        <HomeNodeGrid nodes={filteredNodes} liveData={liveData} latencyChartMode={latencyChartMode} />
+        <HomeNodeGrid nodes={filteredNodes} liveData={liveData} />
       ) : (
         <HomeNodeTable nodes={filteredNodes} liveData={liveData} />
       )}

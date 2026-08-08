@@ -3,17 +3,15 @@ import type { LiveData, NodeBasicInfo } from "../types";
 import { HomeNodeCard } from "./HomeNodeCard";
 import { useLang } from "@/shared/i18n/LangProvider";
 import { getRatesWithCache, normalizeCurrency, type RateMap } from "@/shared/utils/fxRate";
-import type { LatencyChartMode } from "../utils/latencyChart";
 
 type HomeNodeGridProps = {
   nodes: NodeBasicInfo[];
   liveData: LiveData;
-  latencyChartMode: LatencyChartMode;
 };
 
 const defaultRates: RateMap = { CNY: 1 };
 
-export function HomeNodeGridComponent({ nodes, liveData, latencyChartMode }: HomeNodeGridProps) {
+export function HomeNodeGridComponent({ nodes, liveData }: HomeNodeGridProps) {
   const { t } = useLang();
   // useMemo 复用 onlineSet（review-P2 #46）：原实现每次 render 都 new Set，
   // 高频推送时无谓分配。
@@ -56,7 +54,6 @@ export function HomeNodeGridComponent({ nodes, liveData, latencyChartMode }: Hom
           live={liveData.data[node.uuid]}
           online={onlineSet.has(node.uuid)}
           rates={rates}
-          latencyChartMode={latencyChartMode}
         />
       ))}
     </section>
