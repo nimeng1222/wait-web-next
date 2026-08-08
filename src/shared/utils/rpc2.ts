@@ -586,7 +586,7 @@ export class RPC2Client {
       this.ws.send(
         JSON.stringify({
           jsonrpc: "2.0",
-          method: "ping",
+          method: "rpc.ping",
         }),
       );
     }, this.options.heartbeatInterval);

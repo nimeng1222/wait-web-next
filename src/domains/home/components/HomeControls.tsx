@@ -3,6 +3,7 @@ import { Grid3X3, List, Search } from "lucide-react";
 import { Button } from "@/shared/ui/Button";
 import { Badge } from "@/shared/ui/Badge";
 import { useLang } from "@/shared/i18n/LangProvider";
+import { LATENCY_CHART_MODES, type LatencyChartMode } from "../utils/latencyChart";
 
 type ViewMode = "grid" | "table";
 
@@ -14,6 +15,8 @@ type HomeControlsProps = {
   groups: string[];
   viewMode: ViewMode;
   onViewModeChange: (value: ViewMode) => void;
+  latencyChartMode: LatencyChartMode;
+  onLatencyChartModeChange: (value: LatencyChartMode) => void;
   filteredCount: number;
   totalCount: number;
   onlineCount: number;
@@ -28,6 +31,8 @@ export const HomeControls = memo(function HomeControls({
   groups,
   viewMode,
   onViewModeChange,
+  latencyChartMode,
+  onLatencyChartModeChange,
   filteredCount,
   totalCount,
   onlineCount,
@@ -43,6 +48,7 @@ export const HomeControls = memo(function HomeControls({
     total: `${filteredCount} / ${totalCount} · ${onlineCount}`,
     grid: t("home.controls.grid"),
     table: t("home.controls.table"),
+    latencyChart: t("home.controls.latencyChart"),
   };
 
   return (
@@ -94,6 +100,27 @@ export const HomeControls = memo(function HomeControls({
               {group}
             </Badge>
           ))}
+        </div>
+      ) : null}
+
+      {viewMode === "grid" ? (
+        <div className="flex w-full min-w-0 items-center gap-2 lg:w-auto">
+          <span className="shrink-0 text-[11px] font-medium text-muted-foreground">{copy.latencyChart}</span>
+          <div className="grid min-w-0 flex-1 grid-cols-4 gap-0.5 rounded-lg border border-border/60 bg-background/80 p-0.5 lg:w-auto lg:flex-none">
+            {LATENCY_CHART_MODES.map((mode) => (
+              <Button
+                key={mode}
+                type="button"
+                variant={latencyChartMode === mode ? "secondary" : "ghost"}
+                size="sm"
+                className="h-7 min-w-0 rounded-md px-1.5 text-[10px] sm:px-2 sm:text-xs"
+                aria-pressed={latencyChartMode === mode}
+                onClick={() => onLatencyChartModeChange(mode)}
+              >
+                {t(`home.controls.latency.${mode}`)}
+              </Button>
+            ))}
+          </div>
         </div>
       ) : null}
 

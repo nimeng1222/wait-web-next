@@ -12,6 +12,8 @@ import { Button } from "@/shared/ui/Button";
 import { Card, CardContent } from "@/shared/ui/Card";
 import { cn } from "@/shared/utils/cn";
 import { useLang } from "@/shared/i18n/LangProvider";
+import { HomeNodeLatency } from "./HomeNodeLatency";
+import type { LatencyChartMode } from "../utils/latencyChart";
 
 type BillingHealth = "green" | "yellow" | "red";
 type PingHours = 1 | 6 | 24;
@@ -42,6 +44,7 @@ type HomeNodeCardProps = {
   live?: LiveDataRecord;
   online: boolean;
   rates?: RateMap;
+  latencyChartMode: LatencyChartMode;
 };
 
 type ChartPoint = {
@@ -651,7 +654,7 @@ function basicInfoEqual(prevBasic: NodeBasicInfo, nextBasic: NodeBasicInfo) {
   );
 }
 
-function HomeNodeCardComponent({ basic, live, online, rates = defaultRates }: HomeNodeCardProps) {
+function HomeNodeCardComponent({ basic, live, online, rates = defaultRates, latencyChartMode }: HomeNodeCardProps) {
   const { t } = useLang();
   const [showQualityModal, setShowQualityModal] = useState(false);
   const liveData = live ?? defaultLive;
@@ -789,6 +792,8 @@ function HomeNodeCardComponent({ basic, live, online, rates = defaultRates }: Ho
                 <span className="text-blue-600 dark:text-blue-400">↓ {formatSpeed(liveData.network.down)}</span>
               </span>
             </div>
+
+            <HomeNodeLatency nodeUuid={basic.uuid} online={online} mode={latencyChartMode} />
           </div>
         </CardContent>
       </Card>
@@ -803,7 +808,8 @@ export const HomeNodeCard = memo(HomeNodeCardComponent, (prevProps, nextProps) =
     prevProps.online === nextProps.online &&
     basicInfoEqual(prevProps.basic, nextProps.basic) &&
     liveRecordsEqual(prevProps.live, nextProps.live) &&
-    ratesEqual(prevProps.rates, nextProps.rates, nextProps.basic.currency)
+    ratesEqual(prevProps.rates, nextProps.rates, nextProps.basic.currency) &&
+    prevProps.latencyChartMode === nextProps.latencyChartMode
   );
 });
 
