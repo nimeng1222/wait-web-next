@@ -296,7 +296,153 @@ async function mockExecHistory(page: Page, tasks: Array<Record<string, unknown>>
   });
 }
 
+async function mockMonitoringBase(page: Page) {
+  await page.route('**/api/admin/monitoring/checks', async (route) => {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(envelope([])) });
+  });
+  await page.route('**/api/admin/monitoring/maintenance', async (route) => {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(envelope([])) });
+  });
+}
+
+function openAICheck(id: number, model: string) {
+  return {
+    id,
+    model,
+    enabled: true,
+    status: 'pending',
+    success: false,
+    latency_ms: 0,
+    message: '',
+    last_checked_at: null,
+  };
+}
+
 test.describe('wait-web-next smoke', () => {
+  test('hides API status from signed-out visitors', async ({ page }) => {
+    await mockPublicInfo(page);
+    await mockSession(page, { logged_in: false, username: 'Guest' });
+    await mockRpc(page);
+
+    await page.goto('/');
+
+    await expect(page.getByRole('button', { name: /API 状态|API Status/i })).toHaveCount(0);
+  });
+
+  test('shows the read-only API status dialog to signed-in users', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await mockPublicInfo(page);
+    await mockSession(page, { logged_in: true, username: 'admin' });
+    await mockRpc(page);
+    await page.route('**/api/admin/monitoring/openai/status', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(envelope({
+          generated_at: '2026-08-09T12:00:00Z',
+          relays: [{
+            id: 1,
+            name: 'Tokyo Relay',
+            enabled: true,
+            models: [{
+              ...openAICheck(11, 'gpt-4o-mini'),
+              status: 'healthy',
+              success: true,
+              latency_ms: 428,
+              message: 'API request succeeded',
+              last_checked_at: '2026-08-09T11:59:30Z',
+              last_http_status: 200,
+              availability_24h: 99.8,
+              availability_7d: 99.5,
+              p95_latency_24h: 620,
+              samples_24h: 288,
+              samples_7d: 2016,
+              recent_results: [{ checked_at: '2026-08-09T11:59:30Z', status: 'healthy', success: true, latency_ms: 428, http_status: 200 }],
+            }],
+          }],
+        })),
+      });
+    });
+
+    await page.goto('/');
+    await page.getByRole('button', { name: /API 状态|API Status/i }).click();
+
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('heading', { name: /API 状态|API Status/i })).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: 'Tokyo Relay', exact: true })).toBeVisible();
+    await expect(dialog.getByText('gpt-4o-mini').first()).toBeVisible();
+    await expect(dialog.getByText('99.8%')).toBeVisible();
+    await expect(dialog.getByText(/relay\.example|sk-super-secret/i)).toHaveCount(0);
+    await expect(dialog.getByText(/Base URL|API Key/i)).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  });
+
+  test('creates, edits, and deletes an OpenAI-compatible relay', async ({ page }) => {
+    await mockPublicInfo(page);
+    await mockSession(page, { logged_in: true, username: 'admin' });
+    await mockSiteSettings(page);
+    await mockRpc(page);
+    await mockMonitoringBase(page);
+
+    let relays: Array<Record<string, unknown>> = [];
+    const submitted: Array<Record<string, unknown>> = [];
+    await page.route(/\/api\/admin\/monitoring\/openai\/relays(?:\/.*)?$/, async (route) => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      if (request.method() === 'GET') {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(envelope(relays)) });
+        return;
+      }
+      const payload = request.postDataJSON() as Record<string, unknown>;
+      submitted.push(payload);
+      if (path.endsWith('/delete')) {
+        relays = [];
+      } else if (path.endsWith('/1')) {
+        const current = relays[0];
+        relays = [{ ...current, name: payload.name, base_url: payload.base_url, checks: current.checks }];
+      } else {
+        relays = [{
+          id: 1,
+          name: payload.name,
+          base_url: payload.base_url,
+          api_key_configured: true,
+          interval_seconds: payload.interval_seconds,
+          timeout_seconds: payload.timeout_seconds,
+          latency_threshold_ms: payload.latency_threshold_ms,
+          failure_threshold: payload.failure_threshold,
+          recovery_threshold: payload.recovery_threshold,
+          cooldown_seconds: payload.cooldown_seconds,
+          enabled: payload.enabled,
+          checks: (payload.models as string[]).map((model, index) => openAICheck(100 + index, model)),
+        }];
+      }
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(envelope(path.endsWith('/delete') || path.endsWith('/1') ? null : { id: 1 })) });
+    });
+
+    await page.goto('/admin/monitoring');
+    await page.getByRole('button', { name: /API 模型|API Models/i }).click();
+    await page.getByRole('button', { name: /新增中转站|Add Relay/i }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel(/中转站名称|Relay name/i).fill('Tokyo Relay');
+    await dialog.getByLabel('Base URL').fill('https://relay.example/v1');
+    await dialog.getByLabel(/^API Key$/i).fill('sk-super-secret');
+    await dialog.getByPlaceholder('gpt-4o-mini').fill('gpt-4o-mini');
+    await dialog.getByRole('button', { name: /保存|Save/i }).click();
+
+    await expect(page.getByText('Tokyo Relay')).toBeVisible();
+    expect(submitted[0]).toMatchObject({ name: 'Tokyo Relay', base_url: 'https://relay.example/v1', api_key: 'sk-super-secret', models: ['gpt-4o-mini'] });
+
+    await page.getByRole('button', { name: /编辑|Edit/i }).last().click();
+    await page.getByRole('dialog').getByLabel(/中转站名称|Relay name/i).fill('Tokyo Relay 2');
+    await page.getByRole('dialog').getByRole('button', { name: /保存|Save/i }).click();
+    await expect(page.getByText('Tokyo Relay 2')).toBeVisible();
+    expect(submitted[1]).toMatchObject({ name: 'Tokyo Relay 2', api_key: '' });
+
+    page.once('dialog', (confirmation) => confirmation.accept());
+    await page.getByRole('button', { name: /删除|Delete/i }).last().click();
+    await expect(page.getByText(/尚未配置 OpenAI 兼容中转站|No OpenAI-compatible relays/i)).toBeVisible();
+  });
+
   test('shows login card on private site and supports language toggle', async ({ page }) => {
     await mockPublicInfo(page, { private_site: true });
     await mockSession(page, { logged_in: false, username: 'Guest' });

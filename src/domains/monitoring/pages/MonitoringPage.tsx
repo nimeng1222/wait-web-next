@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { CalendarClock, Pencil, Play, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import { BrainCircuit, CalendarClock, Pencil, Play, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import {
   createCheck, createMaintenanceWindow, deleteCheck, deleteMaintenanceWindow, fetchChecks,
-  fetchMaintenanceWindows, runCheck, updateCheck, updateMaintenanceWindow,
+  fetchMaintenanceWindows, fetchOpenAIRelays, runCheck, updateCheck, updateMaintenanceWindow,
 } from "../api";
-import type { MaintenanceWindow, MaintenanceWindowInput, SyntheticCheck, SyntheticCheckInput } from "../types";
+import type { MaintenanceWindow, MaintenanceWindowInput, OpenAIRelay, SyntheticCheck, SyntheticCheckInput } from "../types";
 import { useLang } from "@/shared/i18n/LangProvider";
 import { AlertBanner } from "@/shared/ui/AlertBanner";
 import { Badge } from "@/shared/ui/Badge";
@@ -14,6 +14,7 @@ import { EmptyState } from "@/shared/ui/EmptyState";
 import { LoadingView } from "@/shared/ui/LoadingView";
 import { ResponsiveDialog } from "@/shared/ui/ResponsiveDialog";
 import { useNodeDirectory } from "@/domains/home/hooks/useHomeNodes";
+import { OpenAIModelMonitoring } from "../components/OpenAIModelMonitoring";
 
 const fieldClass = "h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
@@ -42,12 +43,17 @@ function numberValue(raw: string, fallback: number) {
   return Number.isFinite(value) ? value : fallback;
 }
 
+function buildOpenAITargets(relays: OpenAIRelay[]) {
+  return relays.flatMap((relay) => relay.checks.map((check) => ({ id: check.id, name: `${relay.name} / ${check.model}` })));
+}
+
 export function MonitoringPage() {
   const { t, lang } = useLang();
   const { nodes } = useNodeDirectory();
-  const [tab, setTab] = useState<"checks" | "maintenance">("checks");
+  const [tab, setTab] = useState<"checks" | "openai" | "maintenance">("checks");
   const [checks, setChecks] = useState<SyntheticCheck[]>([]);
   const [windows, setWindows] = useState<MaintenanceWindow[]>([]);
+  const [openAITargets, setOpenAITargets] = useState<Array<{ id: number; name: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [busyID, setBusyID] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -63,9 +69,10 @@ export function MonitoringPage() {
     setLoading(true);
     setError(null);
     try {
-      const [nextChecks, nextWindows] = await Promise.all([fetchChecks(), fetchMaintenanceWindows()]);
+      const [nextChecks, nextWindows, nextRelays] = await Promise.all([fetchChecks(), fetchMaintenanceWindows(), fetchOpenAIRelays()]);
       setChecks(nextChecks);
       setWindows(nextWindows);
+      setOpenAITargets(buildOpenAITargets(nextRelays));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("monitoring.loadError"));
     } finally {
@@ -164,18 +171,21 @@ export function MonitoringPage() {
     return <LoadingView title={t("monitoring.loadingTitle")} description={t("monitoring.loadingDesc")} />;
   }
 
+  const maintenanceTargets = [...checks.map((check) => ({ id: check.id, name: check.name })), ...openAITargets];
+
   return (
     <div className="grid gap-6">
       <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
         <CardHeader className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div><div className="text-sm font-medium text-primary">{t("monitoring.section")}</div><CardTitle className="mt-2 text-3xl">{t("monitoring.title")}</CardTitle><CardDescription className="mt-2">{t("monitoring.description")}</CardDescription></div>
-          <div className="flex flex-wrap gap-2">
+          {tab !== "openai" ? <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" onClick={() => void reload()} disabled={loading}><RefreshCw className={loading ? "animate-spin" : ""} />{t("monitoring.refresh")}</Button>
             <Button type="button" onClick={() => tab === "checks" ? openCheck() : openWindow()}><Plus />{tab === "checks" ? t("monitoring.addCheck") : t("monitoring.addWindow")}</Button>
-          </div>
+          </div> : null}
         </CardHeader>
         <CardContent className="flex flex-wrap items-center gap-2">
           <Button type="button" size="sm" variant={tab === "checks" ? "default" : "outline"} onClick={() => setTab("checks")}>{t("monitoring.tabChecks")} {checks.length}</Button>
+          <Button type="button" size="sm" variant={tab === "openai" ? "default" : "outline"} onClick={() => setTab("openai")}><BrainCircuit />{t("monitoring.tabOpenAI")}</Button>
           <Button type="button" size="sm" variant={tab === "maintenance" ? "default" : "outline"} onClick={() => setTab("maintenance")}><CalendarClock />{t("monitoring.tabMaintenance")} {windows.length}</Button>
         </CardContent>
       </Card>
@@ -204,6 +214,8 @@ export function MonitoringPage() {
           ))}
           {checks.length === 0 ? <EmptyState>{t("monitoring.emptyChecks")}</EmptyState> : null}
         </div>
+      ) : tab === "openai" ? (
+        <OpenAIModelMonitoring onChanged={(nextRelays) => setOpenAITargets(buildOpenAITargets(nextRelays))} />
       ) : (
         <div className="grid gap-3">
           {windows.map((window) => {
@@ -239,7 +251,7 @@ export function MonitoringPage() {
         <div className="max-h-[92vh] overflow-y-auto p-5 sm:p-6">
           <div className="flex items-start justify-between gap-4"><div><h2 id="window-dialog-title" className="text-xl font-semibold">{editingWindow ? t("monitoring.editWindow") : t("monitoring.newWindow")}</h2><p className="mt-1 text-sm text-muted-foreground">{t("monitoring.windowDialogDesc")}</p></div><Button type="button" size="icon" variant="ghost" aria-label={t("monitoring.close")} onClick={() => setWindowDialog(false)}><X /></Button></div>
           <div className="mt-5 grid gap-4 sm:grid-cols-2"><Field label={t("monitoring.fieldName")}><input className={fieldClass} value={windowForm.name} onChange={(e) => setWindowForm({ ...windowForm, name: e.target.value })} /></Field><label className="flex items-center gap-3 self-end py-2 text-sm font-medium"><input type="checkbox" className="h-4 w-4" checked={windowForm.enabled} onChange={(e) => setWindowForm({ ...windowForm, enabled: e.target.checked })} />{t("monitoring.enabled")}</label><Field label={t("monitoring.windowStart")}><input className={fieldClass} type="datetime-local" value={windowForm.starts_at} onChange={(e) => setWindowForm({ ...windowForm, starts_at: e.target.value })} /></Field><Field label={t("monitoring.windowEnd")}><input className={fieldClass} type="datetime-local" value={windowForm.ends_at} onChange={(e) => setWindowForm({ ...windowForm, ends_at: e.target.value })} /></Field></div>
-          <div className="mt-5"><div className="text-sm font-medium">{t("monitoring.windowScope")}</div><p className="mt-1 text-xs text-muted-foreground">{t("monitoring.windowScopeDesc")}</p><div className="mt-4 text-xs font-semibold uppercase text-muted-foreground">{t("monitoring.windowCheckScope")}</div><div className="mt-2 grid max-h-44 gap-2 overflow-y-auto sm:grid-cols-2">{checks.map((check) => <label key={check.id} className="flex items-center gap-3 rounded-md border border-border/60 px-3 py-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={windowForm.check_ids.includes(String(check.id))} onChange={(e) => setWindowForm({ ...windowForm, check_ids: e.target.checked ? [...windowForm.check_ids, String(check.id)] : windowForm.check_ids.filter((id) => id !== String(check.id)) })} /><span className="min-w-0 truncate">{check.name}</span></label>)}</div><div className="mt-4 text-xs font-semibold uppercase text-muted-foreground">{t("monitoring.windowNodeScope")}</div><div className="mt-2 grid max-h-44 gap-2 overflow-y-auto sm:grid-cols-2">{nodes.map((node) => <label key={node.uuid} className="flex items-center gap-3 rounded-md border border-border/60 px-3 py-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={windowForm.node_uuids.includes(node.uuid)} onChange={(e) => setWindowForm({ ...windowForm, node_uuids: e.target.checked ? [...windowForm.node_uuids, node.uuid] : windowForm.node_uuids.filter((uuid) => uuid !== node.uuid) })} /><span className="min-w-0 truncate">{node.name || node.uuid}</span></label>)}</div></div>
+          <div className="mt-5"><div className="text-sm font-medium">{t("monitoring.windowScope")}</div><p className="mt-1 text-xs text-muted-foreground">{t("monitoring.windowScopeDesc")}</p><div className="mt-4 text-xs font-semibold uppercase text-muted-foreground">{t("monitoring.windowCheckScope")}</div><div className="mt-2 grid max-h-44 gap-2 overflow-y-auto sm:grid-cols-2">{maintenanceTargets.map((check) => <label key={check.id} className="flex items-center gap-3 rounded-md border border-border/60 px-3 py-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={windowForm.check_ids.includes(String(check.id))} onChange={(e) => setWindowForm({ ...windowForm, check_ids: e.target.checked ? [...windowForm.check_ids, String(check.id)] : windowForm.check_ids.filter((id) => id !== String(check.id)) })} /><span className="min-w-0 truncate">{check.name}</span></label>)}</div><div className="mt-4 text-xs font-semibold uppercase text-muted-foreground">{t("monitoring.windowNodeScope")}</div><div className="mt-2 grid max-h-44 gap-2 overflow-y-auto sm:grid-cols-2">{nodes.map((node) => <label key={node.uuid} className="flex items-center gap-3 rounded-md border border-border/60 px-3 py-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={windowForm.node_uuids.includes(node.uuid)} onChange={(e) => setWindowForm({ ...windowForm, node_uuids: e.target.checked ? [...windowForm.node_uuids, node.uuid] : windowForm.node_uuids.filter((uuid) => uuid !== node.uuid) })} /><span className="min-w-0 truncate">{node.name || node.uuid}</span></label>)}</div></div>
           <div className="mt-6 flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setWindowDialog(false)}>{t("monitoring.cancel")}</Button><Button type="button" disabled={busyID !== null || !windowForm.name.trim() || !windowForm.starts_at || !windowForm.ends_at} onClick={() => void saveWindow()}>{t("monitoring.save")}</Button></div>
         </div>
       </ResponsiveDialog>

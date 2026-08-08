@@ -7,10 +7,22 @@ import {
   expectString,
   requestEnvelope,
 } from "@/shared/utils/http";
-import type { Incident, IncidentStatus, MaintenanceWindow, MaintenanceWindowInput, SyntheticCheck, SyntheticCheckInput } from "./types";
+import type {
+  Incident, IncidentStatus, MaintenanceWindow, MaintenanceWindowInput, OpenAICheck, OpenAIModelStatus,
+  OpenAIModelStatusView, OpenAIRelay, OpenAIRelayInput, OpenAIResult, OpenAIStatusResponse,
+  SyntheticCheck, SyntheticCheckInput,
+} from "./types";
 
 function nullableString(value: unknown) {
   return value === null || value === undefined ? null : expectString(value);
+}
+
+function nullableNumber(value: unknown) {
+  return value === null || value === undefined ? null : expectNumber(value);
+}
+
+function optionalNumber(value: unknown) {
+  return value === null || value === undefined ? 0 : expectNumber(value);
 }
 
 function stringArray(value: unknown) {
@@ -66,6 +78,71 @@ function parseWindow(value: unknown): MaintenanceWindow {
   };
 }
 
+const openAIStatuses = [
+  "healthy", "slow", "rate_limited", "auth_error", "model_unavailable", "service_error",
+  "timeout", "invalid_response", "network_error", "disabled", "pending",
+] as const;
+
+function parseOpenAIStatus(value: unknown): OpenAIModelStatus {
+  const status = expectString(value);
+  if (!openAIStatuses.includes(status as OpenAIModelStatus)) throw new Error("Invalid OpenAI model status");
+  return status as OpenAIModelStatus;
+}
+
+function parseOpenAICheck(value: unknown): OpenAICheck {
+  const row = expectRecord(value);
+  return {
+    id: expectNumber(row.id), model: expectString(row.model), enabled: expectBoolean(row.enabled),
+    status: parseOpenAIStatus(row.status), success: expectBoolean(row.success), latency_ms: expectNumber(row.latency_ms),
+    message: expectString(row.message), last_checked_at: nullableString(row.last_checked_at),
+    last_http_status: optionalNumber(row.last_http_status),
+  };
+}
+
+function parseOpenAIRelay(value: unknown): OpenAIRelay {
+  const row = expectRecord(value);
+  return {
+    id: expectNumber(row.id), name: expectString(row.name), base_url: expectString(row.base_url),
+    api_key_configured: expectBoolean(row.api_key_configured), interval_seconds: expectNumber(row.interval_seconds),
+    timeout_seconds: expectNumber(row.timeout_seconds), latency_threshold_ms: expectNumber(row.latency_threshold_ms),
+    failure_threshold: expectNumber(row.failure_threshold), recovery_threshold: expectNumber(row.recovery_threshold),
+    cooldown_seconds: expectNumber(row.cooldown_seconds), enabled: expectBoolean(row.enabled),
+    checks: expectArray(row.checks).map(parseOpenAICheck),
+  };
+}
+
+function parseOpenAIResult(value: unknown): OpenAIResult {
+  const row = expectRecord(value);
+  return {
+    checked_at: expectString(row.checked_at), status: parseOpenAIStatus(row.status), success: expectBoolean(row.success),
+    latency_ms: expectNumber(row.latency_ms), http_status: optionalNumber(row.http_status),
+  };
+}
+
+function parseOpenAIModelStatusView(value: unknown): OpenAIModelStatusView {
+  const row = expectRecord(value);
+  return {
+    ...parseOpenAICheck(row), availability_24h: nullableNumber(row.availability_24h),
+    availability_7d: nullableNumber(row.availability_7d), p95_latency_24h: nullableNumber(row.p95_latency_24h),
+    samples_24h: expectNumber(row.samples_24h), samples_7d: expectNumber(row.samples_7d),
+    recent_results: expectArray(row.recent_results).map(parseOpenAIResult),
+  };
+}
+
+function parseOpenAIStatusResponse(value: unknown): OpenAIStatusResponse {
+  const row = expectRecord(value);
+  return {
+    generated_at: expectString(row.generated_at),
+    relays: expectArray(row.relays).map((relayValue) => {
+      const relay = expectRecord(relayValue);
+      return {
+        id: expectNumber(relay.id), name: expectString(relay.name), enabled: expectBoolean(relay.enabled),
+        models: expectArray(relay.models).map(parseOpenAIModelStatusView),
+      };
+    }),
+  };
+}
+
 export async function fetchChecks() {
   const response = await requestEnvelope("/api/admin/monitoring/checks", {}, (value) => expectArray(value).map(parseCheck));
   return response.data;
@@ -111,4 +188,26 @@ export async function updateMaintenanceWindow(id: number, input: MaintenanceWind
 
 export async function deleteMaintenanceWindow(id: number) {
   await requestEnvelope("/api/admin/monitoring/maintenance/" + id + "/delete", asJsonRequest({}, { method: "POST" }), acceptResponse);
+}
+
+export async function fetchOpenAIRelays() {
+  const response = await requestEnvelope("/api/admin/monitoring/openai/relays", {}, (value) => expectArray(value).map(parseOpenAIRelay));
+  return response.data;
+}
+
+export async function createOpenAIRelay(input: OpenAIRelayInput) {
+  await requestEnvelope("/api/admin/monitoring/openai/relays", asJsonRequest(input, { method: "POST" }), acceptResponse);
+}
+
+export async function updateOpenAIRelay(id: number, input: OpenAIRelayInput) {
+  await requestEnvelope(`/api/admin/monitoring/openai/relays/${id}`, asJsonRequest(input, { method: "POST" }), acceptResponse);
+}
+
+export async function deleteOpenAIRelay(id: number) {
+  await requestEnvelope(`/api/admin/monitoring/openai/relays/${id}/delete`, asJsonRequest({}, { method: "POST" }), acceptResponse);
+}
+
+export async function fetchOpenAIStatus() {
+  const response = await requestEnvelope("/api/admin/monitoring/openai/status", {}, parseOpenAIStatusResponse);
+  return response.data;
 }

@@ -1,5 +1,17 @@
 export type CheckType = "http" | "tcp" | "dns" | "tls";
 export type IncidentStatus = "open" | "acknowledged" | "resolved";
+export type OpenAIModelStatus =
+  | "healthy"
+  | "slow"
+  | "rate_limited"
+  | "auth_error"
+  | "model_unavailable"
+  | "service_error"
+  | "timeout"
+  | "invalid_response"
+  | "network_error"
+  | "disabled"
+  | "pending";
 
 export interface SyntheticCheck {
   id: number;
@@ -59,3 +71,73 @@ export interface MaintenanceWindow {
 }
 
 export type MaintenanceWindowInput = Omit<MaintenanceWindow, "id">;
+
+export interface OpenAICheck {
+  id: number;
+  model: string;
+  enabled: boolean;
+  status: OpenAIModelStatus;
+  success: boolean;
+  latency_ms: number;
+  message: string;
+  last_checked_at: string | null;
+  last_http_status: number;
+}
+
+export interface OpenAIRelay {
+  id: number;
+  name: string;
+  base_url: string;
+  api_key_configured: boolean;
+  interval_seconds: number;
+  timeout_seconds: number;
+  latency_threshold_ms: number;
+  failure_threshold: number;
+  recovery_threshold: number;
+  cooldown_seconds: number;
+  enabled: boolean;
+  checks: OpenAICheck[];
+}
+
+export interface OpenAIRelayInput {
+  name: string;
+  base_url: string;
+  api_key: string;
+  models: string[];
+  interval_seconds: number;
+  timeout_seconds: number;
+  latency_threshold_ms: number;
+  failure_threshold: number;
+  recovery_threshold: number;
+  cooldown_seconds: number;
+  enabled: boolean;
+}
+
+export interface OpenAIResult {
+  checked_at: string;
+  status: OpenAIModelStatus;
+  success: boolean;
+  latency_ms: number;
+  http_status: number;
+}
+
+export interface OpenAIModelStatusView extends OpenAICheck {
+  availability_24h: number | null;
+  availability_7d: number | null;
+  p95_latency_24h: number | null;
+  samples_24h: number;
+  samples_7d: number;
+  recent_results: OpenAIResult[];
+}
+
+export interface OpenAIRelayStatus {
+  id: number;
+  name: string;
+  enabled: boolean;
+  models: OpenAIModelStatusView[];
+}
+
+export interface OpenAIStatusResponse {
+  generated_at: string;
+  relays: OpenAIRelayStatus[];
+}
