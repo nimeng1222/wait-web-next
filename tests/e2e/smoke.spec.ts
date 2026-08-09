@@ -399,7 +399,7 @@ test.describe('wait-web-next smoke', () => {
         relays = [];
       } else if (path.endsWith('/1')) {
         const current = relays[0];
-        relays = [{ ...current, name: payload.name, base_url: payload.base_url, checks: current.checks }];
+        relays = [{ ...current, name: payload.name, base_url: payload.base_url, notification_enabled: payload.notification_enabled, checks: current.checks }];
       } else {
         relays = [{
           id: 1,
@@ -412,6 +412,7 @@ test.describe('wait-web-next smoke', () => {
           failure_threshold: payload.failure_threshold,
           recovery_threshold: payload.recovery_threshold,
           cooldown_seconds: payload.cooldown_seconds,
+          notification_enabled: payload.notification_enabled,
           enabled: payload.enabled,
           checks: (payload.models as string[]).map((model, index) => openAICheck(100 + index, model)),
         }];
@@ -430,13 +431,15 @@ test.describe('wait-web-next smoke', () => {
     await dialog.getByRole('button', { name: /保存|Save/i }).click();
 
     await expect(page.getByText('Tokyo Relay')).toBeVisible();
-    expect(submitted[0]).toMatchObject({ name: 'Tokyo Relay', base_url: 'https://relay.example/v1', api_key: 'sk-super-secret', models: ['gpt-4o-mini'] });
+    expect(submitted[0]).toMatchObject({ name: 'Tokyo Relay', base_url: 'https://relay.example/v1', api_key: 'sk-super-secret', models: ['gpt-4o-mini'], notification_enabled: true });
 
     await page.getByRole('button', { name: /编辑|Edit/i }).last().click();
-    await page.getByRole('dialog').getByLabel(/中转站名称|Relay name/i).fill('Tokyo Relay 2');
-    await page.getByRole('dialog').getByRole('button', { name: /保存|Save/i }).click();
+    const editDialog = page.getByRole('dialog');
+    await editDialog.getByLabel(/中转站名称|Relay name/i).fill('Tokyo Relay 2');
+    await editDialog.getByLabel(/发送通知|Send notifications/i).uncheck();
+    await editDialog.getByRole('button', { name: /保存|Save/i }).click();
     await expect(page.getByText('Tokyo Relay 2')).toBeVisible();
-    expect(submitted[1]).toMatchObject({ name: 'Tokyo Relay 2', api_key: '' });
+    expect(submitted[1]).toMatchObject({ name: 'Tokyo Relay 2', api_key: '', notification_enabled: false });
 
     page.once('dialog', (confirmation) => confirmation.accept());
     await page.getByRole('button', { name: /删除|Delete/i }).last().click();
@@ -670,5 +673,81 @@ test.describe('wait-web-next smoke', () => {
 
     await page.getByText('Beta Node').first().click();
     await expect(page.getByText('Beta public detail note')).toBeVisible();
+  });
+
+  test('keeps the shared network quality chart usable on mobile', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await mockPublicInfo(page);
+    await mockSession(page, { logged_in: true, username: 'admin' });
+    await mockRpc(page, {
+      'common:getNodes': { [adminClients[0].uuid]: rpcNodeDirectory[adminClients[0].uuid] },
+      'common:getNodesLatestStatus': {
+        [adminClients[0].uuid]: {
+          client: adminClients[0].uuid,
+          online: true,
+          cpu: 12,
+          ram: 2 * 1024 ** 3,
+          disk: 30 * 1024 ** 3,
+          net_in: 1024,
+          net_out: 2048,
+          net_total_in: 1024 ** 3,
+          net_total_out: 2 * 1024 ** 3,
+          uptime: 3600,
+          process: 42,
+          time: '2026-08-08T13:30:00Z',
+        },
+      },
+    });
+    await page.route('**/api/records/ping*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(envelope({
+          tasks: [
+            { id: 1, name: '中国电信', interval: 60, avg: 42, loss: 0 },
+            { id: 2, name: '中国联通', interval: 60, avg: 68, loss: 1.2 },
+            { id: 3, name: '中国移动', interval: 60, avg: 91, loss: 6 },
+          ],
+          records: [
+            { task_id: 1, time: '2026-08-08T13:00:00Z', value: 40 },
+            { task_id: 1, time: '2026-08-08T13:30:00Z', value: 42 },
+            { task_id: 2, time: '2026-08-08T13:00:00Z', value: 65 },
+            { task_id: 2, time: '2026-08-08T13:30:00Z', value: 68 },
+            { task_id: 3, time: '2026-08-08T13:00:00Z', value: 88 },
+            { task_id: 3, time: '2026-08-08T13:15:00Z', value: -1 },
+            { task_id: 3, time: '2026-08-08T13:30:00Z', value: 91 },
+          ],
+        })),
+      });
+    });
+
+    await page.goto('/');
+    await page.getByRole('button', { name: /网络质量监控|Network quality/i }).first().click();
+
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: /共图|Compare/i }).click();
+    const chart = dialog.getByRole('img', { name: /Ping 延迟图表|Ping latency chart/i });
+    await expect(chart).toBeVisible();
+    await expect(dialog.getByText('6.00%').first()).toBeVisible();
+    await expect(dialog.getByText('1.20%').first()).toBeVisible();
+
+    const sizing = await chart.evaluate((element) => {
+      const parent = element.parentElement;
+      const viewBoxWidth = Number(element.getAttribute('viewBox')?.split(/\s+/)[2] ?? 0);
+      return {
+        chartWidth: element.getBoundingClientRect().width,
+        parentWidth: parent?.getBoundingClientRect().width ?? 0,
+        parentScrollWidth: parent?.scrollWidth ?? 0,
+        parentClientWidth: parent?.clientWidth ?? 0,
+        viewBoxWidth,
+        documentOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      };
+    });
+
+    expect(sizing.chartWidth).toBeLessThanOrEqual(sizing.parentWidth + 1);
+    expect(sizing.parentScrollWidth).toBeLessThanOrEqual(sizing.parentClientWidth);
+    expect(sizing.viewBoxWidth).toBeLessThan(500);
+    expect(sizing.documentOverflow).toBe(false);
+    await expect(dialog.locator('[aria-live="polite"]')).toBeVisible();
   });
 });

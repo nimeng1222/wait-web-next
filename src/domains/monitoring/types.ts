@@ -28,6 +28,7 @@ export interface SyntheticCheck {
   failure_threshold: number;
   recovery_threshold: number;
   cooldown_seconds: number;
+  notification_enabled: boolean;
   enabled: boolean;
   consecutive_failures: number;
   consecutive_successes: number;
@@ -95,6 +96,7 @@ export interface OpenAIRelay {
   failure_threshold: number;
   recovery_threshold: number;
   cooldown_seconds: number;
+  notification_enabled: boolean;
   enabled: boolean;
   checks: OpenAICheck[];
 }
@@ -110,6 +112,7 @@ export interface OpenAIRelayInput {
   failure_threshold: number;
   recovery_threshold: number;
   cooldown_seconds: number;
+  notification_enabled: boolean;
   enabled: boolean;
 }
 

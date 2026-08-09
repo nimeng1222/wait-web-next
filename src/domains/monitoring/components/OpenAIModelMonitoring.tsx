@@ -14,7 +14,7 @@ import { ResponsiveDialog } from "@/shared/ui/ResponsiveDialog";
 const fieldClass = "h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 function emptyRelay(): OpenAIRelayInput {
-  return { name: "", base_url: "", api_key: "", models: [""], interval_seconds: 300, timeout_seconds: 30, latency_threshold_ms: 2000, failure_threshold: 3, recovery_threshold: 2, cooldown_seconds: 1800, enabled: true };
+  return { name: "", base_url: "", api_key: "", models: [""], interval_seconds: 300, timeout_seconds: 30, latency_threshold_ms: 2000, failure_threshold: 3, recovery_threshold: 2, cooldown_seconds: 1800, notification_enabled: true, enabled: true };
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -57,7 +57,8 @@ export function OpenAIModelMonitoring({ onChanged }: { onChanged?: (relays: Open
       name: relay.name, base_url: relay.base_url, api_key: "", models: relay.checks.map((check) => check.model),
       interval_seconds: relay.interval_seconds, timeout_seconds: relay.timeout_seconds,
       latency_threshold_ms: relay.latency_threshold_ms, failure_threshold: relay.failure_threshold,
-      recovery_threshold: relay.recovery_threshold, cooldown_seconds: relay.cooldown_seconds, enabled: relay.enabled,
+      recovery_threshold: relay.recovery_threshold, cooldown_seconds: relay.cooldown_seconds,
+      notification_enabled: relay.notification_enabled, enabled: relay.enabled,
     } : emptyRelay());
     setDialog(true);
   }
@@ -121,7 +122,7 @@ export function OpenAIModelMonitoring({ onChanged }: { onChanged?: (relays: Open
           <CardContent className="p-0">
             <div className="flex flex-col gap-3 border-b border-border/60 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
               <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2"><h2 className="font-semibold">{relay.name}</h2><Badge variant="outline">{relay.enabled ? t("monitoring.enabled") : t("monitoring.disabled")}</Badge>{relay.api_key_configured ? <KeyRound className="h-3.5 w-3.5 text-muted-foreground" aria-label={t("monitoring.openai.keyConfigured")} /> : null}</div>
+                <div className="flex flex-wrap items-center gap-2"><h2 className="font-semibold">{relay.name}</h2><Badge variant="outline">{relay.enabled ? t("monitoring.enabled") : t("monitoring.disabled")}</Badge><Badge variant="outline">{relay.notification_enabled ? t("monitoring.notificationsEnabled") : t("monitoring.notificationsDisabled")}</Badge>{relay.api_key_configured ? <KeyRound className="h-3.5 w-3.5 text-muted-foreground" aria-label={t("monitoring.openai.keyConfigured")} /> : null}</div>
                 <div className="mt-1 truncate text-xs text-muted-foreground">{relay.base_url}</div>
               </div>
               <div className="flex shrink-0 gap-2">
@@ -152,6 +153,7 @@ export function OpenAIModelMonitoring({ onChanged }: { onChanged?: (relays: Open
             <Field label={t("monitoring.openai.baseUrl")}><input className={fieldClass} type="url" placeholder="https://relay.example.com/v1" value={form.base_url} onChange={(event) => setForm({ ...form, base_url: event.target.value })} /></Field>
             <Field label={editing ? t("monitoring.openai.apiKeyOptional") : t("monitoring.openai.apiKey")}><input className={fieldClass} type="password" autoComplete="new-password" value={form.api_key} onChange={(event) => setForm({ ...form, api_key: event.target.value })} /></Field>
             <label className="flex items-center gap-3 self-end py-2 text-sm font-medium"><input type="checkbox" className="h-4 w-4" checked={form.enabled} onChange={(event) => setForm({ ...form, enabled: event.target.checked })} />{t("monitoring.enabled")}</label>
+            <label className="flex items-center gap-3 self-end py-2 text-sm font-medium"><input type="checkbox" className="h-4 w-4" checked={form.notification_enabled} onChange={(event) => setForm({ ...form, notification_enabled: event.target.checked })} />{t("monitoring.fieldNotificationEnabled")}</label>
           </div>
           <div className="mt-5">
             <div className="mb-2 text-sm font-medium text-muted-foreground">{t("monitoring.openai.models")}</div>

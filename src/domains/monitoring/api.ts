@@ -25,6 +25,10 @@ function optionalNumber(value: unknown) {
   return value === null || value === undefined ? 0 : expectNumber(value);
 }
 
+function optionalBoolean(value: unknown, fallback: boolean) {
+  return value === null || value === undefined ? fallback : expectBoolean(value);
+}
+
 function stringArray(value: unknown) {
   if (value === null || value === undefined) return [];
   return expectArray(value).map((item) => expectString(item));
@@ -47,7 +51,8 @@ function parseCheck(value: unknown): SyntheticCheck {
     dns_record_type: dnsRecordType as SyntheticCheck["dns_record_type"], tls_warn_days: expectNumber(row.tls_warn_days),
     interval_seconds: expectNumber(row.interval_seconds), timeout_seconds: expectNumber(row.timeout_seconds),
     failure_threshold: expectNumber(row.failure_threshold), recovery_threshold: expectNumber(row.recovery_threshold),
-    cooldown_seconds: expectNumber(row.cooldown_seconds), enabled: expectBoolean(row.enabled),
+    cooldown_seconds: expectNumber(row.cooldown_seconds), notification_enabled: optionalBoolean(row.notification_enabled, true),
+    enabled: expectBoolean(row.enabled),
     consecutive_failures: expectNumber(row.consecutive_failures), consecutive_successes: expectNumber(row.consecutive_successes),
     last_success: expectBoolean(row.last_success), last_latency_ms: expectNumber(row.last_latency_ms),
     last_message: expectString(row.last_message), last_checked_at: nullableString(row.last_checked_at),
@@ -106,7 +111,8 @@ function parseOpenAIRelay(value: unknown): OpenAIRelay {
     api_key_configured: expectBoolean(row.api_key_configured), interval_seconds: expectNumber(row.interval_seconds),
     timeout_seconds: expectNumber(row.timeout_seconds), latency_threshold_ms: expectNumber(row.latency_threshold_ms),
     failure_threshold: expectNumber(row.failure_threshold), recovery_threshold: expectNumber(row.recovery_threshold),
-    cooldown_seconds: expectNumber(row.cooldown_seconds), enabled: expectBoolean(row.enabled),
+    cooldown_seconds: expectNumber(row.cooldown_seconds), notification_enabled: optionalBoolean(row.notification_enabled, true),
+    enabled: expectBoolean(row.enabled),
     checks: expectArray(row.checks).map(parseOpenAICheck),
   };
 }

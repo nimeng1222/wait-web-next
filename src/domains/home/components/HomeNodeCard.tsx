@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { Activity, ArrowUpRight, Cpu, HardDrive, Network, X } from "lucide-react";
 
@@ -47,36 +47,7 @@ type HomeNodeCardProps = {
   rates?: RateMap;
 };
 
-type ChartPoint = {
-  time: number;
-  label: string;
-  value: number;
-};
-
-type ChartSeries = {
-  id: number;
-  name: string;
-  color: string;
-  points: ChartPoint[];
-  summary: PingTaskSummary;
-};
-
-type HoveredChartSeriesPoint = {
-  seriesId: number;
-  seriesName: string;
-  color: string;
-  point: ChartPoint;
-  x: number;
-  y: number;
-};
-
-type HoveredChartGroup = {
-  anchorTime: number;
-  anchorX: number;
-  points: HoveredChartSeriesPoint[];
-};
-
-const PING_COLORS = ["#2563eb", "#ef4444", "#f59e0b", "#a855f7", "#14b8a6", "#ec4899"];
+const PING_DOT_CLASSES = ["bg-blue-500", "bg-rose-500", "bg-emerald-500"] as const;
 
 function getBillingCycleLabel(billingCycle: number, t: (key: string) => string): string {
   if (billingCycle === -1) return t("home.card.billingCycle.onetime");
@@ -153,21 +124,18 @@ function formatLoss(value?: number) {
   return `${value.toFixed(2)}%`;
 }
 
-function formatTimeLabel(value: number) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleTimeString("zh-CN", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+function getLossValueClass(value?: number) {
+  if (typeof value !== "number" || !Number.isFinite(value)) return "text-muted-foreground";
+  if (value >= 5) return "text-red-600 dark:text-red-400";
+  if (value >= 1) return "text-amber-600 dark:text-amber-400";
+  return "text-emerald-600 dark:text-emerald-400";
 }
 
-function roundChartMax(value: number) {
-  if (!Number.isFinite(value) || value <= 0) return 10;
-  if (value <= 10) return 10;
-  if (value <= 50) return Math.ceil(value / 10) * 10;
-  if (value <= 100) return Math.ceil(value / 20) * 20;
-  return Math.ceil(value / 50) * 50;
+function getLossCardClass(value?: number) {
+  if (typeof value !== "number" || !Number.isFinite(value)) return "";
+  if (value >= 5) return "border-red-500/35 bg-red-500/[0.04]";
+  if (value >= 1) return "border-amber-500/30 bg-amber-500/[0.03]";
+  return "";
 }
 
 function MetricBlock({
@@ -213,7 +181,6 @@ function NetworkQualityModal({ nodeUuid, nodeName, onClose }: { nodeUuid: string
   const [tasks, setTasks] = useState<PingTaskSummary[]>([]);
   const [records, setRecords] = useState<PingRecord[]>([]);
   const [storedChartMode, setStoredChartMode] = useLocalStorageState("home:latency-chart-mode", "tracks");
-  const [hoveredGroup, setHoveredGroup] = useState<HoveredChartGroup | null>(null);
   const chartMode = isLatencyChartMode(storedChartMode) ? storedChartMode : "tracks";
 
   useEffect(() => {
@@ -267,193 +234,7 @@ function NetworkQualityModal({ nodeUuid, nodeName, onClose }: { nodeUuid: string
     };
   }, [hours, nodeUuid, t]);
 
-  const chartSeries = useMemo<ChartSeries[]>(() => {
-    const recordMap = new Map<number, ChartPoint[]>();
-
-    records.forEach((record) => {
-      if (record.value < 0) return;
-      const time = new Date(record.time).getTime();
-      if (!Number.isFinite(time)) return;
-
-      const points = recordMap.get(record.task_id) ?? [];
-      points.push({
-        time,
-        label: record.time,
-        value: record.value,
-      });
-      recordMap.set(record.task_id, points);
-    });
-
-    return tasks.map((task, index) => ({
-      id: task.id,
-      name: task.name,
-      color: PING_COLORS[index % PING_COLORS.length],
-      summary: task,
-      points: (recordMap.get(task.id) ?? []).sort((a, b) => a.time - b.time),
-    }));
-  }, [records, tasks]);
-
-  const chartMeta = useMemo(() => {
-    const selectedIds = new Set(buildLatencySeries(tasks, records, 3).map((series) => series.id));
-    const validSeries = chartSeries.filter((series) => series.points.length > 0 && selectedIds.has(series.id));
-    const allPoints = validSeries.flatMap((series) => series.points);
-    if (allPoints.length === 0) {
-      return null;
-    }
-
-    const minTime = Math.min(...allPoints.map((point) => point.time));
-    const maxTime = Math.max(...allPoints.map((point) => point.time));
-    const maxValue = roundChartMax(Math.max(...allPoints.map((point) => point.value)));
-
-    return {
-      series: validSeries,
-      minTime,
-      maxTime,
-      maxValue,
-    };
-  }, [chartSeries, records, tasks]);
-
-  const timeTicks = useMemo(() => {
-    if (!chartMeta) {
-      return [] as Array<{ value: number; label: string }>;
-    }
-
-    if (chartMeta.maxTime === chartMeta.minTime) {
-      return [{ value: chartMeta.minTime, label: formatTimeLabel(chartMeta.minTime) }];
-    }
-
-    return Array.from({ length: 5 }, (_, index) => {
-      const value = chartMeta.minTime + ((chartMeta.maxTime - chartMeta.minTime) * index) / 4;
-      return {
-        value,
-        label: formatTimeLabel(value),
-      };
-    });
-  }, [chartMeta]);
-
-  const yTicks = useMemo(() => {
-    if (!chartMeta) {
-      return [] as number[];
-    }
-
-    return Array.from({ length: 5 }, (_, index) => (chartMeta.maxValue * (4 - index)) / 4);
-  }, [chartMeta]);
-
-  const chartLayout = {
-    width: 900,
-    height: 280,
-    left: 56,
-    right: 16,
-    top: 12,
-    bottom: 28,
-  };
-  const plotWidth = chartLayout.width - chartLayout.left - chartLayout.right;
-  const plotHeight = chartLayout.height - chartLayout.top - chartLayout.bottom;
-
-  const getChartX = (time: number) => {
-    if (!chartMeta) {
-      return chartLayout.left;
-    }
-    if (chartMeta.maxTime === chartMeta.minTime) {
-      return chartLayout.left + plotWidth / 2;
-    }
-    return chartLayout.left + ((time - chartMeta.minTime) / (chartMeta.maxTime - chartMeta.minTime)) * plotWidth;
-  };
-
-  const getChartY = (value: number) => {
-    if (!chartMeta) {
-      return chartLayout.top + plotHeight;
-    }
-    return chartLayout.top + plotHeight - (Math.max(0, Math.min(value, chartMeta.maxValue)) / chartMeta.maxValue) * plotHeight;
-  };
-
-  const handleChartPointerMove = (event: ReactPointerEvent<SVGRectElement>) => {
-    if (!chartMeta) {
-      return;
-    }
-
-    const bounds = event.currentTarget.getBoundingClientRect();
-    if (!bounds.width || !bounds.height) {
-      return;
-    }
-
-    const scaleX = chartLayout.width / bounds.width;
-    const pointerX = (event.clientX - bounds.left) * scaleX;
-    const clampedX = Math.max(chartLayout.left, Math.min(pointerX, chartLayout.width - chartLayout.right));
-
-    let anchorTime: number | null = null;
-    let minDistance = Number.POSITIVE_INFINITY;
-
-    chartMeta.series.forEach((series) => {
-      series.points.forEach((point) => {
-        const x = getChartX(point.time);
-        const distance = Math.abs(x - clampedX);
-        if (distance < minDistance) {
-          minDistance = distance;
-          anchorTime = point.time;
-        }
-      });
-    });
-
-    if (anchorTime === null) {
-      setHoveredGroup(null);
-      return;
-    }
-
-    const resolvedAnchorTime = anchorTime;
-    const points: HoveredChartSeriesPoint[] = [];
-
-    chartMeta.series.forEach((series) => {
-      let nearestPoint: ChartPoint | null = null;
-      let nearestDistance = Number.POSITIVE_INFINITY;
-
-      for (const point of series.points) {
-        const distance = Math.abs(point.time - resolvedAnchorTime);
-        if (distance < nearestDistance) {
-          nearestDistance = distance;
-          nearestPoint = point;
-        }
-      }
-
-      if (!nearestPoint) {
-        return;
-      }
-
-      points.push({
-        seriesId: series.id,
-        seriesName: series.name,
-        color: series.color,
-        point: nearestPoint,
-        x: getChartX(nearestPoint.time),
-        y: getChartY(nearestPoint.value),
-      });
-    });
-
-    points.sort((a, b) => b.point.value - a.point.value);
-
-    if (points.length === 0) {
-      setHoveredGroup(null);
-      return;
-    }
-
-    setHoveredGroup({
-      anchorTime,
-      anchorX: getChartX(anchorTime),
-      points,
-    });
-  };
-
-  const handleChartPointerLeave = () => {
-    setHoveredGroup(null);
-  };
-
-  function buildLinePath(points: ChartPoint[]) {
-    if (!chartMeta || points.length === 0) {
-      return "";
-    }
-
-    return points.map((point, index) => `${index === 0 ? "M" : "L"} ${getChartX(point.time).toFixed(2)} ${getChartY(point.value).toFixed(2)}`).join(" ");
-  }
+  const qualitySeries = useMemo(() => buildLatencySeries(tasks, records, 3), [records, tasks]);
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={onClose} role="dialog" aria-modal="true">
@@ -492,13 +273,30 @@ function NetworkQualityModal({ nodeUuid, nodeName, onClose }: { nodeUuid: string
 
           {!loading && !error ? (
             <>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                {chartSeries.map((task) => (
-                  <div key={task.id} className="rounded-3xl border border-border/60 bg-background/80 p-4 shadow-sm">
-                    <div className="text-sm text-muted-foreground">{task.name || t("home.card.taskId", { id: String(task.id) })}</div>
-                    <div className="mt-2 text-[32px] font-semibold leading-none text-foreground">{formatLatency(task.summary.avg)}</div>
-                    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                      <span className="text-muted-foreground">{formatLoss(task.summary.loss)} {t("home.card.avgLoss")}</span>
+              <div className="grid gap-2 md:grid-cols-3">
+                {qualitySeries.map((series, index) => (
+                  <div
+                    key={series.id}
+                    className={cn(
+                      "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 rounded-xl border border-border/60 bg-background/80 px-3 py-3 shadow-sm md:grid-cols-1 md:items-start md:gap-2 md:p-4",
+                      getLossCardClass(series.summary.loss),
+                    )}
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full", PING_DOT_CLASSES[index])} />
+                      <span className="truncate text-sm font-medium text-foreground" title={series.name}>
+                        {series.name || t("home.card.taskId", { id: String(series.id) })}
+                      </span>
+                    </div>
+                    <div className="min-w-[4.75rem] text-right md:text-left">
+                      <div className="text-[10px] text-muted-foreground">{t("home.card.avgLatency")}</div>
+                      <div className="mt-0.5 text-lg font-semibold leading-none tabular-nums text-foreground md:text-2xl">{formatLatency(series.summary.avg)}</div>
+                    </div>
+                    <div className="min-w-[4.75rem] border-l border-border/50 pl-3 text-right md:border-l-0 md:border-t md:pt-2 md:pl-0 md:text-left">
+                      <div className="text-[10px] text-muted-foreground">{t("home.card.avgLoss")}</div>
+                      <div className={cn("mt-0.5 text-lg font-semibold leading-none tabular-nums md:text-2xl", getLossValueClass(series.summary.loss))}>
+                        {formatLoss(series.summary.loss)}
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -527,112 +325,7 @@ function NetworkQualityModal({ nodeUuid, nodeName, onClose }: { nodeUuid: string
                     ))}
                   </div>
                 </div>
-                {chartMode !== "shared" ? <NetworkQualityChart mode={chartMode} tasks={tasks} records={records} hours={hours} /> : null}
-
-                {chartMode === "shared" && chartMeta ? (
-                  <>
-                    <div className="relative overflow-x-auto">
-                      <svg
-                      viewBox="0 0 900 280"
-                      className="w-[900px] min-w-[720px] max-w-none text-muted-foreground"
-                      role="img"
-                      aria-label={t("home.card.chartAriaLabel")}
-                    >
-                      {yTicks.map((tick) => {
-                        const y = getChartY(tick);
-                        return (
-                          <g key={tick}>
-                            <line x1="56" x2="884" y1={y} y2={y} stroke="currentColor" strokeOpacity="0.12" />
-                            <text x="0" y={y + 4} fontSize="12" fill="currentColor">
-                              {Math.round(tick)}ms
-                            </text>
-                          </g>
-                        );
-                      })}
-
-                      {timeTicks.map((tick) => {
-                        const x = getChartX(tick.value);
-                        return (
-                          <g key={tick.value}>
-                            <text x={x} y="274" textAnchor="middle" fontSize="12" fill="currentColor">
-                              {tick.label}
-                            </text>
-                          </g>
-                        );
-                      })}
-
-                      {chartMeta.series.map((series) => (
-                        <path
-                          key={series.id}
-                          d={buildLinePath(series.points)}
-                          fill="none"
-                          stroke={series.color}
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      ))}
-
-                      {hoveredGroup ? (
-                        <>
-                          <line x1={hoveredGroup.anchorX} x2={hoveredGroup.anchorX} y1={chartLayout.top} y2={chartLayout.height - chartLayout.bottom} stroke="currentColor" strokeOpacity="0.3" strokeDasharray="4 4" />
-                          {hoveredGroup.points.map((item) => (
-                            <circle key={`${item.seriesId}-${item.point.time}`} cx={item.x} cy={item.y} r="4" fill={item.color} stroke="white" strokeWidth="2" />
-                          ))}
-                        </>
-                      ) : null}
-
-                      <rect
-                        x={chartLayout.left}
-                        y={chartLayout.top}
-                        width={plotWidth}
-                        height={plotHeight}
-                        fill="transparent"
-                        onPointerMove={handleChartPointerMove}
-                        onPointerLeave={handleChartPointerLeave}
-                      />
-                      </svg>
-
-                    {hoveredGroup ? (
-                      <div
-                        className="pointer-events-none absolute z-10 min-w-[208px] overflow-hidden rounded-[20px] border border-white/20 bg-background/78 px-3.5 py-3 text-sm text-foreground shadow-[0_18px_48px_rgba(15,23,42,0.24)] ring-1 ring-black/5 backdrop-blur-xl"
-                        style={{
-                          left: Math.min(Math.max((hoveredGroup.anchorX / chartLayout.width) * 100, 16), 78) + "%",
-                          top: "7%",
-                          transform: "translate(-50%, 0)",
-                        }}
-                      >
-                        <div className="mb-2 flex items-center justify-between gap-3 border-b border-border/45 pb-2">
-                          <span className="text-[11px] font-semibold tracking-[0.02em] text-foreground/75">{formatTimeLabel(hoveredGroup.anchorTime)}</span>
-                          <span className="text-[10px] uppercase tracking-[0.16em] text-muted-foreground/90">Latency</span>
-                        </div>
-                        <div className="space-y-1.5">
-                          {hoveredGroup.points.map((item) => (
-                            <div key={`${item.seriesId}-${item.point.time}`} className="grid grid-cols-[1fr_auto] items-center gap-x-4">
-                              <div className="flex min-w-0 items-center gap-2">
-                                <span className="h-2.5 w-2.5 shrink-0 rounded-full shadow-[0_0_0_2px_rgba(255,255,255,0.65)]" style={{ backgroundColor: item.color }} />
-                                <span className="truncate text-[13px] font-medium text-foreground/90">{item.seriesName || t("home.card.taskId", { id: String(item.seriesId) })}</span>
-                              </div>
-                              <span className="shrink-0 text-right font-mono text-[13px] font-semibold tabular-nums text-foreground">{item.point.value.toFixed(2)}<span className="ml-1 text-[11px] font-medium text-muted-foreground">ms</span></span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    ) : null}
-                  </div>
-
-                  <div className="mt-4 flex flex-wrap items-center justify-center gap-4 text-sm text-muted-foreground">
-                    {chartMeta.series.map((series) => (
-                      <div key={series.id} className="inline-flex items-center gap-2">
-                        <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: series.color }} />
-                        <span>{series.name || t("home.card.taskId", { id: String(series.id) })}</span>
-                      </div>
-                    ))}
-                  </div>
-                  </>
-                ) : chartMode === "shared" ? (
-                  <div className="flex min-h-48 items-center justify-center px-5 text-center text-sm text-muted-foreground">{t("home.card.noPingData")}</div>
-                ) : null}
+                <NetworkQualityChart mode={chartMode} tasks={tasks} records={records} hours={hours} />
               </div>
             </>
           ) : null}

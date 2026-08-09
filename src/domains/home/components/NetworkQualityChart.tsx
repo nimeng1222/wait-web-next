@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 import { useLang } from "@/shared/i18n/LangProvider";
 import { cn } from "@/shared/utils/cn";
@@ -35,6 +35,17 @@ const SERIES_STYLES = [
 
 function formatLatency(value: number | null): string {
   return value === null ? "--" : Math.round(value).toString();
+}
+
+function formatLoss(value: number): string {
+  return Number.isFinite(value) ? `${value.toFixed(2)}%` : "--";
+}
+
+function lossTextClass(value: number): string {
+  if (!Number.isFinite(value)) return "text-muted-foreground";
+  if (value >= 5) return "text-red-600 dark:text-red-400";
+  if (value >= 1) return "text-amber-600 dark:text-amber-400";
+  return "text-emerald-600 dark:text-emerald-400";
 }
 
 function formatTime(value: number): string {
@@ -87,29 +98,65 @@ function TracksChart({ series, maxValue, timeWindow }: { series: LatencySeries[]
   );
 }
 
-function SharedChart({ series, maxValue, timeWindow, ariaLabel }: { series: LatencySeries[]; maxValue: number; timeWindow: TimeWindow; ariaLabel: string }) {
-  const width = 900;
-  const height = 260;
-  const plotLeft = 48;
-  const plotRight = 890;
+function SharedChart({ series, maxValue, timeWindow, ariaLabel, lossEventLabel }: { series: LatencySeries[]; maxValue: number; timeWindow: TimeWindow; ariaLabel: string; lossEventLabel: (name: string) => string }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [containerWidth, setContainerWidth] = useState(360);
+  const [selectedTime, setSelectedTime] = useState<number | null>(null);
+
+  useEffect(() => {
+    const element = containerRef.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+
+    const observer = new ResizeObserver((entries) => {
+      const width = Math.round(entries[0]?.contentRect.width ?? 0);
+      if (width > 0) {
+        setContainerWidth((current) => current === width ? current : width);
+      }
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  const width = Math.max(240, containerWidth);
+  const compact = width < 520;
+  const height = compact ? 220 : Math.min(280, Math.max(240, Math.round(width * 0.34)));
+  const plotLeft = compact ? 42 : 50;
+  const plotRight = width - 8;
   const plotTop = 10;
-  const plotBottom = 232;
+  const plotBottom = height - 28;
   const plotWidth = plotRight - plotLeft;
   const plotHeight = plotBottom - plotTop;
+  const tickCount = compact ? 3 : 5;
+
+  const getX = (time: number) => plotLeft + ((time - timeWindow.start) / Math.max(1, timeWindow.end - timeWindow.start)) * plotWidth;
+  const getY = (value: number) => plotTop + plotHeight - (Math.max(0, Math.min(value, maxValue)) / maxValue) * plotHeight;
+
+  const selection = useMemo(() => {
+    const visiblePoints = series.flatMap((item) => item.points.filter((point) => point.time >= timeWindow.start && point.time <= timeWindow.end));
+    if (visiblePoints.length === 0) return null;
+
+    const targetTime = selectedTime ?? Math.max(...visiblePoints.map((point) => point.time));
+    const anchor = visiblePoints.reduce((nearest, point) => Math.abs(point.time - targetTime) < Math.abs(nearest.time - targetTime) ? point : nearest);
+    const points = series.flatMap((item, index) => {
+      const candidates = item.points.filter((point) => point.time >= timeWindow.start && point.time <= timeWindow.end);
+      if (candidates.length === 0) return [];
+      const point = candidates.reduce((nearest, candidate) => Math.abs(candidate.time - anchor.time) < Math.abs(nearest.time - anchor.time) ? candidate : nearest);
+      return [{ item, index, point }];
+    });
+    return { anchorTime: anchor.time, points };
+  }, [selectedTime, series, timeWindow.end, timeWindow.start]);
+
+  const selectPointerTime = (event: ReactPointerEvent<SVGRectElement>) => {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    if (bounds.width <= 0) return;
+    const ratio = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
+    setSelectedTime(timeWindow.start + ratio * (timeWindow.end - timeWindow.start));
+  };
 
   return (
-    <div>
-      <div className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-2">
-        {series.map((item, index) => (
-          <div key={item.id} className="flex min-w-0 items-center gap-2 text-xs sm:text-sm">
-            <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full", SERIES_STYLES[index].dot)} />
-            <span className="max-w-32 truncate text-muted-foreground" title={item.name}>{item.name}</span>
-            <span className="font-mono font-semibold tabular-nums text-foreground">{formatLatency(getCurrentLatency(item, timeWindow.end))}ms</span>
-          </div>
-        ))}
-      </div>
-      <svg viewBox={`0 0 ${width} ${height}`} className="h-auto min-h-44 w-full text-muted-foreground" role="img" aria-label={ariaLabel}>
-        {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
+    <div ref={containerRef} className="min-w-0 overflow-hidden">
+      <svg viewBox={`0 0 ${width} ${height}`} className="block h-auto w-full text-muted-foreground" role="img" aria-label={ariaLabel}>
+        {Array.from({ length: 5 }, (_, index) => index / 4).map((ratio) => {
           const y = plotTop + ratio * plotHeight;
           return (
             <g key={ratio}>
@@ -118,19 +165,100 @@ function SharedChart({ series, maxValue, timeWindow, ariaLabel }: { series: Late
             </g>
           );
         })}
-        {series.map((item, index) => {
-          const position = currentPointPosition(item, plotWidth, plotHeight, maxValue, timeWindow);
+
+        {series.map((item, index) => (
+          <g key={item.id} className={SERIES_STYLES[index].text} transform={`translate(${plotLeft} ${plotTop})`}>
+            <path
+              d={buildLinePath(item.points, plotWidth, plotHeight, maxValue, timeWindow.start, timeWindow.end, Math.max(1, item.summary.interval) * 2_500)}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </g>
+        ))}
+
+        {series.flatMap((item, index) => item.points.flatMap((point) => {
+          if (point.value !== null || point.time < timeWindow.start || point.time > timeWindow.end) return [];
+          const x = getX(point.time);
+          const y = plotBottom - index * 8 - 5;
+          return [
+            <g key={`${item.id}-${point.time}`} className="text-red-500" aria-label={lossEventLabel(item.name)}>
+              <line x1={x - 3} x2={x + 3} y1={y - 3} y2={y + 3} stroke="currentColor" strokeWidth="2" />
+              <line x1={x + 3} x2={x - 3} y1={y - 3} y2={y + 3} stroke="currentColor" strokeWidth="2" />
+            </g>,
+          ];
+        }))}
+
+        {selection ? (
+          <>
+            <line x1={getX(selection.anchorTime)} x2={getX(selection.anchorTime)} y1={plotTop} y2={plotBottom} stroke="currentColor" strokeOpacity="0.35" strokeDasharray="4 4" />
+            {selection.points.map(({ item, index, point }) => point.value === null ? null : (
+              <circle
+                key={`${item.id}-${point.time}`}
+                className={SERIES_STYLES[index].text}
+                cx={getX(point.time)}
+                cy={getY(point.value)}
+                r="4"
+                fill="currentColor"
+                stroke="var(--card)"
+                strokeWidth="2"
+              />
+            ))}
+          </>
+        ) : null}
+
+        {Array.from({ length: tickCount }, (_, index) => index / (tickCount - 1)).map((ratio, index) => {
+          const time = timeWindow.start + ratio * (timeWindow.end - timeWindow.start);
           return (
-            <g key={item.id} className={SERIES_STYLES[index].text} transform={`translate(${plotLeft} ${plotTop})`}>
-              <path d={buildLinePath(item.points, plotWidth, plotHeight, maxValue, timeWindow.start, timeWindow.end, Math.max(1, item.summary.interval) * 2_500)} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-              {position ? <circle cx={position.x} cy={position.y} r="3.5" fill="currentColor" /> : null}
-            </g>
+            <text
+              key={ratio}
+              x={plotLeft + ratio * plotWidth}
+              y={height - 5}
+              textAnchor={index === 0 ? "start" : index === tickCount - 1 ? "end" : "middle"}
+              fill="currentColor"
+              fontSize="11"
+            >
+              {formatTime(time)}
+            </text>
           );
         })}
-        <text x={plotLeft} y="255" fill="currentColor" fontSize="11">{formatTime(timeWindow.start)}</text>
-        <text x={(plotLeft + plotRight) / 2} y="255" textAnchor="middle" fill="currentColor" fontSize="11">{formatTime(timeWindow.start + (timeWindow.end - timeWindow.start) / 2)}</text>
-        <text x={plotRight} y="255" textAnchor="end" fill="currentColor" fontSize="11">{formatTime(timeWindow.end)}</text>
+
+        <rect
+          x={plotLeft}
+          y={plotTop}
+          width={plotWidth}
+          height={plotHeight}
+          fill="transparent"
+          className="cursor-crosshair touch-pan-y"
+          onPointerDown={selectPointerTime}
+          onPointerMove={(event) => {
+            if (event.pointerType !== "touch") selectPointerTime(event);
+          }}
+          onPointerLeave={(event) => {
+            if (event.pointerType !== "touch") setSelectedTime(null);
+          }}
+        />
       </svg>
+
+      {selection ? (
+        <div className="mt-2 border-t border-border/50 pt-3" aria-live="polite">
+          <div className="mb-2 text-xs font-medium tabular-nums text-muted-foreground">{formatTime(selection.anchorTime)}</div>
+          <div className="grid gap-1.5 sm:grid-cols-3">
+            {selection.points.map(({ item, index, point }) => (
+              <div key={item.id} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 rounded-lg bg-secondary/45 px-2.5 py-2 text-xs">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <span className={cn("h-2 w-2 shrink-0 rounded-full", SERIES_STYLES[index].dot)} />
+                  <span className="truncate font-medium text-foreground" title={item.name}>{item.name}</span>
+                </div>
+                <span className="font-mono font-semibold tabular-nums text-foreground">{point.value === null ? "--" : `${Math.round(point.value)}ms`}</span>
+                <span className={cn("font-mono font-semibold tabular-nums", lossTextClass(item.summary.loss))}>{formatLoss(item.summary.loss)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -217,7 +345,7 @@ export function NetworkQualityChart({ mode, tasks, records, hours }: NetworkQual
   if (series.length === 0) {
     return <div className="flex min-h-48 items-center justify-center px-5 text-center text-sm text-muted-foreground">{t("home.card.noPingData")}</div>;
   }
-  if (mode === "shared") return <SharedChart series={series} maxValue={maxValue} timeWindow={timeWindow} ariaLabel={t("home.card.chartAriaLabel")} />;
+  if (mode === "shared") return <SharedChart series={series} maxValue={maxValue} timeWindow={timeWindow} ariaLabel={t("home.card.chartAriaLabel")} lossEventLabel={(name) => t("home.card.lossEvent", { name })} />;
   if (mode === "heat") return <HeatChart series={series} timeWindow={timeWindow} />;
   if (mode === "range") return <RangeChart series={series} maxValue={maxValue} />;
   return <TracksChart series={series} maxValue={maxValue} timeWindow={timeWindow} />;
