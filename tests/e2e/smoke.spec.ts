@@ -446,6 +446,106 @@ test.describe('wait-web-next smoke', () => {
     await expect(page.getByText(/尚未配置 OpenAI 兼容中转站|No OpenAI-compatible relays/i)).toBeVisible();
   });
 
+  test('reviews, acknowledges, and mutes an incident on mobile', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await mockPublicInfo(page);
+    await mockSession(page, { logged_in: true, username: 'admin' });
+    await mockSiteSettings(page);
+    await mockRpc(page);
+
+    const incident = {
+      id: 1,
+      fingerprint: 'synthetic:7',
+      source_type: 'synthetic',
+      source_id: '7',
+      rule_id: '7',
+      resource_type: 'check',
+      resource_id: '7',
+      node_uuid: '',
+      title: 'Checkout API unavailable',
+      message: 'unexpected HTTP status 503',
+      severity: 'critical',
+      status: 'open',
+      first_seen_at: '2026-08-13T00:00:00Z',
+      last_seen_at: '2026-08-13T00:01:00Z',
+      acknowledged_at: null as string | null,
+      acknowledged_by: '',
+      muted_at: null as string | null,
+      muted_until: null as string | null,
+      muted_by: '',
+      mute_mode: '',
+      resolved_at: null,
+      occurrence_count: 2,
+      notification_count: 1,
+      last_notified_at: '2026-08-13T00:01:00Z',
+      notification_sent: true,
+      suppressed: false,
+    };
+    const events = [{
+      id: 1,
+      incident_id: 1,
+      type: 'opened',
+      actor_uuid: '',
+      message: incident.message,
+      created_at: incident.first_seen_at,
+    }];
+
+    await page.route(/\/api\/admin\/monitoring\/incidents(?:\/.*|\?.*)?$/, async (route) => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      if (path.endsWith('/summary')) {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(envelope({ open: 1, critical: 1, warning: 0, info: 0, last_resolved_at: null, by_source: { synthetic: 1 } })) });
+        return;
+      }
+      if (path.endsWith('/acknowledge')) {
+        incident.acknowledged_at = '2026-08-13T00:02:00Z';
+        incident.acknowledged_by = 'admin';
+        events.push({ id: 2, incident_id: 1, type: 'acknowledged', actor_uuid: 'admin', message: 'Incident acknowledged', created_at: incident.acknowledged_at });
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(envelope(null)) });
+        return;
+      }
+      if (path.endsWith('/mute')) {
+        incident.muted_at = '2026-08-13T00:03:00Z';
+        incident.muted_by = 'admin';
+        incident.mute_mode = 'until_recovery';
+        events.push({ id: 3, incident_id: 1, type: 'muted', actor_uuid: 'admin', message: 'Notifications muted until recovery', created_at: incident.muted_at });
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(envelope(null)) });
+        return;
+      }
+      if (path.endsWith('/unmute')) {
+        incident.muted_at = null;
+        incident.muted_by = '';
+        incident.mute_mode = '';
+        events.push({ id: 4, incident_id: 1, type: 'unmuted', actor_uuid: 'admin', message: 'Notifications resumed', created_at: '2026-08-13T00:04:00Z' });
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(envelope(null)) });
+        return;
+      }
+      if (path.endsWith('/1')) {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(envelope({ incident, events })) });
+        return;
+      }
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(envelope([incident])) });
+    });
+
+    await page.goto('/admin/incidents');
+    await expect(page.getByRole('heading', { name: /故障事件中心|Incident Center/i })).toBeVisible();
+    await expect(page.getByText(/1 个进行中|1 active/i)).toBeVisible();
+    await page.getByRole('button', { name: /Checkout API unavailable/i }).first().click();
+    const detailDialog = page.getByRole('dialog');
+    await expect(detailDialog.getByText(/故障创建|Incident opened/i)).toBeVisible();
+    expect(await detailDialog.evaluate((element) => element.getBoundingClientRect().width <= window.innerWidth)).toBe(true);
+    await detailDialog.getByRole('button', { name: /关闭|Close/i }).click();
+
+    await page.getByRole('button', { name: /确认|Acknowledge/i }).click();
+    await expect(page.getByRole('button', { name: /确认|Acknowledge/i })).toHaveCount(0);
+    await page.getByRole('button', { name: /^静默$|^Mute$/i }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /直到恢复|Until recovery/i }).click();
+    await expect(page.getByText(/已静默|Muted/i).first()).toBeVisible();
+    await page.getByRole('button', { name: /取消静默|Unmute/i }).click();
+    await expect(page.getByText(/已静默|Muted/i)).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  });
+
   test('shows login card on private site and supports language toggle', async ({ page }) => {
     await mockPublicInfo(page, { private_site: true });
     await mockSession(page, { logged_in: false, username: 'Guest' });

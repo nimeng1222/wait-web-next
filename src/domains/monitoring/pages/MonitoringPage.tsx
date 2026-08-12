@@ -21,7 +21,7 @@ const fieldClass = "h-10 w-full rounded-md border border-input bg-background px-
 const emptyCheck: SyntheticCheckInput = {
   name: "", type: "http", target: "", method: "GET", expected_status: 200, expected_value: "",
   dns_record_type: "A", tls_warn_days: 14, interval_seconds: 60, timeout_seconds: 10,
-  failure_threshold: 3, recovery_threshold: 2, cooldown_seconds: 1800, notification_enabled: true, enabled: true,
+  failure_threshold: 3, recovery_threshold: 2, cooldown_seconds: 1800, notification_enabled: true, recovery_notification_enabled: true, enabled: true,
 };
 
 function localDateValue(date: Date) {
@@ -98,7 +98,7 @@ export function MonitoringPage() {
       dns_record_type: check.dns_record_type, tls_warn_days: check.tls_warn_days,
       interval_seconds: check.interval_seconds, timeout_seconds: check.timeout_seconds,
       failure_threshold: check.failure_threshold, recovery_threshold: check.recovery_threshold,
-      cooldown_seconds: check.cooldown_seconds, notification_enabled: check.notification_enabled, enabled: check.enabled,
+      cooldown_seconds: check.cooldown_seconds, notification_enabled: check.notification_enabled, recovery_notification_enabled: check.recovery_notification_enabled, enabled: check.enabled,
     } : { ...emptyCheck });
     setCheckDialog(true);
   }
@@ -243,6 +243,7 @@ export function MonitoringPage() {
             <Field label={t("monitoring.fieldCooldown")}><input className={fieldClass} type="number" min="0" value={checkForm.cooldown_seconds} onChange={(e) => setCheckForm({ ...checkForm, cooldown_seconds: numberValue(e.target.value, 1800) })} /></Field>
             <label className="flex items-center gap-3 self-end py-2 text-sm font-medium"><input type="checkbox" className="h-4 w-4" checked={checkForm.enabled} onChange={(e) => setCheckForm({ ...checkForm, enabled: e.target.checked })} />{t("monitoring.enabled")}</label>
             <label className="flex items-center gap-3 self-end py-2 text-sm font-medium"><input type="checkbox" className="h-4 w-4" checked={checkForm.notification_enabled} onChange={(e) => setCheckForm({ ...checkForm, notification_enabled: e.target.checked })} />{t("monitoring.fieldNotificationEnabled")}</label>
+            <label className="flex items-center gap-3 self-end py-2 text-sm font-medium"><input type="checkbox" className="h-4 w-4" checked={checkForm.recovery_notification_enabled} onChange={(e) => setCheckForm({ ...checkForm, recovery_notification_enabled: e.target.checked })} />{t("monitoring.fieldRecoveryNotificationEnabled")}</label>
           </div>
           <div className="mt-6 flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setCheckDialog(false)}>{t("monitoring.cancel")}</Button><Button type="button" disabled={busyID !== null || !checkForm.name.trim() || !checkForm.target.trim()} onClick={() => void saveCheck()}>{t("monitoring.save")}</Button></div>
         </div>

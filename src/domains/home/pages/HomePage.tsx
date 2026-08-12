@@ -13,6 +13,7 @@ import { useHomeNodes } from "../hooks/useHomeNodes";
 import { RenewalAlerts } from "@/domains/subscriptions/components/RenewalAlerts";
 import { useLang } from "@/shared/i18n/LangProvider";
 import { useIsMobile } from "@/shared/utils/useMediaQuery";
+import { HomeIncidentSummary } from "../components/HomeIncidentSummary";
 
 const DashboardHero = memo(function DashboardHero({ connectionState, liveReady, t }: { connectionState: string; liveReady: boolean; t: (key: string, params?: Record<string, string>) => string }) {
   const copy = {
@@ -131,6 +132,8 @@ export function HomePage() {
   return (
     <HomePageSectionWrapper>
       <DashboardHero connectionState={connectionState} liveReady={liveReady} t={t} />
+
+      <HomeIncidentSummary />
 
       {connectionError ? (
         <AlertBanner variant="error">{connectionError}</AlertBanner>

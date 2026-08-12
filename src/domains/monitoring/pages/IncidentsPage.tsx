@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
-import { Check, CheckCircle2, CircleAlert, RefreshCw } from "lucide-react";
-import { fetchIncidents, updateIncidentStatus } from "../api";
-import type { Incident, IncidentStatus } from "../types";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { BellOff, Check, CheckCircle2, CircleAlert, Clock3, Eye, RefreshCw, Volume2, X } from "lucide-react";
+import { fetchIncident, fetchIncidents, fetchIncidentSummary, updateIncidentStatus } from "../api";
+import type { Incident, IncidentDetail, IncidentStatus } from "../types";
 import { useLang } from "@/shared/i18n/LangProvider";
 import { AlertBanner } from "@/shared/ui/AlertBanner";
 import { Badge } from "@/shared/ui/Badge";
@@ -9,22 +9,38 @@ import { Button } from "@/shared/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { LoadingView } from "@/shared/ui/LoadingView";
+import { ResponsiveDialog } from "@/shared/ui/ResponsiveDialog";
+import { subscribeIncidentChanged } from "@/shared/utils/dashboardEvents";
 
 type Filter = IncidentStatus | "all";
+
+function durationSince(start: string, end: string | null, now: number): string {
+  const seconds = Math.max(0, Math.floor((new Date(end ?? now).getTime() - new Date(start).getTime()) / 1000));
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours}h ${minutes % 60}m`;
+}
 
 export function IncidentsPage() {
   const { t, lang } = useLang();
   const [filter, setFilter] = useState<Filter>("open");
   const [incidents, setIncidents] = useState<Incident[]>([]);
+  const [summaryOpen, setSummaryOpen] = useState(0);
   const [loading, setLoading] = useState(true);
   const [busyID, setBusyID] = useState<number | null>(null);
+  const [selected, setSelected] = useState<IncidentDetail | null>(null);
+  const [muteTarget, setMuteTarget] = useState<Incident | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      setIncidents(await fetchIncidents(filter));
+      const [nextIncidents, summary] = await Promise.all([fetchIncidents(filter), fetchIncidentSummary()]);
+      setIncidents(nextIncidents);
+      setSummaryOpen(summary.open);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("incidents.loadError"));
     } finally {
@@ -34,15 +50,18 @@ export function IncidentsPage() {
 
   useEffect(() => {
     const timer = window.setTimeout(() => void reload(), 0);
-    return () => window.clearTimeout(timer);
+    const unsubscribe = subscribeIncidentChanged(() => void reload());
+    return () => { window.clearTimeout(timer); unsubscribe(); };
   }, [reload]);
 
-  async function changeStatus(id: number, action: "acknowledge" | "resolve") {
+  async function changeStatus(id: number, action: "acknowledge" | "mute" | "unmute", until?: string) {
     setBusyID(id);
     setError(null);
     try {
-      await updateIncidentStatus(id, action);
+      await updateIncidentStatus(id, action, until);
+      setMuteTarget(null);
       await reload();
+      if (selected?.incident.id === id) setSelected(await fetchIncident(id));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("incidents.updateError"));
     } finally {
@@ -50,72 +69,85 @@ export function IncidentsPage() {
     }
   }
 
+  const now = Date.now();
+  const filterOptions = useMemo(() => (["open", "resolved", "all"] as Filter[]), []);
+
   if (loading && incidents.length === 0) {
     return <LoadingView title={t("incidents.loadingTitle")} description={t("incidents.loadingDesc")} />;
   }
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-4">
       <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
-        <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <div className="text-sm font-medium text-primary">{t("incidents.section")}</div>
             <CardTitle className="mt-2 text-3xl">{t("incidents.title")}</CardTitle>
             <CardDescription className="mt-2">{t("incidents.description")}</CardDescription>
           </div>
-          <Button type="button" variant="outline" onClick={() => void reload()} disabled={loading} title={t("incidents.refresh")}>
-            <RefreshCw className={loading ? "animate-spin" : ""} />
-            {t("incidents.refresh")}
-          </Button>
+          <div className="flex items-center gap-2">
+            <Badge variant={summaryOpen > 0 ? "destructive" : "outline"}>{t("incidents.activeCount", { count: String(summaryOpen) })}</Badge>
+            <Button type="button" variant="outline" size="icon" onClick={() => void reload()} disabled={loading} title={t("incidents.refresh")} aria-label={t("incidents.refresh")}>
+              <RefreshCw className={loading ? "animate-spin" : ""} />
+            </Button>
+          </div>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-2">
-          {(["open", "acknowledged", "resolved", "all"] as Filter[]).map((value) => (
-            <Button key={value} type="button" size="sm" variant={filter === value ? "default" : "outline"} onClick={() => setFilter(value)}>
-              {t(`incidents.filter.${value}`)}
-            </Button>
-          ))}
+          {filterOptions.map((value) => <Button key={value} type="button" size="sm" variant={filter === value ? "default" : "outline"} onClick={() => setFilter(value)}>{t(`incidents.filter.${value}`)}</Button>)}
         </CardContent>
       </Card>
 
       {error ? <AlertBanner variant="error">{error}</AlertBanner> : null}
 
       <div className="grid gap-3">
-        {incidents.map((incident) => (
-          <Card key={incident.id} className="border-border/60 bg-card/70 shadow-sm">
-            <CardContent className="grid gap-4 p-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  {incident.status === "resolved" ? <CheckCircle2 className="h-5 w-5 text-emerald-500" /> : <CircleAlert className="h-5 w-5 text-destructive" />}
-                  <h2 className="break-words text-base font-semibold text-foreground">{incident.title}</h2>
-                  <Badge variant={incident.status === "open" ? "destructive" : incident.status === "acknowledged" ? "secondary" : "outline"}>
-                    {t(`incidents.status.${incident.status}`)}
-                  </Badge>
-                  <Badge variant="outline">{incident.source_type}</Badge>
-                </div>
-                <p className="mt-2 break-words text-sm text-muted-foreground">{incident.message}</p>
-                <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
-                  <span>{t("incidents.firstSeen")}: {new Date(incident.first_seen_at).toLocaleString(lang)}</span>
-                  <span>{t("incidents.lastSeen")}: {new Date(incident.last_seen_at).toLocaleString(lang)}</span>
-                  <span>{t("incidents.occurrences")}: {incident.occurrence_count}</span>
-                </div>
-              </div>
-              {incident.status !== "resolved" ? (
-                <div className="flex flex-wrap gap-2 lg:justify-end">
-                  {incident.status === "open" ? (
-                    <Button type="button" variant="outline" size="sm" disabled={busyID === incident.id} onClick={() => void changeStatus(incident.id, "acknowledge")}>
-                      <Check />{t("incidents.acknowledge")}
-                    </Button>
-                  ) : null}
-                  <Button type="button" size="sm" disabled={busyID === incident.id} onClick={() => void changeStatus(incident.id, "resolve")}>
-                    <CheckCircle2 />{t("incidents.resolve")}
-                  </Button>
-                </div>
-              ) : null}
-            </CardContent>
-          </Card>
-        ))}
+        {incidents.map((incident) => {
+          const active = incident.status === "open";
+          const muted = incident.mute_mode !== "" && (incident.mute_mode === "until_recovery" || (incident.muted_until ? new Date(incident.muted_until).getTime() > now : false));
+          return (
+            <Card key={incident.id} className="border-border/60 bg-card/70 shadow-sm">
+              <CardContent className="grid gap-4 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+                <button type="button" className="min-w-0 text-left" onClick={() => void fetchIncident(incident.id).then(setSelected).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : t("incidents.loadError")))}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {active ? <CircleAlert className="h-5 w-5 text-destructive" /> : <CheckCircle2 className="h-5 w-5 text-emerald-500" />}
+                    <h2 className="break-words text-base font-semibold text-foreground">{incident.title}</h2>
+                    <Badge variant={active ? "destructive" : "outline"}>{t(`incidents.status.${incident.status}`)}</Badge>
+                    <Badge variant="outline">{incident.source_type}</Badge>
+                    {muted ? <Badge variant="secondary"><BellOff className="mr-1 h-3 w-3" />{t("incidents.muted")}</Badge> : null}
+                  </div>
+                  <p className="mt-2 break-words text-sm text-muted-foreground">{incident.message}</p>
+                  <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                    <span><Clock3 className="mr-1 inline h-3 w-3" />{durationSince(incident.first_seen_at, incident.resolved_at, now)}</span>
+                    <span>{t("incidents.occurrences")}: {incident.occurrence_count}</span>
+                    <span>{t("incidents.notifications")}: {incident.notification_count}</span>
+                    <span>{t("incidents.firstSeen")}: {new Date(incident.first_seen_at).toLocaleString(lang)}</span>
+                  </div>
+                </button>
+                {active ? (
+                  <div className="flex flex-wrap gap-2 lg:justify-end">
+                    {!incident.acknowledged_at ? <Button type="button" variant="outline" size="sm" disabled={busyID === incident.id} onClick={() => void changeStatus(incident.id, "acknowledge")}><Check />{t("incidents.acknowledge")}</Button> : null}
+                    {muted ? <Button type="button" variant="outline" size="sm" disabled={busyID === incident.id} onClick={() => void changeStatus(incident.id, "unmute")}><Volume2 />{t("incidents.unmute")}</Button> : <Button type="button" variant="outline" size="sm" disabled={busyID === incident.id} onClick={() => setMuteTarget(incident)}><BellOff />{t("incidents.mute")}</Button>}
+                    <Button type="button" variant="ghost" size="icon" title={t("incidents.details")} aria-label={t("incidents.details")} onClick={() => void fetchIncident(incident.id).then(setSelected)}><Eye /></Button>
+                  </div>
+                ) : null}
+              </CardContent>
+            </Card>
+          );
+        })}
         {incidents.length === 0 ? <EmptyState>{t("incidents.empty")}</EmptyState> : null}
       </div>
+
+      <ResponsiveDialog open={!!selected} onClose={() => setSelected(null)} aria-label={t("incidents.details")} className="sm:max-w-2xl">
+        {selected ? <IncidentDetailPanel detail={selected} lang={lang} t={t} onClose={() => setSelected(null)} /> : null}
+      </ResponsiveDialog>
+
+      <ResponsiveDialog open={!!muteTarget} onClose={() => setMuteTarget(null)} aria-label={t("incidents.mute")} className="sm:max-w-md">
+        {muteTarget ? <div className="grid gap-4 p-5"><div><h2 className="text-lg font-semibold">{t("incidents.mute")}</h2><p className="mt-1 text-sm text-muted-foreground">{muteTarget.title}</p></div><div className="flex flex-wrap gap-2"><Button type="button" onClick={() => void changeStatus(muteTarget.id, "mute")}><BellOff />{t("incidents.muteUntilRecovery")}</Button><Button type="button" variant="outline" onClick={() => void changeStatus(muteTarget.id, "mute", new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString())}><Clock3 />{t("incidents.muteTwoHours")}</Button><Button type="button" variant="ghost" onClick={() => setMuteTarget(null)}><X />{t("incidents.cancel")}</Button></div></div> : null}
+      </ResponsiveDialog>
     </div>
   );
+}
+
+function IncidentDetailPanel({ detail, lang, t, onClose }: { detail: IncidentDetail; lang: string; t: (key: string, params?: Record<string, string>) => string; onClose: () => void }) {
+  const { incident, events } = detail;
+  return <div className="grid max-h-[90vh] gap-4 overflow-y-auto p-5"><div className="flex items-start justify-between gap-3"><div><h2 className="text-xl font-semibold">{incident.title}</h2><p className="mt-1 text-sm text-muted-foreground">{incident.message}</p></div><Button type="button" variant="ghost" size="icon" onClick={onClose} title={t("incidents.close")} aria-label={t("incidents.close")}><X /></Button></div><div className="grid gap-2 text-sm"><div>{t("incidents.firstSeen")}: {new Date(incident.first_seen_at).toLocaleString(lang)}</div><div>{t("incidents.lastSeen")}: {new Date(incident.last_seen_at).toLocaleString(lang)}</div><div>{t("incidents.notifications")}: {incident.notification_count}</div></div><div className="grid gap-3 border-l-2 border-border pl-4">{events.map((event) => <div key={event.id} className="relative"><div className="text-xs text-muted-foreground">{new Date(event.created_at).toLocaleString(lang)}</div><div className="font-medium">{t(`incidents.event.${event.type}`)}</div><div className="text-sm text-muted-foreground">{event.message}</div></div>)}</div></div>;
 }

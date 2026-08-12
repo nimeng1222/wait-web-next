@@ -10,7 +10,7 @@ import {
 import type {
   Incident, IncidentStatus, MaintenanceWindow, MaintenanceWindowInput, OpenAICheck, OpenAIModelStatus,
   OpenAIModelStatusView, OpenAIRelay, OpenAIRelayInput, OpenAIResult, OpenAIStatusResponse,
-  SyntheticCheck, SyntheticCheckInput,
+  SyntheticCheck, SyntheticCheckInput, IncidentDetail, IncidentEvent, IncidentSummary,
 } from "./types";
 
 function nullableString(value: unknown) {
@@ -52,6 +52,7 @@ function parseCheck(value: unknown): SyntheticCheck {
     interval_seconds: expectNumber(row.interval_seconds), timeout_seconds: expectNumber(row.timeout_seconds),
     failure_threshold: expectNumber(row.failure_threshold), recovery_threshold: expectNumber(row.recovery_threshold),
     cooldown_seconds: expectNumber(row.cooldown_seconds), notification_enabled: optionalBoolean(row.notification_enabled, true),
+    recovery_notification_enabled: optionalBoolean(row.recovery_notification_enabled, true),
     enabled: expectBoolean(row.enabled),
     consecutive_failures: expectNumber(row.consecutive_failures), consecutive_successes: expectNumber(row.consecutive_successes),
     last_success: expectBoolean(row.last_success), last_latency_ms: expectNumber(row.last_latency_ms),
@@ -63,15 +64,44 @@ function parseCheck(value: unknown): SyntheticCheck {
 function parseIncident(value: unknown): Incident {
   const row = expectRecord(value);
   const status = expectString(row.status);
-  if (!["open", "acknowledged", "resolved"].includes(status)) throw new Error("Invalid incident status");
+  if (!["open", "resolved"].includes(status)) throw new Error("Invalid incident status");
+  const muteMode = expectString(row.mute_mode);
+  if (!["", "until_recovery", "until_time"].includes(muteMode)) throw new Error("Invalid incident mute mode");
   return {
     id: expectNumber(row.id), fingerprint: expectString(row.fingerprint), source_type: expectString(row.source_type),
-    source_id: expectString(row.source_id), node_uuid: expectString(row.node_uuid), title: expectString(row.title),
+    source_id: expectString(row.source_id), rule_id: expectString(row.rule_id), resource_type: expectString(row.resource_type),
+    resource_id: expectString(row.resource_id), node_uuid: expectString(row.node_uuid), title: expectString(row.title),
     message: expectString(row.message), severity: expectString(row.severity), status: status as IncidentStatus,
     first_seen_at: expectString(row.first_seen_at), last_seen_at: expectString(row.last_seen_at),
-    acknowledged_at: nullableString(row.acknowledged_at), resolved_at: nullableString(row.resolved_at),
-    occurrence_count: expectNumber(row.occurrence_count),
+    acknowledged_at: nullableString(row.acknowledged_at), acknowledged_by: expectString(row.acknowledged_by),
+    muted_at: nullableString(row.muted_at), muted_until: nullableString(row.muted_until), muted_by: expectString(row.muted_by),
+    mute_mode: muteMode as Incident["mute_mode"], resolved_at: nullableString(row.resolved_at),
+    occurrence_count: expectNumber(row.occurrence_count), notification_count: expectNumber(row.notification_count),
+    last_notified_at: nullableString(row.last_notified_at), notification_sent: expectBoolean(row.notification_sent),
+    suppressed: expectBoolean(row.suppressed),
   };
+}
+
+function parseIncidentEvent(value: unknown): IncidentEvent {
+  const row = expectRecord(value);
+  const type = expectString(row.type);
+  const valid: IncidentEvent["type"][] = ["opened", "notification_sent", "acknowledged", "muted", "unmuted", "resolved"];
+  if (!valid.includes(type as IncidentEvent["type"])) throw new Error("Invalid incident event type");
+  return { id: expectNumber(row.id), incident_id: expectNumber(row.incident_id), type: type as IncidentEvent["type"], actor_uuid: expectString(row.actor_uuid), message: expectString(row.message), created_at: expectString(row.created_at) };
+}
+
+function parseIncidentDetail(value: unknown): IncidentDetail {
+  const row = expectRecord(value);
+  return { incident: parseIncident(row.incident), events: expectArray(row.events).map(parseIncidentEvent) };
+}
+
+function parseIncidentSummary(value: unknown): IncidentSummary {
+  const row = expectRecord(value);
+  const rawSources = row.by_source;
+  const bySource = rawSources && typeof rawSources === "object" && !Array.isArray(rawSources)
+    ? Object.fromEntries(Object.entries(rawSources).map(([key, count]) => [key, expectNumber(count)]))
+    : undefined;
+  return { open: expectNumber(row.open), critical: expectNumber(row.critical), warning: expectNumber(row.warning), info: expectNumber(row.info), last_resolved_at: nullableString(row.last_resolved_at), by_source: bySource };
 }
 
 function parseWindow(value: unknown): MaintenanceWindow {
@@ -112,7 +142,7 @@ function parseOpenAIRelay(value: unknown): OpenAIRelay {
     timeout_seconds: expectNumber(row.timeout_seconds), latency_threshold_ms: expectNumber(row.latency_threshold_ms),
     failure_threshold: expectNumber(row.failure_threshold), recovery_threshold: expectNumber(row.recovery_threshold),
     cooldown_seconds: expectNumber(row.cooldown_seconds), notification_enabled: optionalBoolean(row.notification_enabled, true),
-    enabled: expectBoolean(row.enabled),
+    recovery_notification_enabled: optionalBoolean(row.recovery_notification_enabled, true), enabled: expectBoolean(row.enabled),
     checks: expectArray(row.checks).map(parseOpenAICheck),
   };
 }
@@ -175,8 +205,19 @@ export async function fetchIncidents(status: IncidentStatus | "all") {
   return response.data;
 }
 
-export async function updateIncidentStatus(id: number, action: "acknowledge" | "resolve") {
-  await requestEnvelope(`/api/admin/monitoring/incidents/${id}/${action}`, asJsonRequest({}, { method: "POST" }), acceptResponse);
+export async function fetchIncident(id: number) {
+  const response = await requestEnvelope(`/api/admin/monitoring/incidents/${id}`, {}, parseIncidentDetail);
+  return response.data;
+}
+
+export async function fetchIncidentSummary() {
+  const response = await requestEnvelope("/api/admin/monitoring/incidents/summary", {}, parseIncidentSummary);
+  return response.data;
+}
+
+export async function updateIncidentStatus(id: number, action: "acknowledge" | "mute" | "unmute", until?: string) {
+  const body = action === "mute" ? { mode: until ? "until_time" : "until_recovery", ...(until ? { until } : {}) } : {};
+  await requestEnvelope(`/api/admin/monitoring/incidents/${id}/${action}`, asJsonRequest(body, { method: "POST" }), acceptResponse);
 }
 
 export async function fetchMaintenanceWindows() {

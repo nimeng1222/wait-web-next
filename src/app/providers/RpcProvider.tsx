@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type PropsWithChildren } from "react";
 import { RPC2Client, RPC2ConnectionState, type RPC2CallOptions, type RPC2ConnectionStateType } from "@/shared/utils/rpc2";
-import { emitDashboardUpdate, isDashboardUpdateNotification } from "@/shared/utils/dashboardEvents";
+import { emitDashboardUpdate, emitIncidentChanged, isDashboardUpdateNotification } from "@/shared/utils/dashboardEvents";
 
 type RpcContextValue = {
   client: RPC2Client;
@@ -53,6 +53,10 @@ export function RpcProvider({ children }: PropsWithChildren) {
               ? (params as Record<string, Record<string, unknown>>)
               : undefined,
           );
+          return;
+        }
+        if (typeof data === "object" && data !== null && (data as Record<string, unknown>).method === "incident:changed") {
+          emitIncidentChanged();
         }
       },
     });

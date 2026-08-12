@@ -1,5 +1,5 @@
 export type CheckType = "http" | "tcp" | "dns" | "tls";
-export type IncidentStatus = "open" | "acknowledged" | "resolved";
+export type IncidentStatus = "open" | "resolved";
 export type OpenAIModelStatus =
   | "healthy"
   | "slow"
@@ -29,6 +29,7 @@ export interface SyntheticCheck {
   recovery_threshold: number;
   cooldown_seconds: number;
   notification_enabled: boolean;
+  recovery_notification_enabled: boolean;
   enabled: boolean;
   consecutive_failures: number;
   consecutive_successes: number;
@@ -49,6 +50,9 @@ export interface Incident {
   fingerprint: string;
   source_type: string;
   source_id: string;
+  rule_id: string;
+  resource_type: string;
+  resource_id: string;
   node_uuid: string;
   title: string;
   message: string;
@@ -57,8 +61,42 @@ export interface Incident {
   first_seen_at: string;
   last_seen_at: string;
   acknowledged_at: string | null;
+  acknowledged_by: string;
+  muted_at: string | null;
+  muted_until: string | null;
+  muted_by: string;
+  mute_mode: "" | "until_recovery" | "until_time";
   resolved_at: string | null;
   occurrence_count: number;
+  notification_count: number;
+  last_notified_at: string | null;
+  notification_sent: boolean;
+  suppressed: boolean;
+}
+
+export type IncidentEventType = "opened" | "notification_sent" | "acknowledged" | "muted" | "unmuted" | "resolved";
+
+export interface IncidentEvent {
+  id: number;
+  incident_id: number;
+  type: IncidentEventType;
+  actor_uuid: string;
+  message: string;
+  created_at: string;
+}
+
+export interface IncidentDetail {
+  incident: Incident;
+  events: IncidentEvent[];
+}
+
+export interface IncidentSummary {
+  open: number;
+  critical: number;
+  warning: number;
+  info: number;
+  last_resolved_at: string | null;
+  by_source?: Record<string, number>;
 }
 
 export interface MaintenanceWindow {
@@ -97,6 +135,7 @@ export interface OpenAIRelay {
   recovery_threshold: number;
   cooldown_seconds: number;
   notification_enabled: boolean;
+  recovery_notification_enabled: boolean;
   enabled: boolean;
   checks: OpenAICheck[];
 }
@@ -113,6 +152,7 @@ export interface OpenAIRelayInput {
   recovery_threshold: number;
   cooldown_seconds: number;
   notification_enabled: boolean;
+  recovery_notification_enabled: boolean;
   enabled: boolean;
 }
 
