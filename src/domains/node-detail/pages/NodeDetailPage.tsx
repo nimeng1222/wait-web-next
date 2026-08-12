@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { Activity, ArrowDown, ArrowLeft, ArrowUp, ChevronDown, Cpu, HardDrive, Network } from "lucide-react";
 
@@ -11,6 +11,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/sha
 import { LoadingView } from "@/shared/ui/LoadingView";
 import { formatBytes, formatUptime } from "@/shared/utils/format";
 import { useLang } from "@/shared/i18n/LangProvider";
+import { RPC2ConnectionState } from "@/shared/utils/rpc2";
+import { getNodeStatus, nearestPoint, nearestSeriesTime, pointTolerance, type ChartPoint, type NodeStatus } from "../utils/chart";
 
 type HistoryHours = 1 | 6 | 24;
 
@@ -38,17 +40,17 @@ type HistoryResponse = {
   records?: Record<string, HistoryRecord[]>;
 };
 
-type ChartPoint = {
-  time: number;
-  label: string;
-  value: number;
-};
-
 type ChartSeries = {
   name: string;
   color: string;
   points: ChartPoint[];
 };
+
+function nodeStatusDotClass(status: NodeStatus) {
+  if (status === "online") return "bg-emerald-500";
+  if (status === "offline") return "bg-red-500";
+  return "bg-muted-foreground/45";
+}
 
 function formatDateTime(value: string | number | undefined, t: (key: string) => string) {
   if (!value) return "—";
@@ -334,6 +336,8 @@ function ChartPanel({
   loading,
   emptyText,
   hoursLabels,
+  locale,
+  loadingText,
 }: {
   title: string;
   description: string;
@@ -345,7 +349,12 @@ function ChartPanel({
   loading: boolean;
   emptyText: string;
   hoursLabels: { h1: string; h6: string; h24: string };
+  locale: "zh-CN" | "en-US";
+  loadingText: string;
 }) {
+  const [hoverTime, setHoverTime] = useState<number | null>(null);
+  const [lockedTime, setLockedTime] = useState<number | null>(null);
+  const chartRootRef = useRef<HTMLDivElement>(null);
   // visibleSeries 必须用 useMemo（review-P1 #30）：原实现 series.filter(...) 在函数体内联，
   // 每次 render 都是新数组引用，导致下游 meta/yTicks/timeTicks 的 useMemo 永远 miss，
   // 实时推送时整个 ChartPanel 每帧都重算所有 SVG path 字符串。
@@ -387,22 +396,64 @@ function ChartPanel({
     });
   }, [meta]);
 
+  const plot = { width: 920, height: 300, left: 60, right: 20, top: 12, bottom: 28 };
+  const xForTime = (value: number) => {
+    if (!meta || meta.maxTime === meta.minTime) return plot.left + (plot.width - plot.left - plot.right) / 2;
+    return plot.left + ((value - meta.minTime) / (meta.maxTime - meta.minTime)) * (plot.width - plot.left - plot.right);
+  };
+  const timeForX = (x: number) => {
+    if (!meta) return null;
+    const plotWidth = plot.width - plot.left - plot.right;
+    if (meta.maxTime === meta.minTime) return meta.minTime;
+    return meta.minTime + ((Math.max(plot.left, Math.min(plot.left + plotWidth, x)) - plot.left) / plotWidth) * (meta.maxTime - meta.minTime);
+  };
+  const selectTimeFromClientX = (clientX: number, currentTarget: SVGSVGElement) => {
+    const rect = currentTarget.getBoundingClientRect();
+    const viewBoxX = ((clientX - rect.left) / rect.width) * plot.width;
+    const time = timeForX(viewBoxX);
+    if (time === null) return null;
+    return nearestSeriesTime(visibleSeries, time);
+  };
+  const selectedTime = lockedTime ?? hoverTime;
+  const tooltip = useMemo(() => {
+    if (selectedTime === null || !meta) return null;
+    const maxDistance = pointTolerance(visibleSeries.flatMap((item) => item.points));
+    return {
+      time: selectedTime,
+      points: visibleSeries.map((item) => ({ ...item, point: nearestPoint(item.points, selectedTime, maxDistance) })),
+    };
+  }, [meta, selectedTime, visibleSeries]);
+
+  useEffect(() => {
+    if (lockedTime === null) return undefined;
+    const closeOutside = (event: PointerEvent) => {
+      if (!chartRootRef.current?.contains(event.target as Node)) {
+        setLockedTime(null);
+        setHoverTime(null);
+      }
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    return () => document.removeEventListener("pointerdown", closeOutside);
+  }, [lockedTime]);
+
+  const formatTooltipTime = (value: number) =>
+    new Date(value).toLocaleString(locale, {
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+
   function buildLinePath(points: ChartPoint[]) {
     if (!meta || points.length === 0) return "";
 
-    const width = 920;
-    const height = 300;
-    const left = 60;
-    const right = 20;
-    const top = 12;
-    const bottom = 28;
+    const { width, height, left, right, top, bottom } = plot;
     const plotWidth = width - left - right;
     const plotHeight = height - top - bottom;
 
     const xForTime = (value: number) => {
-      if (meta.maxTime === meta.minTime) {
-        return left + plotWidth / 2;
-      }
+      if (meta.maxTime === meta.minTime) return left + plotWidth / 2;
       return left + ((value - meta.minTime) / (meta.maxTime - meta.minTime)) * plotWidth;
     };
 
@@ -424,14 +475,23 @@ function ChartPanel({
             { value: 6 as HistoryHours, label: hoursLabels.h6 },
             { value: 24 as HistoryHours, label: hoursLabels.h24 },
           ].map((item) => (
-            <Button key={item.value} variant={hours === item.value ? "secondary" : "outline"} size="sm" onClick={() => onHoursChange(item.value)}>
+            <Button
+              key={item.value}
+              variant={hours === item.value ? "secondary" : "outline"}
+              size="sm"
+              onClick={() => {
+                setHoverTime(null);
+                setLockedTime(null);
+                onHoursChange(item.value);
+              }}
+            >
               {item.label}
             </Button>
           ))}
         </div>
       </CardHeader>
       <CardContent>
-        {loading ? <div className="rounded-2xl border border-border/60 bg-background/80 px-4 py-16 text-center text-sm text-muted-foreground">正在加载图表数据...</div> : null}
+        {loading ? <div className="rounded-2xl border border-border/60 bg-background/80 px-4 py-16 text-center text-sm text-muted-foreground">{loadingText}</div> : null}
         {!loading && !meta ? <div className="rounded-2xl border border-border/60 bg-background/80 px-4 py-16 text-center text-sm text-muted-foreground">{emptyText}</div> : null}
         {!loading && meta ? (
           <div className="grid gap-4">
@@ -443,8 +503,28 @@ function ChartPanel({
                 </div>
               ))}
             </div>
-            <div className="overflow-x-auto rounded-2xl border border-border/60 bg-background/80 p-4 md:p-6">
-              <svg viewBox="0 0 920 300" className="w-[920px] min-w-[720px] max-w-none text-muted-foreground">
+            <div ref={chartRootRef} className="overflow-x-auto rounded-2xl border border-border/60 bg-background/80 p-4 md:p-6">
+              <div className="relative w-[920px] min-w-[720px]">
+              <svg
+                viewBox="0 0 920 300"
+                className="w-full max-w-none text-muted-foreground"
+                onPointerMove={(event) => {
+                  if (lockedTime !== null || event.pointerType !== "mouse") return;
+                  setHoverTime(selectTimeFromClientX(event.clientX, event.currentTarget));
+                }}
+                onPointerLeave={() => {
+                  if (lockedTime === null) setHoverTime(null);
+                }}
+                onClick={(event) => {
+                  const nextTime = selectTimeFromClientX(event.clientX, event.currentTarget);
+                  if (lockedTime !== null) {
+                    setLockedTime(null);
+                    setHoverTime(null);
+                  } else if (nextTime !== null) {
+                    setLockedTime(nextTime);
+                  }
+                }}
+              >
                 {yTicks.map((tick) => {
                   const y = 12 + ((meta.maxValue - tick) / meta.maxValue) * (300 - 12 - 28);
                   return (
@@ -475,7 +555,35 @@ function ChartPanel({
                     strokeLinejoin="round"
                   />
                 ))}
+                {tooltip?.points.map((item) => {
+                  if (!item.point) return null;
+                  const plotHeight = plot.height - plot.top - plot.bottom;
+                  const y = plot.top + plotHeight - (Math.max(0, Math.min(item.point.value, meta.maxValue)) / meta.maxValue) * plotHeight;
+                  return <circle key={item.name} cx={xForTime(item.point.time)} cy={y} r="4" fill={item.color} stroke="var(--card)" strokeWidth="2" />;
+                })}
+                {tooltip ? <line x1={xForTime(tooltip.time)} x2={xForTime(tooltip.time)} y1={plot.top} y2={plot.height - plot.bottom} stroke="currentColor" strokeOpacity="0.45" strokeDasharray="4 4" /> : null}
+                <rect x={plot.left} y={plot.top} width={plot.width - plot.left - plot.right} height={plot.height - plot.top - plot.bottom} fill="transparent" />
               </svg>
+              {tooltip ? (
+                <div
+                  className="pointer-events-none absolute top-3 z-10 w-52 -translate-x-1/2 rounded-xl border border-border/70 bg-card/95 p-3 text-xs shadow-xl backdrop-blur"
+                  style={{ left: `${Math.max(112, Math.min(808, xForTime(tooltip.time)))}px` }}
+                >
+                  <div className="font-medium text-foreground">{formatTooltipTime(tooltip.time)}</div>
+                  <div className="mt-2 grid gap-1.5">
+                    {tooltip.points.map((item) => (
+                      <div key={item.name} className="grid gap-0.5">
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="inline-flex min-w-0 items-center gap-1.5 text-muted-foreground"><span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />{item.name}</span>
+                          <span className="font-mono font-semibold text-foreground">{item.point ? `${item.point.value.toFixed(item.point.value < 10 ? 2 : 1)}${ySuffix}` : "—"}</span>
+                        </div>
+                        {item.point && item.point.time !== tooltip.time ? <div className="pl-3.5 text-[10px] text-muted-foreground">{formatTooltipTime(item.point.time)}</div> : null}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+              </div>
             </div>
           </div>
         ) : null}
@@ -488,8 +596,10 @@ export function NodeDetailPage() {
   const { t } = useLang();
   const navigate = useNavigate();
   const { uuid } = useParams();
-  const { call } = useRpc();
-  const { nodes, liveData, loading, error } = useHomeNodes({ liveDataUuid: uuid });
+  const { call, connectionState } = useRpc();
+  // review-2026-08-12: 侧边服务器列表必须基于全量快照，不能用当前节点的单机快照
+  // 推断其他节点离线。
+  const { nodes, liveData, loading, error, liveReady } = useHomeNodes();
   const [historyHours, setHistoryHours] = useState<HistoryHours>(1);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
@@ -506,6 +616,7 @@ export function NodeDetailPage() {
     backHome: t("nodeDetail.backHome"),
     online: t("nodeDetail.online"),
     offline: t("nodeDetail.offline"),
+    unknown: t("nodeDetail.unknown"),
     billing: t("nodeDetail.billing"),
     free: t("nodeDetail.free"),
     expiry: t("nodeDetail.expiry"),
@@ -557,7 +668,8 @@ export function NodeDetailPage() {
 
   const node = useMemo(() => nodes.find((item) => item.uuid === uuid), [nodes, uuid]);
   const live = uuid ? liveData.data[uuid] : undefined;
-  const online = uuid ? liveData.online.includes(uuid) : false;
+  const statusReady = liveReady && connectionState === RPC2ConnectionState.CONNECTED;
+  const currentStatus = uuid ? getNodeStatus(uuid, statusReady, liveData) : "unknown";
   const groupedNodes = useMemo(() => getGroupedNodes(nodes, liveData.online, t), [t, liveData.online, nodes]);
 
 
@@ -693,7 +805,7 @@ export function NodeDetailPage() {
                     <div className="grid gap-1">
                       {group.nodes.map((entry) => {
                         const isCurrent = entry.uuid === uuid;
-                        const isEntryOnline = liveData.online.includes(entry.uuid);
+                        const entryStatus = getNodeStatus(entry.uuid, statusReady, liveData);
                         return (
                           <button
                             key={entry.uuid}
@@ -701,7 +813,7 @@ export function NodeDetailPage() {
                             type="button"
                             onClick={() => navigate(`/instance/${entry.uuid}`)}
                           >
-                            <span className={`h-2.5 w-2.5 rounded-full ${isEntryOnline ? "bg-emerald-500" : "bg-red-500"}`} />
+                            <span className={`h-2.5 w-2.5 rounded-full ${nodeStatusDotClass(entryStatus)}`} title={copy[entryStatus]} />
                             <span className="truncate">{entry.name || entry.uuid}</span>
                           </button>
                         );
@@ -729,7 +841,7 @@ export function NodeDetailPage() {
                 <div className="grid gap-1">
                   {group.nodes.map((entry) => {
                     const isCurrent = entry.uuid === uuid;
-                    const isEntryOnline = liveData.online.includes(entry.uuid);
+                    const entryStatus = getNodeStatus(entry.uuid, statusReady, liveData);
                     return (
                       <button
                         key={entry.uuid}
@@ -737,7 +849,7 @@ export function NodeDetailPage() {
                         type="button"
                         onClick={() => navigate(`/instance/${entry.uuid}`)}
                       >
-                        <span className={`h-2.5 w-2.5 rounded-full ${isEntryOnline ? "bg-emerald-500" : "bg-red-500"}`} />
+                        <span className={`h-2.5 w-2.5 rounded-full ${nodeStatusDotClass(entryStatus)}`} title={copy[entryStatus]} />
                         <span className="truncate">{entry.name || entry.uuid}</span>
                       </button>
                     );
@@ -759,8 +871,11 @@ export function NodeDetailPage() {
                     <ArrowLeft className="h-4 w-4" />
                     {copy.backHome}
                   </Button>
-                  <Badge variant={online ? "secondary" : "destructive"} className={online ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" : ""}>
-                    {online ? copy.online : copy.offline}
+                  <Badge
+                    variant={currentStatus === "offline" ? "destructive" : "secondary"}
+                    className={currentStatus === "online" ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" : currentStatus === "unknown" ? "bg-muted text-muted-foreground" : ""}
+                  >
+                    {copy[currentStatus]}
                   </Badge>
                   <Badge variant="outline">{currentNode.region || "🌐"}</Badge>
                 </div>
@@ -828,6 +943,7 @@ export function NodeDetailPage() {
         </div>
 
         <ChartPanel
+          key={`load-${uuid}-${historyHours}`}
           title={copy.loadDetail}
           description={copy.loadDesc}
           series={loadSeries}
@@ -838,9 +954,12 @@ export function NodeDetailPage() {
           loading={historyLoading}
           emptyText={copy.noLoad}
           hoursLabels={{ h1: copy.hoursH1, h6: copy.hoursH6, h24: copy.hoursH24 }}
+          locale={t("common.locale") === "zh" ? "zh-CN" : "en-US"}
+          loadingText={copy.loadingChart}
         />
 
         <ChartPanel
+          key={`bandwidth-${uuid}-${historyHours}`}
           title={copy.bandwidth}
           description={copy.bandwidthDesc}
           series={bandwidthSeries}
@@ -850,6 +969,8 @@ export function NodeDetailPage() {
           loading={historyLoading}
           emptyText={copy.noBandwidth}
           hoursLabels={{ h1: copy.hoursH1, h6: copy.hoursH6, h24: copy.hoursH24 }}
+          locale={t("common.locale") === "zh" ? "zh-CN" : "en-US"}
+          loadingText={copy.loadingChart}
         />
 
         <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
