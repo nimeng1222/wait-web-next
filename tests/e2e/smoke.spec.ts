@@ -319,6 +319,65 @@ function openAICheck(id: number, model: string) {
 }
 
 test.describe('wait-web-next smoke', () => {
+  test('opens service health details from the home page on mobile', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await mockPublicInfo(page);
+    await mockSession(page, { logged_in: true, username: 'admin' });
+    await mockRpc(page);
+    await page.route('**/api/public/incidents/summary', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(envelope({ open: 1, critical: 1, warning: 0, info: 0, last_resolved_at: null })),
+      });
+    });
+    await page.route('**/api/admin/monitoring/incidents?status=open', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(envelope([{
+          id: 7,
+          fingerprint: 'synthetic:7',
+          source_type: 'synthetic',
+          source_id: '7',
+          rule_id: 'availability',
+          resource_type: 'check',
+          resource_id: '7',
+          node_uuid: '',
+          title: 'Checkout API unavailable',
+          message: 'unexpected HTTP status 503',
+          severity: 'critical',
+          status: 'open',
+          first_seen_at: '2026-08-13T00:00:00Z',
+          last_seen_at: '2026-08-13T00:01:00Z',
+          acknowledged_at: null,
+          acknowledged_by: '',
+          muted_at: null,
+          muted_until: null,
+          muted_by: '',
+          mute_mode: '',
+          resolved_at: null,
+          occurrence_count: 2,
+          notification_count: 1,
+          last_notified_at: '2026-08-13T00:01:00Z',
+          notification_sent: true,
+          suppressed: false,
+        }])),
+      });
+    });
+
+    await page.goto('/');
+    await page.getByRole('button', { name: /查看服务健康详情|View service health details/i }).click();
+
+    const dialog = page.getByRole('dialog', { name: /服务健康详情|Service health details/i });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText('Checkout API unavailable')).toBeVisible();
+    await expect(dialog.getByText('unexpected HTTP status 503')).toBeVisible();
+    await expect(dialog.getByRole('link', { name: /打开完整事件中心|Open incident center/i })).toBeVisible();
+    expect(await dialog.evaluate((element) => element.getBoundingClientRect().width <= window.innerWidth)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  });
+
   test('hides API status from signed-out visitors', async ({ page }) => {
     await mockPublicInfo(page);
     await mockSession(page, { logged_in: false, username: 'Guest' });

@@ -1,0 +1,78 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  fetchPublicIncidentSummary: vi.fn(),
+  fetchIncidents: vi.fn(),
+  session: { logged_in: true, username: "admin" },
+}));
+
+vi.mock("@/app/providers/AppStateProvider", () => ({
+  useAppState: () => ({ session: mocks.session, sessionLoading: false }),
+}));
+vi.mock("../api", () => ({ fetchPublicIncidentSummary: mocks.fetchPublicIncidentSummary }));
+vi.mock("@/domains/monitoring/api", () => ({ fetchIncidents: mocks.fetchIncidents }));
+
+import { HomeIncidentSummary } from "./HomeIncidentSummary";
+
+const incident = {
+  id: 7,
+  fingerprint: "probe:7",
+  source_type: "synthetic",
+  source_id: "7",
+  rule_id: "availability",
+  resource_type: "check",
+  resource_id: "7",
+  node_uuid: "",
+  title: "API 探测失败",
+  message: "请求超时",
+  severity: "critical",
+  status: "open",
+  first_seen_at: "2026-08-13T00:00:00Z",
+  last_seen_at: "2026-08-13T00:01:00Z",
+  acknowledged_at: null,
+  acknowledged_by: "",
+  muted_at: null,
+  muted_until: null,
+  muted_by: "",
+  mute_mode: "",
+  resolved_at: null,
+  occurrence_count: 1,
+  notification_count: 1,
+  last_notified_at: null,
+  notification_sent: true,
+  suppressed: false,
+};
+
+afterEach(() => {
+  mocks.fetchPublicIncidentSummary.mockReset();
+  mocks.fetchIncidents.mockReset();
+  mocks.session = { logged_in: true, username: "admin" };
+});
+
+describe("HomeIncidentSummary", () => {
+  it("opens protected incident details for a signed-in user", async () => {
+    mocks.fetchPublicIncidentSummary.mockResolvedValue({ open: 1, critical: 1, warning: 0, info: 0, last_resolved_at: null });
+    mocks.fetchIncidents.mockResolvedValue([incident]);
+    render(<MemoryRouter><HomeIncidentSummary /></MemoryRouter>);
+
+    fireEvent.click(await screen.findByRole("button", { name: "查看服务健康详情" }));
+
+    expect(await screen.findByRole("dialog", { name: "服务健康详情" })).toBeInTheDocument();
+    expect(await screen.findByText("API 探测失败")).toBeInTheDocument();
+    expect(screen.getByText("请求超时")).toBeInTheDocument();
+    expect(mocks.fetchIncidents).toHaveBeenCalledWith("open");
+  });
+
+  it("keeps incident details redacted for a guest", async () => {
+    mocks.session = { logged_in: false, username: "Guest" };
+    mocks.fetchPublicIncidentSummary.mockResolvedValue({ open: 1, critical: 1, warning: 0, info: 0, last_resolved_at: null });
+    render(<MemoryRouter><HomeIncidentSummary /></MemoryRouter>);
+
+    fireEvent.click(await screen.findByRole("button", { name: "查看服务健康详情" }));
+
+    expect(await screen.findByText("登录后查看具体问题")).toBeInTheDocument();
+    await waitFor(() => expect(mocks.fetchIncidents).not.toHaveBeenCalled());
+  });
+});
