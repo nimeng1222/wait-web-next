@@ -11,6 +11,7 @@ import { LoadingView } from "@/shared/ui/LoadingView";
 import { ResponsiveDataView } from "@/shared/ui/ResponsiveDataView";
 import { cn } from "@/shared/utils/cn";
 import { useLang } from "@/shared/i18n/LangProvider";
+import { deferEffectTask } from "@/shared/utils/deferredEffect";
 import { buildLogSearchParams, emptyLogFilters, normalizeLogFilters, parseLogFiltersFromSearchParams, sameLogFilters } from "../query";
 import { useLogs } from "../hooks/useLogs";
 import { useSensitiveAuditSummary } from "../hooks/useSensitiveAuditSummary";
@@ -287,10 +288,12 @@ export function LogsPage() {
   }
 
   useEffect(() => {
-    setDraftFilters((current) => sameLogFilters(current, urlFilters) ? current : urlFilters);
-    setFilters((current) => sameLogFilters(current, urlFilters) ? current : urlFilters);
-    setPage(1);
-    setSelected(null);
+    return deferEffectTask(() => {
+      setDraftFilters((current) => sameLogFilters(current, urlFilters) ? current : urlFilters);
+      setFilters((current) => sameLogFilters(current, urlFilters) ? current : urlFilters);
+      setPage(1);
+      setSelected(null);
+    });
   }, [urlFilters]);
 
   function commitFilters(nextFilters: Partial<LogFilters>) {

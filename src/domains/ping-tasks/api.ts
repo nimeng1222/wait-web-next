@@ -1,8 +1,8 @@
 import { asJsonRequest, requestEnvelope } from "@/shared/utils/http";
 import type { PingTask, PingTaskForm } from "./types";
 
-export async function fetchPingTasks() {
-  const response = await requestEnvelope<PingTask[]>("/api/admin/ping/");
+export async function fetchPingTasks(signal?: AbortSignal) {
+  const response = await requestEnvelope<PingTask[]>("/api/admin/ping/", { signal });
   return response.data ?? [];
 }
 

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { fetchSiteSettings, updateSiteSettings } from "../api";
 import type { SiteSettings } from "../types";
+import { deferEffectTask } from "@/shared/utils/deferredEffect";
+import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
 
 const emptySettings: SiteSettings = {
   theme: "default",
@@ -43,23 +45,25 @@ export function useSiteSettings() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const { run: runReload } = useLatestRequest();
 
   const reload = useCallback(async () => {
     setLoading(true);
     setError(null);
 
-    try {
-      const nextSettings = await fetchSiteSettings();
-      setSettings({ ...emptySettings, ...nextSettings });
-    } catch (cause) {
+    const result = await runReload(fetchSiteSettings);
+    if (result.status === "cancelled") return;
+    if (result.status === "success") {
+      setSettings({ ...emptySettings, ...result.data });
+    } else {
+      const cause = result.error;
       setError(cause instanceof Error ? cause.message : "加载站点设置失败");
-    } finally {
-      setLoading(false);
     }
-  }, []);
+    setLoading(false);
+  }, [runReload]);
 
   useEffect(() => {
-    void reload();
+    return deferEffectTask(() => void reload());
   }, [reload]);
 
   const save = useCallback(async (input: Partial<SiteSettings>) => {

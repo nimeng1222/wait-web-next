@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type PropsWithChildren } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type PropsWithChildren } from "react";
 import { ApiError, asJsonRequest, expectBoolean, expectRecord, expectString, optionalBoolean, optionalString, requestEnvelope, requestJson } from "@/shared/utils/http";
+import { deferEffectTask } from "@/shared/utils/deferredEffect";
 
 export interface PublicInfo {
   allow_cors: boolean;
@@ -97,40 +98,50 @@ export function AppStateProvider({ children }: PropsWithChildren) {
   const [sessionLoading, setSessionLoading] = useState(true);
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [isBootstrapping, setIsBootstrapping] = useState(true);
+  const publicRequestIdRef = useRef(0);
+  const sessionRequestIdRef = useRef(0);
+  const bootstrapRequestIdRef = useRef(0);
 
   const refreshPublicInfo = useCallback(async () => {
+    const requestId = ++publicRequestIdRef.current;
     setPublicLoading(true);
     setPublicError(null);
 
     try {
       const response = await requestEnvelope<PublicInfo>("/api/public", {}, parsePublicInfo);
+      if (requestId !== publicRequestIdRef.current) return;
       setPublicInfo(response.data ?? null);
     } catch (error) {
+      if (requestId !== publicRequestIdRef.current) return;
       setPublicError(error instanceof Error ? error.message : "Failed to load public info");
     } finally {
-      setPublicLoading(false);
+      if (requestId === publicRequestIdRef.current) setPublicLoading(false);
     }
   }, []);
 
   const refreshSession = useCallback(async () => {
+    const requestId = ++sessionRequestIdRef.current;
     setSessionLoading(true);
     setSessionError(null);
 
     try {
       const nextSession = await requestJson<SessionInfo>("/api/me", {}, parseSessionInfo);
+      if (requestId !== sessionRequestIdRef.current) return;
       setSession(nextSession ?? guestSession);
     } catch (error) {
+      if (requestId !== sessionRequestIdRef.current) return;
       setSession(guestSession);
       setSessionError(error instanceof Error ? error.message : "Failed to load session");
     } finally {
-      setSessionLoading(false);
+      if (requestId === sessionRequestIdRef.current) setSessionLoading(false);
     }
   }, []);
 
   const refreshAll = useCallback(async () => {
+    const requestId = ++bootstrapRequestIdRef.current;
     setIsBootstrapping(true);
     await Promise.allSettled([refreshPublicInfo(), refreshSession()]);
-    setIsBootstrapping(false);
+    if (requestId === bootstrapRequestIdRef.current) setIsBootstrapping(false);
   }, [refreshPublicInfo, refreshSession]);
 
   const login = useCallback(
@@ -167,7 +178,7 @@ export function AppStateProvider({ children }: PropsWithChildren) {
   }, [refreshSession]);
 
   useEffect(() => {
-    void refreshAll();
+    return deferEffectTask(() => void refreshAll());
   }, [refreshAll]);
 
   // 监听 401 统一事件（review-P1 #35）：http.ts 检测到 401 时 dispatch，

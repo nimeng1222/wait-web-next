@@ -18,6 +18,7 @@ type HomeControlsProps = {
   totalCount: number;
   onlineCount: number;
   tableSupported?: boolean;
+  onTableIntent?: () => void;
 };
 
 export const HomeControls = memo(function HomeControls({
@@ -32,6 +33,7 @@ export const HomeControls = memo(function HomeControls({
   totalCount,
   onlineCount,
   tableSupported = true,
+  onTableIntent,
 }: HomeControlsProps) {
   const { t } = useLang();
   const copy = {
@@ -107,7 +109,14 @@ export const HomeControls = memo(function HomeControls({
               <Grid3X3 className="h-4 w-4" />
               {copy.grid}
             </Button>
-            <Button variant={viewMode === "table" ? "secondary" : "ghost"} size="sm" onClick={() => onViewModeChange("table")}>
+            <Button
+              variant={viewMode === "table" ? "secondary" : "ghost"}
+              size="sm"
+              onClick={() => onViewModeChange("table")}
+              onPointerEnter={onTableIntent}
+              onFocus={onTableIntent}
+              onTouchStart={onTableIntent}
+            >
               <List className="h-4 w-4" />
               {copy.table}
             </Button>

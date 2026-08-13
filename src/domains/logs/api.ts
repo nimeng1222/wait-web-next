@@ -41,7 +41,7 @@ function parseAuditExecTask(value: unknown): AuditExecTask {
   };
 }
 
-export async function fetchLogs(page: number, limit: number, filters: LogFilters) {
+export async function fetchLogs(page: number, limit: number, filters: LogFilters, signal?: AbortSignal) {
   const search = new URLSearchParams({
     page: String(page),
     limit: String(limit),
@@ -57,15 +57,15 @@ export async function fetchLogs(page: number, limit: number, filters: LogFilters
     search.set("keyword", filters.keyword.trim());
   }
 
-  const response = await requestEnvelope<LogsPayload>(`/api/admin/logs?${search.toString()}`, {}, parseLogsPayload);
+  const response = await requestEnvelope<LogsPayload>(`/api/admin/logs?${search.toString()}`, { signal }, parseLogsPayload);
   return response.data;
 }
 
-export async function fetchSensitiveAuditSummary(): Promise<SensitiveAuditSummary> {
+export async function fetchSensitiveAuditSummary(signal?: AbortSignal): Promise<SensitiveAuditSummary> {
   const [highRiskResponse, recentTasksResponse, terminalPayload] = await Promise.all([
-    requestEnvelope<AuditExecTask[]>("/api/admin/task/all?limit=8&risk_level=high", {}, (value) => (value === null ? [] : expectArray(value, "Expected high risk task list")).map(parseAuditExecTask)),
-    requestEnvelope<AuditExecTask[]>("/api/admin/task/all?limit=12", {}, (value) => (value === null ? [] : expectArray(value, "Expected recent task list")).map(parseAuditExecTask)),
-    fetchLogs(1, 12, { msg_type: "terminal", uuid: "", keyword: "" }),
+    requestEnvelope<AuditExecTask[]>("/api/admin/task/all?limit=8&risk_level=high", { signal }, (value) => (value === null ? [] : expectArray(value, "Expected high risk task list")).map(parseAuditExecTask)),
+    requestEnvelope<AuditExecTask[]>("/api/admin/task/all?limit=12", { signal }, (value) => (value === null ? [] : expectArray(value, "Expected recent task list")).map(parseAuditExecTask)),
+    fetchLogs(1, 12, { msg_type: "terminal", uuid: "", keyword: "" }, signal),
   ]);
 
   return {

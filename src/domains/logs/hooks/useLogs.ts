@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { fetchLogs } from "../api";
 import type { LogFilters, LogsPayload } from "../types";
+import { deferEffectTask } from "@/shared/utils/deferredEffect";
+import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
 
 const emptyPayload: LogsPayload = {
   logs: [],
@@ -11,35 +13,25 @@ export function useLogs(page: number, limit: number, filters: LogFilters) {
   const [payload, setPayload] = useState<LogsPayload>(emptyPayload);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  // 竞态保护（review-P1 #32）：快速翻页/改 filter 时，旧请求可能后发先至覆盖新数据。
-  // 用序列号标记请求，只接受最新一次的结果。
-  const requestIdRef = useRef(0);
+  const { run: runReload } = useLatestRequest();
 
   const reload = useCallback(async () => {
-    const requestId = ++requestIdRef.current;
     setLoading(true);
     setError(null);
 
-    try {
-      const nextPayload = await fetchLogs(page, limit, filters);
-      if (requestId !== requestIdRef.current) {
-        return; // 不是最新请求，丢弃结果避免覆盖新数据
-      }
-      setPayload(nextPayload ?? emptyPayload);
-    } catch (cause) {
-      if (requestId !== requestIdRef.current) {
-        return;
-      }
+    const result = await runReload((signal) => fetchLogs(page, limit, filters, signal));
+    if (result.status === "cancelled") return;
+    if (result.status === "success") {
+      setPayload(result.data ?? emptyPayload);
+    } else {
+      const cause = result.error;
       setError(cause instanceof Error ? cause.message : "加载日志失败");
-    } finally {
-      if (requestId === requestIdRef.current) {
-        setLoading(false);
-      }
     }
-  }, [filters, limit, page]);
+    setLoading(false);
+  }, [filters, limit, page, runReload]);
 
   useEffect(() => {
-    void reload();
+    return deferEffectTask(() => void reload());
   }, [reload]);
 
   return {

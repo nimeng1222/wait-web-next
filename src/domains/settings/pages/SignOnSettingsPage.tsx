@@ -9,6 +9,7 @@ import { AlertBanner } from "@/shared/ui/AlertBanner";
 import { LoadingView } from "@/shared/ui/LoadingView";
 import { StatCard } from "@/shared/ui/StatCard";
 import { useLang } from "@/shared/i18n/LangProvider";
+import { deferEffectTask } from "@/shared/utils/deferredEffect";
 import { useSiteSettings } from "../hooks/useSiteSettings";
 import {
   fetchOidcProviderConfig,
@@ -119,7 +120,7 @@ export function SignOnSettingsPage() {
   const [actionState, setActionState] = useState<string | null>(null);
 
   useEffect(() => {
-    setApiKey(settings.api_key || "");
+    return deferEffectTask(() => setApiKey(settings.api_key || ""));
   }, [settings.api_key]);
 
   useEffect(() => {
@@ -129,10 +130,11 @@ export function SignOnSettingsPage() {
       return undefined;
     }
 
-    setProviderLoading(true);
-    setSubmitError(null);
+    return deferEffectTask(() => {
+      setProviderLoading(true);
+      setSubmitError(null);
 
-    void fetchOidcProviderDefinitions()
+      void fetchOidcProviderDefinitions()
       .then((definitions) => {
         if (cancelled) {
           return;
@@ -153,11 +155,10 @@ export function SignOnSettingsPage() {
         if (!cancelled) {
           setProviderLoading(false);
         }
-      });
+        });
 
-    return () => {
-      cancelled = true;
-    };
+      return () => { cancelled = true; };
+    });
   }, [copy.loadOidcProvidersFailed, loading, settings.o_auth_provider]);
 
   useEffect(() => {
@@ -168,10 +169,11 @@ export function SignOnSettingsPage() {
     }
 
     const fields = providerDefs[currentProvider] || [];
-    setProviderLoading(true);
-    setSubmitError(null);
+    return deferEffectTask(() => {
+      setProviderLoading(true);
+      setSubmitError(null);
 
-    void fetchOidcProviderConfig(currentProvider)
+      void fetchOidcProviderConfig(currentProvider)
       .then((config) => {
         if (cancelled) {
           return;
@@ -203,11 +205,10 @@ export function SignOnSettingsPage() {
         if (!cancelled) {
           setProviderLoading(false);
         }
-      });
+        });
 
-    return () => {
-      cancelled = true;
-    };
+      return () => { cancelled = true; };
+    });
   }, [copy.loadProviderConfigFailed, currentProvider, providerDefs]);
 
   const currentFields = useMemo(() => providerDefs[currentProvider] || [], [currentProvider, providerDefs]);

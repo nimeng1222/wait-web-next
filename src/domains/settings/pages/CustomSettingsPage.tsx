@@ -11,6 +11,7 @@ import { LoadingView } from "@/shared/ui/LoadingView";
 import { StatCard } from "@/shared/ui/StatCard";
 import { useSiteSettings } from "../hooks/useSiteSettings";
 import type { SiteSettings } from "../types";
+import { deferEffectTask } from "@/shared/utils/deferredEffect";
 
 const MAX_CUSTOM_INJECTION_LENGTH = 16_384;
 
@@ -59,9 +60,11 @@ export function CustomSettingsPage() {
   const customBodyFieldId = "custom-settings-custom-body";
 
   useEffect(() => {
-    setCustomHead(settings.custom_head || "");
-    setCustomBody(settings.custom_body || "");
-    setBaseScriptsUrl(settings.base_scripts_url || "");
+    return deferEffectTask(() => {
+      setCustomHead(settings.custom_head || "");
+      setCustomBody(settings.custom_body || "");
+      setBaseScriptsUrl(settings.base_scripts_url || "");
+    });
   }, [settings]);
 
   async function handleSave(input: Partial<SiteSettings>) {

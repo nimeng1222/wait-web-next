@@ -10,6 +10,7 @@ import { Button } from "@/shared/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
 import { navigateToAppRedirect } from "@/shared/utils/navigation";
 import { StatCard } from "@/shared/ui/StatCard";
+import { deferEffectTask } from "@/shared/utils/deferredEffect";
 import {
   bindExternalAccount,
   disableTwoFactor,
@@ -81,7 +82,7 @@ export function AccountPage() {
     errSSOBindFailed: t("account.errSSOBindFailed"),
   };
   const { session, refreshSession, logout } = useAppState();
-  const [username, setUsername] = useState("");
+  const [username, setUsername] = useState(() => session.username || "");
   const [currentPassword, setCurrentPassword] = useState("");
   const [password, setPassword] = useState("");
   const [passwordRepeat, setPasswordRepeat] = useState("");
@@ -92,7 +93,7 @@ export function AccountPage() {
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    setUsername(session.username || "");
+    return deferEffectTask(() => setUsername(session.username || ""));
   }, [session.username]);
 
   useEffect(() => {

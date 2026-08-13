@@ -1,13 +1,13 @@
 import { asJsonRequest, requestEnvelope } from "@/shared/utils/http";
 import type { Subscription, SubscriptionStats } from "./types";
 
-export async function fetchSubscriptions() {
-  const response = await requestEnvelope<Subscription[]>("/api/admin/subscription/list");
+export async function fetchSubscriptions(signal?: AbortSignal) {
+  const response = await requestEnvelope<Subscription[]>("/api/admin/subscription/list", { signal });
   return response.data ?? [];
 }
 
-export async function fetchSubscriptionStats() {
-  const response = await requestEnvelope<SubscriptionStats>("/api/admin/subscription/stats");
+export async function fetchSubscriptionStats(signal?: AbortSignal) {
+  const response = await requestEnvelope<SubscriptionStats>("/api/admin/subscription/stats", { signal });
   return response.data;
 }
 

@@ -204,6 +204,8 @@ const messages: Record<string, string> = {
   "home.incidents.warning": "{count} warning",
   "home.incidents.lastRecovery": "Last recovery: {time}",
   "home.incidents.noRecentRecovery": "No recent recovery",
+  "home.incidents.updatedAt": "Updated {time}",
+  "home.incidents.stale": "Data may be stale",
   "home.incidents.openDetails": "View service health details",
   "home.incidents.detailsTitle": "Service health details",
   "home.incidents.detailsDescription": "Review active incidents, affected sources, and when they were last observed.",

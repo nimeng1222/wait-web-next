@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/sha
 import { LoadingView } from "@/shared/ui/LoadingView";
 import { formatBytes, formatUptime } from "@/shared/utils/format";
 import { useLang } from "@/shared/i18n/LangProvider";
+import { deferEffectTask } from "@/shared/utils/deferredEffect";
 import { RPC2ConnectionState } from "@/shared/utils/rpc2";
 import { getNodeStatus, nearestPoint, nearestSeriesTime, pointTolerance, type ChartPoint, type NodeStatus } from "../utils/chart";
 
@@ -674,40 +675,38 @@ export function NodeDetailPage() {
 
 
   useEffect(() => {
-    if (!uuid) {
-      setHistoryRecords([]);
-      return;
-    }
-
-    let cancelled = false;
-    setHistoryLoading(true);
-    setHistoryError(null);
-
-    void call<{ uuid: string; type: string; hours: number; maxCount: number }, HistoryResponse>("common:getRecords", {
-      uuid,
-      type: "load",
-      hours: historyHours,
-      maxCount: 180,
-    })
-      .then((result) => {
-        if (cancelled) return;
-        const entries = result?.records?.[uuid] ?? Object.values(result?.records ?? {})[0] ?? [];
-        setHistoryRecords(Array.isArray(entries) ? entries : []);
-      })
-      .catch((cause) => {
-        if (cancelled) return;
-        setHistoryError(cause instanceof Error ? cause.message : copy.loadHistoryFailed);
+    return deferEffectTask(() => {
+      if (!uuid) {
         setHistoryRecords([]);
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setHistoryLoading(false);
-        }
-      });
+        return;
+      }
 
-    return () => {
-      cancelled = true;
-    };
+      let cancelled = false;
+      setHistoryLoading(true);
+      setHistoryError(null);
+
+      void call<{ uuid: string; type: string; hours: number; maxCount: number }, HistoryResponse>("common:getRecords", {
+        uuid,
+        type: "load",
+        hours: historyHours,
+        maxCount: 180,
+      })
+        .then((result) => {
+          if (cancelled) return;
+          const entries = result?.records?.[uuid] ?? Object.values(result?.records ?? {})[0] ?? [];
+          setHistoryRecords(Array.isArray(entries) ? entries : []);
+        })
+        .catch((cause) => {
+          if (cancelled) return;
+          setHistoryError(cause instanceof Error ? cause.message : copy.loadHistoryFailed);
+          setHistoryRecords([]);
+        })
+        .finally(() => {
+          if (!cancelled) setHistoryLoading(false);
+        });
+
+      return () => { cancelled = true; };
+    });
   }, [call, copy.loadHistoryFailed, historyHours, uuid]);
 
   const memoryUsagePercent = node?.mem_total ? ratio(live?.ram.used ?? 0, node.mem_total) : 0;

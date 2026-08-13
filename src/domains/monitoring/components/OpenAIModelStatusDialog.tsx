@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Clock3, Gauge, RefreshCw, X } from "lucide-react";
 import { fetchOpenAIStatus } from "../api";
 import type { OpenAIModelStatusView, OpenAIStatusResponse } from "../types";
@@ -10,6 +10,8 @@ import { Button } from "@/shared/ui/Button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { ResponsiveDialog } from "@/shared/ui/ResponsiveDialog";
 import { cn } from "@/shared/utils/cn";
+import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
+import { deferEffectTask } from "@/shared/utils/deferredEffect";
 
 function metric(value: number | null, suffix: string) {
   return value === null ? "-" : `${value}${suffix}`;
@@ -30,35 +32,34 @@ export function OpenAIModelStatusDialog({ open, onClose }: { open: boolean; onCl
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const { run: runStatusRequest, cancel: cancelStatusRequest } = useLatestRequest();
+
+  const load = useCallback(async (initial: boolean) => {
+    if (initial) setLoading(true); else setRefreshing(true);
+    const result = await runStatusRequest(fetchOpenAIStatus);
+    if (result.status === "cancelled") return;
+    if (result.status === "success") {
+      setData(result.data);
+      setError(null);
+      setSelectedKey((current) => validSelection(result.data, current));
+    } else {
+      setError(result.error instanceof Error ? result.error.message : t("monitoring.openai.loadError"));
+    }
+    setLoading(false);
+    setRefreshing(false);
+  }, [runStatusRequest, t]);
 
   useEffect(() => {
     if (!open) return;
-    let cancelled = false;
-    const load = async (initial: boolean) => {
-      if (initial) setLoading(true); else setRefreshing(true);
-      try {
-        const next = await fetchOpenAIStatus();
-        if (!cancelled) {
-          setData(next);
-          setError(null);
-          setSelectedKey((current) => validSelection(next, current));
-        }
-      } catch (cause) {
-        if (!cancelled) setError(cause instanceof Error ? cause.message : t("monitoring.openai.loadError"));
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-          setRefreshing(false);
-        }
-      }
-    };
-    void load(true);
-    const timer = window.setInterval(() => void load(false), 60000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-  }, [open, t]);
+    return deferEffectTask(() => {
+      void load(true);
+      const timer = window.setInterval(() => void load(false), 60000);
+      return () => {
+        window.clearInterval(timer);
+        cancelStatusRequest();
+      };
+    });
+  }, [cancelStatusRequest, load, open]);
 
   const selected = (() => {
     if (!data || !selectedKey) return null;
@@ -82,8 +83,7 @@ export function OpenAIModelStatusDialog({ open, onClose }: { open: boolean; onCl
           </div>
           <div className="flex shrink-0 items-center gap-1">
             <Button type="button" size="icon" variant="ghost" aria-label={t("monitoring.refresh")} title={t("monitoring.refresh")} disabled={refreshing} onClick={() => {
-              setRefreshing(true);
-              void fetchOpenAIStatus().then((next) => { setData(next); setSelectedKey((current) => validSelection(next, current)); setError(null); }).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : t("monitoring.openai.loadError"))).finally(() => setRefreshing(false));
+              void load(false);
             }}><RefreshCw className={refreshing ? "animate-spin" : ""} /></Button>
             <Button type="button" size="icon" variant="ghost" aria-label={t("monitoring.close")} onClick={onClose}><X /></Button>
           </div>

@@ -1,5 +1,5 @@
 import { Activity, Gauge, Globe, Moon, Shield, Sun } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Suspense, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router";
 import { useTheme } from "next-themes";
 import { useAppState } from "@/app/providers/AppStateProvider";
@@ -9,18 +9,19 @@ import { LoadingView } from "@/shared/ui/LoadingView";
 import { Badge } from "@/shared/ui/Badge";
 import { cn } from "@/shared/utils/cn";
 import { useLang } from "@/shared/i18n/LangProvider";
-import { OpenAIModelStatusDialog } from "@/domains/monitoring/components/OpenAIModelStatusDialog";
+import { lazyPage } from "@/app/router/lazyPage";
+
+const OpenAIModelStatusDialog = lazyPage(() => import("@/domains/monitoring/components/OpenAIModelStatusDialog"), "OpenAIModelStatusDialog");
 
 export function PublicLayout() {
   const { publicInfo, publicLoading, session, sessionLoading } = useAppState();
   const { resolvedTheme, setTheme } = useTheme();
   const { t, lang, setLang } = useLang();
   const location = useLocation();
-  const [mounted, setMounted] = useState(false);
   const [apiStatusOpen, setAPIStatusOpen] = useState(false);
   const sitename = typeof publicInfo?.sitename === "string" && publicInfo.sitename.trim() ? publicInfo.sitename : "wait-web-next";
   const isPrivateSite = !!publicInfo?.private_site;
-  const isDark = mounted && resolvedTheme === "dark";
+  const isDark = resolvedTheme === "dark";
   // review M7：私有站守卫加载窗口。首帧场景 AppRouter 已有门控；这里覆盖的是
   // 挂载后的刷新窗口（私有站 401 → refreshSession、登录成功后的 refreshSession），
   // 此时 publicInfo/session 悬而未决，直接按旧值渲染会闪现错误内容。
@@ -37,10 +38,6 @@ export function PublicLayout() {
     privateTitle: t("publicLayout.privateTitle"),
     privateDesc: t("publicLayout.privateDesc"),
   };
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   const toggleTheme = () => {
     setTheme(isDark ? "light" : "dark");
@@ -86,7 +83,14 @@ export function PublicLayout() {
 
           <nav className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
             {!sessionLoading && session.logged_in ? (
-              <button type="button" className={themeButtonClass} onClick={() => setAPIStatusOpen(true)}>
+              <button
+                type="button"
+                className={themeButtonClass}
+                onClick={() => setAPIStatusOpen(true)}
+                onPointerEnter={() => void OpenAIModelStatusDialog.preload().catch(() => undefined)}
+                onFocus={() => void OpenAIModelStatusDialog.preload().catch(() => undefined)}
+                onTouchStart={() => void OpenAIModelStatusDialog.preload().catch(() => undefined)}
+              >
                 <Gauge className="h-4 w-4" />
                 <span>{copy.apiStatus}</span>
               </button>
@@ -117,7 +121,11 @@ export function PublicLayout() {
         </div>
       </header>
 
-      <OpenAIModelStatusDialog open={!sessionLoading && session.logged_in && apiStatusOpen} onClose={() => setAPIStatusOpen(false)} />
+      {!sessionLoading && session.logged_in && apiStatusOpen ? (
+        <Suspense fallback={<div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm" aria-busy="true" />}>
+          <OpenAIModelStatusDialog open onClose={() => setAPIStatusOpen(false)} />
+        </Suspense>
+      ) : null}
 
       <main className="mx-auto max-w-[1400px] px-4 py-6 pb-[calc(env(safe-area-inset-bottom)+2rem)] sm:px-6 sm:py-8">
         {guardUnsettled ? (

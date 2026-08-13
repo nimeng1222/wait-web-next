@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fetchLogs } from "@/domains/logs/api";
 import type { AuditLog } from "@/domains/logs/types";
 import { resolveSelectedAuditLog } from "../pages/terminalPageShared";
+import { deferEffectTask } from "@/shared/utils/deferredEffect";
 
 type UseTerminalAuditLogsOptions = {
   enabled: boolean;
@@ -77,10 +78,10 @@ export function useTerminalAuditLogs({
       requestSeqRef.current += 1;
       return undefined;
     }
-    void loadAuditLogs();
-    return () => {
-      requestSeqRef.current += 1;
-    };
+    return deferEffectTask(() => {
+      void loadAuditLogs();
+      return () => { requestSeqRef.current += 1; };
+    });
   }, [enabled, loadAuditLogs]);
 
   const selectedAuditLog = useMemo(

@@ -33,6 +33,12 @@ export function IncidentsPage() {
   const [selected, setSelected] = useState<IncidentDetail | null>(null);
   const [muteTarget, setMuteTarget] = useState<Incident | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -69,7 +75,6 @@ export function IncidentsPage() {
     }
   }
 
-  const now = Date.now();
   const filterOptions = useMemo(() => (["open", "resolved", "all"] as Filter[]), []);
 
   if (loading && incidents.length === 0) {

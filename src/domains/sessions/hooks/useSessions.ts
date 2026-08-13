@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { fetchSessions, removeAllSessions, removeSession } from "../api";
 import type { SessionsPayload } from "../types";
+import { deferEffectTask } from "@/shared/utils/deferredEffect";
+import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
 
 const emptyPayload: SessionsPayload = {
   status: "success",
@@ -13,23 +15,25 @@ export function useSessions() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const { run: runReload } = useLatestRequest();
 
   const reload = useCallback(async () => {
     setLoading(true);
     setError(null);
 
-    try {
-      const payload = await fetchSessions();
-      setSessions(payload ?? emptyPayload);
-    } catch (cause) {
+    const result = await runReload(fetchSessions);
+    if (result.status === "cancelled") return;
+    if (result.status === "success") {
+      setSessions(result.data ?? emptyPayload);
+    } else {
+      const cause = result.error;
       setError(cause instanceof Error ? cause.message : "加载会话列表失败");
-    } finally {
-      setLoading(false);
     }
-  }, []);
+    setLoading(false);
+  }, [runReload]);
 
   useEffect(() => {
-    void reload();
+    return deferEffectTask(() => void reload());
   }, [reload]);
 
   const dropSession = useCallback(async (sessionId: string) => {

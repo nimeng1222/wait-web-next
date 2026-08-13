@@ -10,7 +10,14 @@ import { Badge } from "@/shared/ui/Badge";
 import { Button } from "@/shared/ui/Button";
 import { ResponsiveDialog } from "@/shared/ui/ResponsiveDialog";
 import { subscribeIncidentChanged } from "@/shared/utils/dashboardEvents";
+import { deferEffectTask } from "@/shared/utils/deferredEffect";
+import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
 import { fetchPublicIncidentSummary, type PublicIncidentSummary } from "../api";
+
+const SUMMARY_POLL_INTERVAL_MS = 60_000;
+const SUMMARY_STALE_AFTER_MS = SUMMARY_POLL_INTERVAL_MS * 3;
+const REQUEST_TIMEOUT_MS = 10_000;
+const INCIDENT_EVENT_DEBOUNCE_MS = 350;
 
 export function HomeIncidentSummary() {
   const { t, lang } = useLang();
@@ -20,50 +27,81 @@ export function HomeIncidentSummary() {
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [detailsError, setDetailsError] = useState<string | null>(null);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const { run: runSummaryRequest, cancel: cancelSummaryRequest } = useLatestRequest(REQUEST_TIMEOUT_MS);
+  const { run: runDetailsRequest, cancel: cancelDetailsRequest } = useLatestRequest(REQUEST_TIMEOUT_MS);
 
   const reload = useCallback(async () => {
-    try {
-      setSummary(await fetchPublicIncidentSummary());
-    } catch {
-      // The public health strip is supplementary; node monitoring remains usable
-      // when an older backend has not deployed the aggregate endpoint yet.
+    const result = await runSummaryRequest(fetchPublicIncidentSummary);
+    if (result.status === "success") {
+      const updatedAt = Date.now();
+      setSummary(result.data);
+      setLastUpdatedAt(updatedAt);
+      setNow(updatedAt);
     }
-  }, []);
+    // The public health strip is supplementary; node monitoring remains usable
+    // when an older backend has not deployed the aggregate endpoint yet.
+  }, [runSummaryRequest]);
 
   const reloadDetails = useCallback(async () => {
     if (!session.logged_in) return;
     setDetailsLoading(true);
     setDetailsError(null);
-    try {
-      setIncidents(await fetchIncidents("open"));
-    } catch (cause) {
+    const result = await runDetailsRequest((signal) => fetchIncidents("open", signal));
+    if (result.status === "cancelled") return;
+    if (result.status === "success") {
+      setIncidents(result.data);
+    } else {
+      const cause = result.error;
       setDetailsError(cause instanceof Error ? cause.message : t("home.incidents.detailsLoadError"));
-    } finally {
-      setDetailsLoading(false);
     }
-  }, [session.logged_in, t]);
+    setDetailsLoading(false);
+  }, [runDetailsRequest, session.logged_in, t]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => void reload(), 0);
-    const unsubscribe = subscribeIncidentChanged(() => {
+    const cancelInitial = deferEffectTask(() => void reload());
+    const pollTimer = window.setInterval(() => {
+      setNow(Date.now());
       void reload();
-      if (detailsOpen && session.logged_in) void reloadDetails();
+    }, SUMMARY_POLL_INTERVAL_MS);
+    let eventTimer: number | undefined;
+    const unsubscribe = subscribeIncidentChanged(() => {
+      window.clearTimeout(eventTimer);
+      eventTimer = window.setTimeout(() => void reload(), INCIDENT_EVENT_DEBOUNCE_MS);
     });
     return () => {
-      window.clearTimeout(timer);
+      cancelInitial();
+      window.clearInterval(pollTimer);
+      window.clearTimeout(eventTimer);
       unsubscribe();
+      cancelSummaryRequest();
     };
-  }, [detailsOpen, reload, reloadDetails, session.logged_in]);
+  }, [cancelSummaryRequest, reload]);
 
   useEffect(() => {
     if (!detailsOpen || sessionLoading || !session.logged_in) return;
-    const timer = window.setTimeout(() => void reloadDetails(), 0);
-    return () => window.clearTimeout(timer);
-  }, [detailsOpen, reloadDetails, session.logged_in, sessionLoading]);
+    const cancelInitial = deferEffectTask(() => void reloadDetails());
+    let eventTimer: number | undefined;
+    const unsubscribe = subscribeIncidentChanged(() => {
+      window.clearTimeout(eventTimer);
+      eventTimer = window.setTimeout(() => void reloadDetails(), INCIDENT_EVENT_DEBOUNCE_MS);
+    });
+    return () => {
+      cancelInitial();
+      window.clearTimeout(eventTimer);
+      unsubscribe();
+      cancelDetailsRequest();
+    };
+  }, [cancelDetailsRequest, detailsOpen, reloadDetails, session.logged_in, sessionLoading]);
 
   if (!summary) return null;
 
   const healthy = summary.open === 0;
+  const stale = lastUpdatedAt !== null && now - lastUpdatedAt >= SUMMARY_STALE_AFTER_MS;
+  const updatedLabel = lastUpdatedAt === null
+    ? ""
+    : t("home.incidents.updatedAt", { time: new Date(lastUpdatedAt).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" }) });
   const lastResolved = summary.last_resolved_at
     ? new Date(summary.last_resolved_at).toLocaleString(lang)
     : t("home.incidents.noRecentRecovery");
@@ -88,6 +126,7 @@ export function HomeIncidentSummary() {
           <span className="inline-flex items-center gap-1"><AlertTriangle className="h-3.5 w-3.5 text-destructive" />{t("home.incidents.critical", { count: String(summary.critical) })}</span>
           <span>{t("home.incidents.warning", { count: String(summary.warning) })}</span>
           <span className="inline-flex items-center gap-1"><Clock3 className="h-3.5 w-3.5" />{t("home.incidents.lastRecovery", { time: lastResolved })}</span>
+          {stale ? <span className="font-semibold text-amber-600 dark:text-amber-400">{t("home.incidents.stale")}</span> : <span>{updatedLabel}</span>}
           </span>
           <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" />
         </span>
@@ -125,21 +164,22 @@ export function HomeIncidentSummary() {
                 </div>
                 <Button asChild><Link to="/admin">{t("home.incidents.loginAction")}</Link></Button>
               </div>
-            ) : detailsLoading && incidents.length === 0 ? (
-              <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground"><RefreshCw className="h-4 w-4 animate-spin" />{t("home.incidents.loadingDetails")}</div>
-            ) : detailsError ? (
-              <div className="grid gap-3">
-                <AlertBanner variant="error">{detailsError}</AlertBanner>
-                <Button type="button" variant="outline" onClick={() => void reloadDetails()}><RefreshCw />{t("incidents.refresh")}</Button>
-              </div>
-            ) : incidents.length === 0 ? (
-              <div className="grid justify-items-center gap-2 py-10 text-center">
-                <CheckCircle2 className="h-8 w-8 text-emerald-500" />
-                <div className="font-medium">{t("home.incidents.noOpenIncidents")}</div>
-              </div>
             ) : (
-              <div className="divide-y divide-border/60 rounded-md border border-border/60">
-                {incidents.map((incident) => <HomeIncidentRow key={incident.id} incident={incident} lang={lang} t={t} />)}
+              <div className="grid gap-3">
+                {detailsError ? <AlertBanner variant="error">{detailsError}</AlertBanner> : null}
+                {detailsError ? <Button type="button" variant="outline" onClick={() => void reloadDetails()}><RefreshCw />{t("incidents.refresh")}</Button> : null}
+                {detailsLoading && incidents.length === 0 ? (
+                  <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground"><RefreshCw className="h-4 w-4 animate-spin" />{t("home.incidents.loadingDetails")}</div>
+                ) : incidents.length === 0 ? (
+                  <div className="grid justify-items-center gap-2 py-10 text-center">
+                    <CheckCircle2 className="h-8 w-8 text-emerald-500" />
+                    <div className="font-medium">{t("home.incidents.noOpenIncidents")}</div>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-border/60 rounded-md border border-border/60">
+                    {incidents.map((incident) => <HomeIncidentRow key={incident.id} incident={incident} lang={lang} t={t} />)}
+                  </div>
+                )}
               </div>
             )}
           </div>

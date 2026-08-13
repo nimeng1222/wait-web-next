@@ -12,6 +12,7 @@ import { StatCard } from "@/shared/ui/StatCard";
 import { useSiteSettings } from "../hooks/useSiteSettings";
 import { testGeoIp, updateGeoIpDatabase, type GeoIpProvider } from "../api";
 import type { SiteSettings } from "../types";
+import { deferEffectTask } from "@/shared/utils/deferredEffect";
 
 
 function formatBytes(value: number) {
@@ -172,11 +173,13 @@ export function GeneralSettingsPage() {
   const [updatingGeoIp, setUpdatingGeoIp] = useState(false);
 
   useEffect(() => {
-    setAutoDiscoveryKey(settings.auto_discovery_key || "");
-    setGeoIpProvider((settings.geo_ip_provider as GeoIpProvider) || "empty");
-    setRecordPreserveTime(String(settings.record_preserve_time || 720));
-    setPingRecordPreserveTime(String(settings.ping_record_preserve_time || 24));
-    setNezhaCompatListen(settings.nezha_compat_listen || "");
+    return deferEffectTask(() => {
+      setAutoDiscoveryKey(settings.auto_discovery_key || "");
+      setGeoIpProvider((settings.geo_ip_provider as GeoIpProvider) || "empty");
+      setRecordPreserveTime(String(settings.record_preserve_time || 720));
+      setPingRecordPreserveTime(String(settings.ping_record_preserve_time || 24));
+      setNezhaCompatListen(settings.nezha_compat_listen || "");
+    });
   }, [settings]);
 
   const expectedUsage = useMemo(() => {

@@ -11,6 +11,7 @@ import { LoadingView } from "@/shared/ui/LoadingView";
 import { StatCard, StatCardSmall } from "@/shared/ui/StatCard";
 import { useSiteSettings } from "../hooks/useSiteSettings";
 import type { SiteSettings } from "../types";
+import { deferEffectTask } from "@/shared/utils/deferredEffect";
 
 const MAX_CUSTOM_INJECTION_LENGTH = 16_384;
 
@@ -119,11 +120,13 @@ export function SiteSettingsPage() {
   const [copyState, setCopyState] = useState<string | null>(null);
 
   useEffect(() => {
-    setSitename(settings.sitename || "");
-    setDescription(settings.description || "");
-    setScriptDomain(settings.script_domain || "");
-    setCustomHead(settings.custom_head || "");
-    setCustomBody(settings.custom_body || "");
+    return deferEffectTask(() => {
+      setSitename(settings.sitename || "");
+      setDescription(settings.description || "");
+      setScriptDomain(settings.script_domain || "");
+      setCustomHead(settings.custom_head || "");
+      setCustomBody(settings.custom_body || "");
+    });
   }, [settings]);
 
   const shareLink = useMemo(() => buildShareLink(settings.tempory_share_token || ""), [settings.tempory_share_token]);

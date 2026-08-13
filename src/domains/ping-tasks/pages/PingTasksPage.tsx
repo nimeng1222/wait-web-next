@@ -3,6 +3,7 @@ import { ListChecks, Plus, Settings2, Trash2 } from "lucide-react";
 
 import { ApiError } from "@/shared/utils/http";
 import { useLang } from "@/shared/i18n/LangProvider";
+import { deferEffectTask } from "@/shared/utils/deferredEffect";
 import { AlertBanner } from "@/shared/ui/AlertBanner";
 import { Button } from "@/shared/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
@@ -96,17 +97,19 @@ export function PingTasksPage() {
   const [selected, setSelected] = useState<PingTask | null>(null);
 
   useEffect(() => {
-    if (!editing) {
-      setForm(emptyForm);
-      return;
-    }
+    return deferEffectTask(() => {
+      if (!editing) {
+        setForm(emptyForm);
+        return;
+      }
 
-    setForm({
-      name: editing.name || "",
-      type: editing.type === "tcp" || editing.type === "http" ? editing.type : "icmp",
-      target: editing.target || "",
-      clients: Array.isArray(editing.clients) ? editing.clients : [],
-      interval: Number(editing.interval || 60),
+      setForm({
+        name: editing.name || "",
+        type: editing.type === "tcp" || editing.type === "http" ? editing.type : "icmp",
+        target: editing.target || "",
+        clients: Array.isArray(editing.clients) ? editing.clients : [],
+        interval: Number(editing.interval || 60),
+      });
     });
   }, [editing]);
 

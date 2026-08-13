@@ -5,6 +5,7 @@ import { subscribeDashboardUpdate, type DashboardSnapshot } from "@/shared/utils
 import type { LiveData, NodeBasicInfo } from "../types";
 import { mergeLiveData } from "../utils/liveData";
 import { mergeNodeList } from "../utils/nodeList";
+import { deferEffectTask } from "@/shared/utils/deferredEffect";
 
 const emptyLiveData: LiveData = { online: [], data: {} };
 
@@ -55,11 +56,14 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
   // 新请求、节点切换或推送快照都会推进序号；旧 RPC 响应不得覆盖更新的数据。
   // review-2026-08-07 P2
   const liveSnapshotSeqRef = useRef(0);
+  const nodeListSeqRef = useRef(0);
   // 上一份 liveData，用于 structural sharing 比较（mergeLiveData 返回同一引用则跳过 setState）。
   const liveDataRef = useRef<LiveData>(emptyLiveData);
 
   const refreshNodes = useCallback(async () => {
+    const seq = ++nodeListSeqRef.current;
     const result = await call<Record<string, never>, Record<string, Record<string, unknown>>>("common:getNodes");
+    if (seq !== nodeListSeqRef.current) return;
     // 引用复用：字段未变的节点复用旧对象，列表完全不变则跳过 setState。
     setNodes((prev) => mergeNodeList(prev, result ?? {}));
     // 成功后清除错误横幅：瞬时失败（如链路代理 503、服务端重启窗口）不应永久残留。
@@ -99,36 +103,37 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
   }, [call, liveDataUuid, applyLiveSnapshot]);
 
   useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    if (!includeLiveData) {
-      liveDataRef.current = emptyLiveData;
-      setLiveData(emptyLiveData);
-      setLiveReady(false);
-    }
+    return deferEffectTask(() => {
+      let cancelled = false;
+      setLoading(true);
+      setError(null);
+      if (!includeLiveData) {
+        liveDataRef.current = emptyLiveData;
+        setLiveData(emptyLiveData);
+        setLiveReady(false);
+      }
 
-    const initialRequests = includeLiveData
-      ? [refreshNodes(), refreshLiveData()]
-      : [refreshNodes()];
+      const initialRequests = includeLiveData
+        ? [refreshNodes(), refreshLiveData()]
+        : [refreshNodes()];
 
-    void Promise.allSettled(initialRequests)
-      .then((results) => {
-        const failure = results.find((result) => result.status === "rejected");
-        if (failure?.status === "rejected") {
-          setError(failure.reason instanceof Error ? failure.reason.message : "Failed to load homepage nodes");
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      });
+      void Promise.allSettled(initialRequests)
+        .then((results) => {
+          const failure = results.find((result) => result.status === "rejected");
+          if (!cancelled && failure?.status === "rejected") {
+            setError(failure.reason instanceof Error ? failure.reason.message : "Failed to load homepage nodes");
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
 
-    return () => {
-      cancelled = true;
-      liveSnapshotSeqRef.current += 1;
-    };
+      return () => {
+        cancelled = true;
+        nodeListSeqRef.current += 1;
+        liveSnapshotSeqRef.current += 1;
+      };
+    });
   }, [includeLiveData, refreshLiveData, refreshNodes]);
 
   // 实时数据：服务端推送为主路径，降级轮询为兜底。

@@ -7,7 +7,7 @@ import {
   expectString,
   optionalString,
   requestEnvelope,
-  withRequestDefaults,
+  requestRaw,
 } from "@/shared/utils/http";
 import type { SiteSettings } from "./types";
 
@@ -238,8 +238,8 @@ function parseLoadNotificationRecord(value: unknown): LoadNotificationRecord {
   };
 }
 
-export async function fetchSiteSettings() {
-  const response = await requestEnvelope<SiteSettings>("/api/admin/settings/", {}, parseSiteSettings);
+export async function fetchSiteSettings(signal?: AbortSignal) {
+  const response = await requestEnvelope<SiteSettings>("/api/admin/settings/", { signal }, parseSiteSettings);
   return response.data;
 }
 
@@ -311,17 +311,7 @@ export async function setTheme(theme: string) {
 export async function uploadTheme(file: File) {
   const form = new FormData();
   form.append("file", file);
-
-  const response = await fetch("/api/admin/theme/upload", {
-    body: form,
-    ...withRequestDefaults({ method: "PUT" }),
-  });
-
-  const body = await response.json().catch(() => null);
-  if (!response.ok) {
-    const message = body && typeof body === "object" && "message" in body && typeof body.message === "string" ? body.message : "上传主题失败";
-    throw new Error(message);
-  }
+  await requestRaw("/api/admin/theme/upload", { method: "PUT", body: form });
 }
 
 export async function deleteTheme(short: string) {

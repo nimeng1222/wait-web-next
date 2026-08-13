@@ -3,6 +3,7 @@ import type { LiveData, NodeBasicInfo } from "../types";
 import { HomeNodeCard } from "./HomeNodeCard";
 import { useLang } from "@/shared/i18n/LangProvider";
 import { getRatesWithCache, normalizeCurrency, type RateMap } from "@/shared/utils/fxRate";
+import { deferEffectTask } from "@/shared/utils/deferredEffect";
 
 type HomeNodeGridProps = {
   nodes: NodeBasicInfo[];
@@ -24,21 +25,17 @@ export function HomeNodeGridComponent({ nodes, liveData }: HomeNodeGridProps) {
 
   useEffect(() => {
     if (!needsFxRates) {
-      setRates(defaultRates);
-      return;
+      return deferEffectTask(() => setRates(defaultRates));
     }
 
     let cancelled = false;
 
-    void getRatesWithCache().then((payload) => {
-      if (!cancelled && payload?.rates) {
-        setRates(payload.rates);
-      }
+    return deferEffectTask(() => {
+      void getRatesWithCache().then((payload) => {
+        if (!cancelled && payload?.rates) setRates(payload.rates);
+      });
+      return () => { cancelled = true; };
     });
-
-    return () => {
-      cancelled = true;
-    };
   }, [needsFxRates]);
 
   if (nodes.length === 0) {

@@ -159,6 +159,16 @@ describe('requestRaw 401 fallback', () => {
     const response = await requestRaw('/api/admin/blob')
     expect(response).toBeInstanceOf(Response)
   })
+
+  it('keeps multipart content type browser-managed', async () => {
+    mockFetch(200, { ok: true })
+    const form = new FormData()
+    form.append('file', new Blob(['theme']), 'theme.zip')
+
+    await requestRaw('/api/admin/theme/upload', { method: 'PUT', body: form })
+    const init = vi.mocked(globalThis.fetch).mock.calls[0]?.[1]
+    expect(new Headers(init?.headers).has('Content-Type')).toBe(false)
+  })
 })
 
 describe('requestJsonWithHeaders', () => {

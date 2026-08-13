@@ -10,6 +10,7 @@ import { Badge } from "@/shared/ui/Badge";
 import { Button } from "@/shared/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
 import { useLang } from "@/shared/i18n/LangProvider";
+import { deferEffectTask } from "@/shared/utils/deferredEffect";
 import { useSiteSettings } from "@/domains/settings/hooks/useSiteSettings";
 import { useTerminalAuditLogs } from "@/domains/terminal/hooks/useTerminalAuditLogs";
 import { buildTerminalWebSocketUrl } from "@/domains/terminal/ws";
@@ -617,16 +618,12 @@ export function TerminalPage() {
   }, [clearConnectTimeout, clearReconnectTimer, clearResizeDebounce]);
 
   useEffect(() => {
-    const queryUuid = new URLSearchParams(window.location.search).get("uuid") || "";
-    if (queryUuid) {
-      setSelectedUuid(queryUuid);
-    }
-
-    void refreshClientsRef.current();
-
-    return () => {
-      disconnect();
-    };
+    return deferEffectTask(() => {
+      const queryUuid = new URLSearchParams(window.location.search).get("uuid") || "";
+      if (queryUuid) setSelectedUuid(queryUuid);
+      void refreshClientsRef.current();
+      return () => disconnect();
+    });
     // refreshClients 走 ref：它依赖 copy（随语言变化），放进依赖数组会让本 effect
     // 在切语言时重跑，cleanup 调 disconnect() 杀掉当前 WS（review-P0 #6）。
     // disconnect 的依赖全是稳定 useCallback（空依赖），不会随语言/打字变化。

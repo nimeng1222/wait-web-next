@@ -169,7 +169,7 @@ export function SubscriptionAdminPage() {
 
   const currencyStats = useMemo(
     () => (Array.isArray(stats?.currency_stats) ? stats.currency_stats : []),
-    [stats?.currency_stats],
+    [stats],
   );
   const expiredCount = Math.max(Number(stats?.expired_count ?? 0), stats?.expired?.length ?? 0);
   const expiringCount = Math.max(Number(stats?.expiring_count ?? 0), stats?.expiring_soon?.length ?? 0);

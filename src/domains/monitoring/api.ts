@@ -200,8 +200,8 @@ export async function runCheck(id: number) {
   await requestEnvelope("/api/admin/monitoring/checks/" + id + "/run", asJsonRequest({}, { method: "POST" }), acceptResponse);
 }
 
-export async function fetchIncidents(status: IncidentStatus | "all") {
-  const response = await requestEnvelope("/api/admin/monitoring/incidents?status=" + status, {}, (value) => expectArray(value).map(parseIncident));
+export async function fetchIncidents(status: IncidentStatus | "all", signal?: AbortSignal) {
+  const response = await requestEnvelope("/api/admin/monitoring/incidents?status=" + status, { signal }, (value) => expectArray(value).map(parseIncident));
   return response.data;
 }
 
@@ -254,7 +254,7 @@ export async function deleteOpenAIRelay(id: number) {
   await requestEnvelope(`/api/admin/monitoring/openai/relays/${id}/delete`, asJsonRequest({}, { method: "POST" }), acceptResponse);
 }
 
-export async function fetchOpenAIStatus() {
-  const response = await requestEnvelope("/api/admin/monitoring/openai/status", {}, parseOpenAIStatusResponse);
+export async function fetchOpenAIStatus(signal?: AbortSignal) {
+  const response = await requestEnvelope("/api/admin/monitoring/openai/status", { signal }, parseOpenAIStatusResponse);
   return response.data;
 }

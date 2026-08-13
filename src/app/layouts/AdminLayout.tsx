@@ -9,6 +9,7 @@ import { cn } from "@/shared/utils/cn";
 import { useEffect, useState, useRef } from "react";
 import { useLang } from "@/shared/i18n/LangProvider";
 import { useTheme } from "next-themes";
+import { deferEffectTask } from "@/shared/utils/deferredEffect";
 
 const navItems = [
   { to: "/admin", labelKey: "admin.nav.servers", icon: MonitorSmartphone },
@@ -70,26 +71,19 @@ export function AdminLayout() {
   const navigate = useNavigate();
   const { t, lang, setLang } = useLang();
   const { resolvedTheme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [expandedMenus, setExpandedMenus] = useState<string[]>([]);
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const [logoutPending, setLogoutPending] = useState(false);
   const sitename = typeof publicInfo?.sitename === "string" && publicInfo.sitename.trim() ? publicInfo.sitename : "wait";
-  const isDark = mounted && resolvedTheme === "dark";
+  const isDark = resolvedTheme === "dark";
   const ThemeIcon = isDark ? Sun : Moon;
   const themeLabel = isDark ? t("adminLayout.themeDark") : t("adminLayout.themeLight");
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   const sidebarRef = useRef<HTMLElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
-    setSidebarOpen(false);
-  }, [location.pathname]);
+  useEffect(() => deferEffectTask(() => setSidebarOpen(false)), [location.pathname]);
 
   // 侧边栏收起前，如果焦点还停在它内部，先交给顶栏的菜单按钮。
   //
@@ -110,6 +104,11 @@ export function AdminLayout() {
     setExpandedMenus((prev) =>
       prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
     );
+  };
+
+  const navigateFromSidebar = (to: string) => {
+    setSidebarOpen(false);
+    navigate(to);
   };
 
   const isActive = (path: string) => {
@@ -175,7 +174,7 @@ export function AdminLayout() {
         {/* Logo */}
         <div className="flex h-14 items-center justify-between border-b border-border/40 px-4">
           <button
-            onClick={() => navigate("/")}
+            onClick={() => navigateFromSidebar("/")}
             className="flex items-center gap-2"
             aria-label={t("adminLayout.goHome")}
           >
@@ -210,7 +209,7 @@ export function AdminLayout() {
                       if (item.expandable) {
                         toggleExpand(item.to);
                       } else {
-                        navigate(item.to);
+                        navigateFromSidebar(item.to);
                       }
                     }}
                     aria-current={active && !item.expandable ? "page" : undefined}
@@ -249,7 +248,7 @@ export function AdminLayout() {
                         return (
                           <li key={child.to}>
                             <button
-                              onClick={() => navigate(child.to)}
+                              onClick={() => navigateFromSidebar(child.to)}
                               aria-current={childActive ? "page" : undefined}
                               className={cn(
                                 "flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-sm transition-all",
@@ -276,6 +275,7 @@ export function AdminLayout() {
         <div className="border-t border-border/40 p-3">
           <Link
             to="/"
+            onClick={() => setSidebarOpen(false)}
             className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-all"
           >
             <Home className="h-4.5 w-4.5" />

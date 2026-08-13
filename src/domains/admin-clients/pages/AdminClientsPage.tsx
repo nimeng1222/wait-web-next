@@ -15,6 +15,7 @@ import { ResponsiveDataView } from "@/shared/ui/ResponsiveDataView";
 import { ResponsiveDialog } from "@/shared/ui/ResponsiveDialog";
 import { StatCard } from "@/shared/ui/StatCard";
 import { useLang } from "@/shared/i18n/LangProvider";
+import { deferEffectTask } from "@/shared/utils/deferredEffect";
 import type { Lang } from "@/shared/i18n/LangProvider";
 import { useSiteSettings } from "@/domains/settings/hooks/useSiteSettings";
 import { AdminClientCreateDialog } from "./AdminClientCreateDialog";
@@ -601,8 +602,9 @@ export function AdminClientsPage() {
 
   useEffect(() => {
     if (page > totalPages) {
-      setPage(totalPages);
+      return deferEffectTask(() => setPage(totalPages));
     }
+    return undefined;
   }, [page, totalPages]);
 
   useEffect(() => {
@@ -611,8 +613,9 @@ export function AdminClientsPage() {
     // 右侧详情面板「自动跳节点」。现在翻页后 selected 即便不在当前页也保留，
     // 详情面板仍显示用户原本选中的节点。
     if (displayedClients.length === 0 && selected) {
-      setSelected(null);
+      return deferEffectTask(() => setSelected(null));
     }
+    return undefined;
   }, [displayedClients, selected]);
 
   async function handleCreate() {

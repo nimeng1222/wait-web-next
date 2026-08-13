@@ -19,9 +19,7 @@ export function RpcProvider({ children }: PropsWithChildren) {
   // 用 useState 惰性初始化创建稳定的 client 实例（review-fix Q-L3）：避免 useRef + 手动
   // if 初始化后到处使用 clientRef.current! 非空断言。
   const [client] = useState(() => new RPC2Client("/api/rpc2", { autoConnect: true }));
-  const [connectionState, setConnectionState] = useState<RPC2ConnectionStateType>(
-    RPC2ConnectionState.DISCONNECTED,
-  );
+  const [connectionState, setConnectionState] = useState<RPC2ConnectionStateType>(() => client.state);
   const [connectionError, setConnectionError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -60,8 +58,6 @@ export function RpcProvider({ children }: PropsWithChildren) {
         }
       },
     });
-
-    setConnectionState(client.state);
 
     return () => {
       client.disconnect();

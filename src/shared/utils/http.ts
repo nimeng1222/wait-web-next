@@ -55,8 +55,9 @@ function isUnsafeMethod(method: string | undefined) {
 
 function withDefaults(init: RequestInit = {}): RequestInit {
   const headers = new Headers(init.headers);
+  const bodyIsFormData = typeof FormData !== "undefined" && init.body instanceof FormData;
 
-  if (init.body !== undefined && !headers.has("Content-Type")) {
+  if (init.body !== undefined && !bodyIsFormData && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
   if (isUnsafeMethod(init.method)) {

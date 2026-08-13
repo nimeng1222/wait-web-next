@@ -140,7 +140,7 @@ export function SessionsPage() {
       await dropSession(session.session);
       if (session.session === sessions.current) {
         await logout();
-        window.location.href = "/";
+        window.location.assign("/");
         return;
       }
       if (selected?.session === session.session) {
@@ -161,7 +161,7 @@ export function SessionsPage() {
     try {
       await dropAllSessions();
       await logout();
-      window.location.href = "/";
+      window.location.assign("/");
     } catch (cause) {
       setSubmitError(cause instanceof ApiError || cause instanceof Error ? cause.message : copy.dropAllError);
     }

@@ -204,6 +204,8 @@ const messages: Record<string, string> = {
   "home.incidents.warning": "{count} 个警告",
   "home.incidents.lastRecovery": "最近恢复：{time}",
   "home.incidents.noRecentRecovery": "暂无恢复记录",
+  "home.incidents.updatedAt": "更新于 {time}",
+  "home.incidents.stale": "数据可能已过期",
   "home.incidents.openDetails": "查看服务健康详情",
   "home.incidents.detailsTitle": "服务健康详情",
   "home.incidents.detailsDescription": "查看当前故障、影响来源和最近发生时间。",

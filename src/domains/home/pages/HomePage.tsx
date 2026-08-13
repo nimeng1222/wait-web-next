@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from "react";
+import { memo, Suspense, useEffect, useMemo, useState } from "react";
 import { Search, Activity } from "lucide-react";
 import { useRpc } from "@/app/providers/RpcProvider";
 import { AlertBanner } from "@/shared/ui/AlertBanner";
@@ -7,13 +7,16 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/sha
 import { useLocalStorageState } from "@/shared/utils/storage";
 import { HomeControls, type ViewMode } from "../components/HomeControls";
 import { HomeNodeGrid } from "../components/HomeNodeGrid";
-import { HomeNodeTable } from "../components/HomeNodeTable";
 import { HomeStatusPanel } from "../components/HomeStatusPanel";
 import { useHomeNodes } from "../hooks/useHomeNodes";
-import { RenewalAlerts } from "@/domains/subscriptions/components/RenewalAlerts";
 import { useLang } from "@/shared/i18n/LangProvider";
 import { useIsMobile } from "@/shared/utils/useMediaQuery";
 import { HomeIncidentSummary } from "../components/HomeIncidentSummary";
+import { lazyPage } from "@/app/router/lazyPage";
+import { deferEffectTask } from "@/shared/utils/deferredEffect";
+
+const HomeNodeTable = lazyPage(() => import("../components/HomeNodeTable"), "HomeNodeTable");
+const RenewalAlerts = lazyPage(() => import("@/domains/subscriptions/components/RenewalAlerts"), "RenewalAlerts");
 
 const DashboardHero = memo(function DashboardHero({ connectionState, liveReady, t }: { connectionState: string; liveReady: boolean; t: (key: string, params?: Record<string, string>) => string }) {
   const copy = {
@@ -71,7 +74,30 @@ export function HomePage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedGroup, setSelectedGroup] = useLocalStorageState<string>("home:selected-group", "all");
   const [viewMode, setViewMode] = useLocalStorageState<ViewMode>("home:view-mode", "grid");
+  const [showRenewalAlerts, setShowRenewalAlerts] = useState(false);
   const effectiveViewMode: ViewMode = isMobile ? "grid" : viewMode;
+
+  useEffect(() => deferEffectTask(() => {
+    let idleId: number | undefined;
+    let timer: number | undefined;
+    let active = true;
+    const show = () => {
+      void RenewalAlerts.preload().then(() => {
+        if (active) setShowRenewalAlerts(true);
+      }).catch(() => undefined);
+    };
+
+    if ("requestIdleCallback" in window) {
+      idleId = window.requestIdleCallback(show, { timeout: 1_500 });
+    } else {
+      timer = globalThis.setTimeout(show, 500);
+    }
+    return () => {
+      active = false;
+      if (idleId !== undefined) window.cancelIdleCallback(idleId);
+      if (timer !== undefined) globalThis.clearTimeout(timer);
+    };
+  }), []);
 
   const groups = useMemo(() => {
     const set = new Set(nodes.map((node) => node.group).filter((group) => group.trim()));
@@ -149,7 +175,11 @@ export function HomePage() {
         speedDown={stats.speedDown}
       />
 
-      <RenewalAlerts nodes={nodes} />
+      {showRenewalAlerts ? (
+        <Suspense fallback={<RenewalAlertsPlaceholder />}>
+          <RenewalAlerts nodes={nodes} />
+        </Suspense>
+      ) : <RenewalAlertsPlaceholder />}
 
       <HomeControls
         searchTerm={searchTerm}
@@ -163,6 +193,7 @@ export function HomePage() {
         totalCount={selectedGroup === "all" ? nodes.length : nodes.filter((node) => node.group === selectedGroup).length}
         onlineCount={filteredOnlineCount}
         tableSupported={!isMobile}
+        onTableIntent={() => void HomeNodeTable.preload().catch(() => undefined)}
       />
 
       {error ? <AlertBanner variant="error">{error}</AlertBanner> : null}
@@ -172,8 +203,14 @@ export function HomePage() {
       ) : effectiveViewMode === "grid" ? (
         <HomeNodeGrid nodes={filteredNodes} liveData={liveData} />
       ) : (
-        <HomeNodeTable nodes={filteredNodes} liveData={liveData} />
+        <Suspense fallback={<div className="h-64 animate-pulse rounded-xl border border-border/60 bg-card/50" aria-busy="true" />}>
+          <HomeNodeTable nodes={filteredNodes} liveData={liveData} />
+        </Suspense>
       )}
     </HomePageSectionWrapper>
   );
+}
+
+function RenewalAlertsPlaceholder() {
+  return <div className="h-[7.5rem] animate-pulse rounded-xl border border-border/60 bg-card/40" aria-hidden="true" />;
 }

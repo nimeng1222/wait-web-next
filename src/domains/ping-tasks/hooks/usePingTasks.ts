@@ -1,29 +1,33 @@
 import { useCallback, useEffect, useState } from "react";
 import { addPingTask, deletePingTask, fetchPingTasks, updatePingTask } from "../api";
 import type { PingTask, PingTaskForm } from "../types";
+import { deferEffectTask } from "@/shared/utils/deferredEffect";
+import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
 
 export function usePingTasks() {
   const [tasks, setTasks] = useState<PingTask[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const { run: runReload } = useLatestRequest();
 
   const reload = useCallback(async () => {
     setLoading(true);
     setError(null);
 
-    try {
-      const nextTasks = await fetchPingTasks();
-      setTasks(Array.isArray(nextTasks) ? nextTasks : []);
-    } catch (cause) {
+    const result = await runReload(fetchPingTasks);
+    if (result.status === "cancelled") return;
+    if (result.status === "success") {
+      setTasks(Array.isArray(result.data) ? result.data : []);
+    } else {
+      const cause = result.error;
       setError(cause instanceof Error ? cause.message : "加载 Ping 任务失败");
-    } finally {
-      setLoading(false);
     }
-  }, []);
+    setLoading(false);
+  }, [runReload]);
 
   useEffect(() => {
-    void reload();
+    return deferEffectTask(() => void reload());
   }, [reload]);
 
   const create = useCallback(async (input: PingTaskForm) => {

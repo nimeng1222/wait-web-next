@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { emitIncidentChanged } from "@/shared/utils/dashboardEvents";
 
 const mocks = vi.hoisted(() => ({
   fetchPublicIncidentSummary: vi.fn(),
@@ -62,7 +63,7 @@ describe("HomeIncidentSummary", () => {
     expect(await screen.findByRole("dialog", { name: "服务健康详情" })).toBeInTheDocument();
     expect(await screen.findByText("API 探测失败")).toBeInTheDocument();
     expect(screen.getByText("请求超时")).toBeInTheDocument();
-    expect(mocks.fetchIncidents).toHaveBeenCalledWith("open");
+    expect(mocks.fetchIncidents).toHaveBeenCalledWith("open", expect.any(AbortSignal));
   });
 
   it("keeps incident details redacted for a guest", async () => {
@@ -74,5 +75,19 @@ describe("HomeIncidentSummary", () => {
 
     expect(await screen.findByText("登录后查看具体问题")).toBeInTheDocument();
     await waitFor(() => expect(mocks.fetchIncidents).not.toHaveBeenCalled());
+  });
+
+  it("keeps the last successful summary when a refresh fails", async () => {
+    mocks.fetchPublicIncidentSummary
+      .mockResolvedValueOnce({ open: 1, critical: 1, warning: 0, info: 0, last_resolved_at: null })
+      .mockRejectedValueOnce(new Error("temporary outage"));
+    render(<MemoryRouter><HomeIncidentSummary /></MemoryRouter>);
+
+    expect(await screen.findByText("1 个进行中")).toBeInTheDocument();
+    const signal = mocks.fetchPublicIncidentSummary.mock.calls[0]?.[0] as AbortSignal;
+    expect(signal).toBeInstanceOf(AbortSignal);
+    emitIncidentChanged();
+    await waitFor(() => expect(mocks.fetchPublicIncidentSummary).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("button", { name: "查看服务健康详情" })).toBeInTheDocument();
   });
 });

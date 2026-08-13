@@ -9,12 +9,14 @@ import { Badge } from "@/shared/ui/Badge";
 import { Button } from "@/shared/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
 import { useLang } from "@/shared/i18n/LangProvider";
+import { deferEffectTask } from "@/shared/utils/deferredEffect";
 import { ResponsiveDataView } from "@/shared/ui/ResponsiveDataView";
 import { StatCard } from "@/shared/ui/StatCard";
 import type { NodeBasicInfo } from "@/domains/home/types";
 import { fetchSubscriptions, fetchSubscriptionStats } from "../api";
 import type { CurrencyStat, Subscription, SubscriptionStats } from "../types";
 import { formatBillingCycle, formatDate, getRenewalStatus } from "../utils";
+import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
 
 type CostItem = {
   id: string;
@@ -198,6 +200,7 @@ export const RenewalAlerts = memo(function RenewalAlerts({ nodes }: RenewalAlert
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [rates, setRates] = useState<RateMap>({ CNY: 1 });
   const [openPanel, setOpenPanel] = useState<"expired" | "expiring" | "cost" | null>(null);
+  const { run: runSummaryRequest, cancel: cancelSummaryRequest } = useLatestRequest();
 
   const copy = {
     title: t("renewalAlerts.title"),
@@ -227,25 +230,26 @@ export const RenewalAlerts = memo(function RenewalAlerts({ nodes }: RenewalAlert
   };
 
   useEffect(() => {
-    let cancelled = false;
-
     // 订阅接口在 /api/admin/* 下，未登录直接跳过：
     // 避免 401 触发 wait:unauthorized 全局事件，也避免明细里只有 VPS 价格。
     if (!loggedIn) {
-      setStats(null);
-      setSubscriptions([]);
-      void getRatesWithCache().then((result) => {
-        if (!cancelled && result?.rates) {
-          setRates(result.rates);
-        }
+      return deferEffectTask(() => {
+        setStats(null);
+        setSubscriptions([]);
+        void runSummaryRequest(() => getRatesWithCache()).then((result) => {
+          if (result.status === "success" && result.data?.rates) setRates(result.data.rates);
+        });
+        return cancelSummaryRequest;
       });
-      return () => {
-        cancelled = true;
-      };
     }
 
-    void Promise.allSettled([fetchSubscriptionStats(), fetchSubscriptions(), getRatesWithCache()]).then((results) => {
-      if (cancelled) return;
+    void runSummaryRequest((signal) => Promise.allSettled([
+      fetchSubscriptionStats(signal),
+      fetchSubscriptions(signal),
+      getRatesWithCache(),
+    ])).then((requestResult) => {
+      if (requestResult.status !== "success") return;
+      const results = requestResult.data;
 
       const statsResult = results[0];
       const listResult = results[1];
@@ -264,16 +268,14 @@ export const RenewalAlerts = memo(function RenewalAlerts({ nodes }: RenewalAlert
       }
     });
 
-    return () => {
-      cancelled = true;
-    };
-  }, [loggedIn]);
+    return cancelSummaryRequest;
+  }, [cancelSummaryRequest, loggedIn, runSummaryRequest]);
 
   const expiredItems = Array.isArray(stats?.expired) ? stats.expired : [];
   const expiringSoonItems = Array.isArray(stats?.expiring_soon) ? stats.expiring_soon : [];
   const subscriptionCurrencyStats = useMemo(() => (
     Array.isArray(stats?.currency_stats) ? stats.currency_stats : []
-  ), [stats?.currency_stats]);
+  ), [stats]);
   const expiredCount = Math.max(Number(stats?.expired_count ?? 0), expiredItems.length);
   const expiringCount = Math.max(Number(stats?.expiring_count ?? 0), expiringSoonItems.length);
 

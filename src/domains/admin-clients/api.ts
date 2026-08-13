@@ -77,7 +77,7 @@ function parseStatusResponse(value: unknown) {
   return { status: expectString(record.status, "Expected status response status") };
 }
 
-export async function fetchAdminClients(options: FetchAdminClientsOptions = {}): Promise<AdminClientListPage> {
+export async function fetchAdminClients(options: FetchAdminClientsOptions = {}, signal?: AbortSignal): Promise<AdminClientListPage> {
   const params = new URLSearchParams();
   if (options.page && options.page > 0) {
     params.set("page", String(options.page));
@@ -92,7 +92,7 @@ export async function fetchAdminClients(options: FetchAdminClientsOptions = {}):
   const url = params.size > 0 ? `/api/admin/client/list?${params.toString()}` : "/api/admin/client/list";
   // review M3：原实现用裸 fetch 绕过统一 401 兜底，改为 requestJsonWithHeaders
   // （需要读 X-Page / X-Total-Count 等 header，不能用普通 requestJson）。
-  const { data, headers } = await requestJsonWithHeaders(url, {}, (body) =>
+  const { data, headers } = await requestJsonWithHeaders(url, { signal }, (body) =>
     expectArray(body, "Expected admin client list response"),
   );
 

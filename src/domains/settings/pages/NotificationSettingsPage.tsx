@@ -10,6 +10,7 @@ import { AlertBanner } from "@/shared/ui/AlertBanner";
 import { LoadingView } from "@/shared/ui/LoadingView";
 import { StatCard } from "@/shared/ui/StatCard";
 import { useLang } from "@/shared/i18n/LangProvider";
+import { deferEffectTask } from "@/shared/utils/deferredEffect";
 import { useSiteSettings } from "../hooks/useSiteSettings";
 import {
   fetchMessageSenderConfig,
@@ -199,7 +200,7 @@ export function NotificationSettingsPage() {
   const [actionState, setActionState] = useState<string | null>(null);
 
   useEffect(() => {
-    setTemplate(settings.notification_template || "");
+    return deferEffectTask(() => setTemplate(settings.notification_template || ""));
   }, [settings.notification_template]);
 
   useEffect(() => {
@@ -209,35 +210,28 @@ export function NotificationSettingsPage() {
       return undefined;
     }
 
-    setMessageLoading(true);
-    setSubmitError(null);
+    return deferEffectTask(() => {
+      setMessageLoading(true);
+      setSubmitError(null);
 
-    void fetchMessageSenderDefinitions()
-      .then((definitions) => {
-        if (cancelled) {
-          return;
-        }
+      void fetchMessageSenderDefinitions()
+        .then((definitions) => {
+          if (cancelled) return;
+          setMessageDefs(definitions);
+          const senders = Object.keys(definitions);
+          setMessageList(senders);
+          const preferred = settings.notification_method && senders.includes(settings.notification_method) ? settings.notification_method : senders[0] || "";
+          setCurrentMessageSender(preferred);
+        })
+        .catch((cause) => {
+          if (!cancelled) setSubmitError(cause instanceof Error ? cause.message : copy.loadChannelListFailed);
+        })
+        .finally(() => {
+          if (!cancelled) setMessageLoading(false);
+        });
 
-        setMessageDefs(definitions);
-        const senders = Object.keys(definitions);
-        setMessageList(senders);
-        const preferred = settings.notification_method && senders.includes(settings.notification_method) ? settings.notification_method : senders[0] || "";
-        setCurrentMessageSender(preferred);
-      })
-      .catch((cause) => {
-        if (!cancelled) {
-          setSubmitError(cause instanceof Error ? cause.message : copy.loadChannelListFailed);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setMessageLoading(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
+      return () => { cancelled = true; };
+    });
   }, [copy.loadChannelListFailed, loading, settings.notification_method]);
 
   useEffect(() => {
@@ -248,10 +242,11 @@ export function NotificationSettingsPage() {
     }
 
     const fields = messageDefs[currentMessageSender] || [];
-    setMessageLoading(true);
-    setSubmitError(null);
+    return deferEffectTask(() => {
+      setMessageLoading(true);
+      setSubmitError(null);
 
-    void fetchMessageSenderConfig(currentMessageSender)
+      void fetchMessageSenderConfig(currentMessageSender)
       .then((config) => {
         if (cancelled) {
           return;
@@ -283,11 +278,10 @@ export function NotificationSettingsPage() {
         if (!cancelled) {
           setMessageLoading(false);
         }
-      });
+        });
 
-    return () => {
-      cancelled = true;
-    };
+      return () => { cancelled = true; };
+    });
   }, [copy.loadChannelConfigFailed, currentMessageSender, messageDefs]);
 
   const currentFields = useMemo(() => messageDefs[currentMessageSender] || [], [currentMessageSender, messageDefs]);

@@ -1,4 +1,5 @@
 import { expectNumber, expectRecord, expectString, requestEnvelope } from "@/shared/utils/http";
+import type { PingResponse } from "./utils/latencyChart";
 
 export interface PublicIncidentSummary {
   open: number;
@@ -20,7 +21,13 @@ function parsePublicIncidentSummary(value: unknown): PublicIncidentSummary {
   };
 }
 
-export async function fetchPublicIncidentSummary() {
-  const response = await requestEnvelope("/api/public/incidents/summary", {}, parsePublicIncidentSummary);
+export async function fetchPublicIncidentSummary(signal?: AbortSignal) {
+  const response = await requestEnvelope("/api/public/incidents/summary", { signal }, parsePublicIncidentSummary);
+  return response.data;
+}
+
+export async function fetchNetworkQuality(nodeUuid: string, hours: number, signal?: AbortSignal) {
+  const search = new URLSearchParams({ uuid: nodeUuid, hours: String(hours) });
+  const response = await requestEnvelope<PingResponse>(`/api/records/ping?${search.toString()}`, { signal });
   return response.data;
 }

@@ -1,4 +1,4 @@
-import { memo, useMemo, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ArrowUpDown } from "lucide-react";
 import type { LiveData, NodeBasicInfo } from "../types";
@@ -84,6 +84,11 @@ function MetricBar({ percent, tone, left, right, className }: { percent: number;
 function HomeNodeTableComponent({ nodes, liveData }: HomeNodeTableProps) {
   const { t } = useLang();
   const onlineSet = useMemo(() => new Set(liveData.online), [liveData.online]);
+  const [renderedAt, setRenderedAt] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setRenderedAt(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const copy = {
     tableView: t("home.table.title"),
     node: t("home.table.node"),
@@ -139,7 +144,7 @@ function HomeNodeTableComponent({ nodes, liveData }: HomeNodeTableProps) {
                 const diskPercent = record && node.disk_total > 0 ? (record.disk.used / node.disk_total) * 100 : 0;
                 const cpuUsage = record?.cpu.usage ?? 0;
                 const billingCycle = node.billing_cycle || 30;
-                const daysLeft = node.expired_at ? Math.ceil((new Date(node.expired_at).getTime() - Date.now()) / (1000 * 60 * 60 * 24)) : 0;
+                const daysLeft = node.expired_at ? Math.ceil((new Date(node.expired_at).getTime() - renderedAt) / (1000 * 60 * 60 * 24)) : 0;
                 const remainingPercent = billingCycle === -1 ? 100 : Math.max(0, Math.min(100, (daysLeft / Math.max(billingCycle, 1)) * 100));
                 const billingHealth = getBillingHealth(daysLeft, billingCycle);
 

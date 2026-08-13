@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { addAdminClient, editAdminClient, fetchAdminClients, resetAdminClientToken, removeAdminClient, forceRemoveAdminClient } from "../api";
 import type { AdminClient } from "../types";
+import { deferEffectTask } from "@/shared/utils/deferredEffect";
+import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
 
 type UseAdminClientsQuery = {
   page: number;
@@ -15,39 +17,29 @@ export function useAdminClients(query: UseAdminClientsQuery) {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  // 请求序列号，用于丢弃过期的响应（review-P1 #29）。
-  const reloadRequestId = useRef(0);
+  const { run: runReload } = useLatestRequest();
 
   const reload = useCallback(async () => {
     setLoading(true);
     setError(null);
 
-    // 竞态保护（review-P1 #29）：用户快速翻页/搜索时，旧请求可能后发先至，
-    // 用序列号标记请求，只接受最新一次的结果。
-    const requestId = ++reloadRequestId.current;
+    const result = await runReload((signal) => fetchAdminClients({ keyword, limit, page }, signal));
+    if (result.status === "cancelled") return;
 
-    try {
-      const list = await fetchAdminClients({ keyword, limit, page });
-      if (requestId !== reloadRequestId.current) {
-        return; // 不是最新请求，丢弃结果
-      }
+    if (result.status === "success") {
+      const list = result.data;
       setClients(Array.isArray(list.items) ? list.items : []);
       setFilteredTotal(list.filteredTotal);
       setTotal(list.total);
-    } catch (cause) {
-      if (requestId !== reloadRequestId.current) {
-        return;
-      }
+    } else {
+      const cause = result.error;
       setError(cause instanceof Error ? cause.message : "加载节点列表失败");
-    } finally {
-      if (requestId === reloadRequestId.current) {
-        setLoading(false);
-      }
     }
-  }, [keyword, limit, page]);
+    setLoading(false);
+  }, [keyword, limit, page, runReload]);
 
   useEffect(() => {
-    void reload();
+    return deferEffectTask(() => void reload());
   }, [reload]);
 
   const create = useCallback(async (name?: string) => {

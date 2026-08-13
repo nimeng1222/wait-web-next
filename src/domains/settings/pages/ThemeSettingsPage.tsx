@@ -22,6 +22,7 @@ import {
   uploadTheme,
 } from "../api";
 import type { ThemeImportPreview, ThemeInfo } from "../api";
+import { deferEffectTask } from "@/shared/utils/deferredEffect";
 
 function hasManagedConfig(theme: ThemeInfo | null) {
   if (!theme || !theme.configuration || theme.configuration.type !== "managed") {
@@ -128,7 +129,7 @@ export function ThemeSettingsPage() {
   }, [copy.loadThemesError]);
 
   useEffect(() => {
-    void loadThemes();
+    return deferEffectTask(() => void loadThemes());
   }, [loadThemes]);
 
   async function applySettingsAction(action: () => Promise<void>, successText: string) {
