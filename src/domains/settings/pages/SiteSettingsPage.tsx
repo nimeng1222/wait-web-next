@@ -31,19 +31,6 @@ function buildShareLink(token: string) {
   return `${window.location.origin}/?temp_key=${token}`;
 }
 
-function createTempKey(length = 8) {
-  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-  const bytes = new Uint8Array(length);
-  crypto.getRandomValues(bytes);
-  let result = "";
-
-  for (let index = 0; index < length; index += 1) {
-    result += chars.charAt(bytes[index] % chars.length);
-  }
-
-  return result;
-}
-
 function Field({ label, inputId, children }: { label: string; inputId: string; children: React.ReactNode }) {
   return (
     <div className="grid gap-2 text-sm">
@@ -109,7 +96,7 @@ export function SiteSettingsPage() {
     copyFailed: t("siteSettings.copyFailed"),
     saveFailed: t("siteSettings.saveFailed"),
   };
-  const { settings, loading, error, saving, save } = useSiteSettings();
+  const { settings, loading, error, saving, save, generateShareToken, revokeShareToken } = useSiteSettings();
   const [sitename, setSitename] = useState("");
   const [description, setDescription] = useState("");
   const [scriptDomain, setScriptDomain] = useState("");
@@ -138,14 +125,18 @@ export function SiteSettingsPage() {
   const customHeadFieldId = "site-settings-custom-head";
   const customBodyFieldId = "site-settings-custom-body";
 
-  async function handleSave(input: Partial<SiteSettings>) {
+  async function handleAction(action: () => Promise<void>) {
     setSubmitError(null);
 
     try {
-      await save(input);
+      await action();
     } catch (cause) {
       setSubmitError(cause instanceof ApiError || cause instanceof Error ? cause.message : copy.saveFailed);
     }
+  }
+
+  async function handleSave(input: Partial<SiteSettings>) {
+    await handleAction(() => save(input));
   }
 
   async function handleCopyShareLink() {
@@ -163,17 +154,11 @@ export function SiteSettingsPage() {
 
   async function handleGenerateShareLink() {
     const hours = Math.max(1, Number.parseInt(shareHours, 10) || 1);
-    await handleSave({
-      tempory_share_token: createTempKey(),
-      tempory_share_token_expire_at: Math.floor(Date.now() / 1000) + hours * 3600,
-    });
+    await handleAction(() => generateShareToken(hours * 3600));
   }
 
   async function handleRevokeShareLink() {
-    await handleSave({
-      tempory_share_token: "",
-      tempory_share_token_expire_at: 0,
-    });
+    await handleAction(revokeShareToken);
   }
 
   if (loading) {

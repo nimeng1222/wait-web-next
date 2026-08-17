@@ -234,11 +234,11 @@ function buildInstallScript(token: string) {
   if (!safeToken) {
     return "# Error: invalid token format. Please regenerate the agent token in admin panel.";
   }
-  return `curl -fsSL https://raw.githubusercontent.com/nimeng1222/wait-release/main/install-agent.sh -o install.sh && chmod +x install.sh && sudo ./install.sh --endpoint '${endpoint}' --token '${safeToken}'`;
+  return `curl -fsSL https://raw.githubusercontent.com/nimeng1222/wait-release/v0.1.72/install-agent.sh -o install.sh && chmod +x install.sh && read -r -s WAIT_AGENT_TOKEN && printf '%s\\n' "$WAIT_AGENT_TOKEN" | sudo ./install.sh --endpoint '${endpoint}' --token-stdin; unset WAIT_AGENT_TOKEN`;
 }
 
 function buildUninstallScript() {
-  return "curl -fsSL https://raw.githubusercontent.com/nimeng1222/wait-release/main/install-agent.sh -o install.sh && chmod +x install.sh && sudo ./install.sh --uninstall";
+  return "curl -fsSL https://raw.githubusercontent.com/nimeng1222/wait-release/v0.1.72/install-agent.sh -o install.sh && chmod +x install.sh && sudo ./install.sh --uninstall";
 }
 
 function formatClientVersion(version?: string) {

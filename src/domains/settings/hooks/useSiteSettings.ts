@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { fetchSiteSettings, updateSiteSettings } from "../api";
+import {
+  fetchSiteSettings,
+  generateTemporaryShareToken,
+  revokeTemporaryShareToken,
+  updateSiteSettings,
+} from "../api";
 import type { SiteSettings } from "../types";
 import { deferEffectTask } from "@/shared/utils/deferredEffect";
 import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
@@ -81,6 +86,28 @@ export function useSiteSettings() {
     }
   }, [reload]);
 
+  const generateShareToken = useCallback(async (expiresInSeconds: number) => {
+    setSaving(true);
+    setError(null);
+    try {
+      await generateTemporaryShareToken(expiresInSeconds);
+      await reload();
+    } finally {
+      setSaving(false);
+    }
+  }, [reload]);
+
+  const revokeShareToken = useCallback(async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      await revokeTemporaryShareToken();
+      await reload();
+    } finally {
+      setSaving(false);
+    }
+  }, [reload]);
+
   return {
     settings,
     loading,
@@ -88,5 +115,7 @@ export function useSiteSettings() {
     saving,
     reload,
     save,
+    generateShareToken,
+    revokeShareToken,
   };
 }

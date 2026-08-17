@@ -670,6 +670,7 @@ const messages: Record<string, string> = {
   "notificationOffline.noMatch": "没有匹配的节点",
   "notificationOffline.batchUpdateError": "批量更新离线通知失败",
   "notificationOffline.singleUpdateError": "更新离线通知失败",
+  "notificationOffline.saveGracePeriod": "保存",
   "notificationLoad.loadErrorFallback": "加载负载通知失败",
   "notificationLoad.loading.title": "正在加载负载通知",
   "notificationLoad.loading.desc": "正在读取负载告警规则与节点列表。",

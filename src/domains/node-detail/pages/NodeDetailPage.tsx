@@ -12,7 +12,6 @@ import { LoadingView } from "@/shared/ui/LoadingView";
 import { formatBytes, formatUptime } from "@/shared/utils/format";
 import { useLang } from "@/shared/i18n/LangProvider";
 import { deferEffectTask } from "@/shared/utils/deferredEffect";
-import { RPC2ConnectionState } from "@/shared/utils/rpc2";
 import { getNodeStatus, nearestPoint, nearestSeriesTime, pointTolerance, type ChartPoint, type NodeStatus } from "../utils/chart";
 
 type HistoryHours = 1 | 6 | 24;
@@ -597,10 +596,10 @@ export function NodeDetailPage() {
   const { t } = useLang();
   const navigate = useNavigate();
   const { uuid } = useParams();
-  const { call, connectionState } = useRpc();
+  const { call } = useRpc();
   // review-2026-08-12: 侧边服务器列表必须基于全量快照，不能用当前节点的单机快照
   // 推断其他节点离线。
-  const { nodes, liveData, loading, error, liveReady } = useHomeNodes();
+  const { nodes, liveData, loading, error, liveReady, liveFresh } = useHomeNodes();
   const [historyHours, setHistoryHours] = useState<HistoryHours>(1);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
@@ -669,7 +668,10 @@ export function NodeDetailPage() {
 
   const node = useMemo(() => nodes.find((item) => item.uuid === uuid), [nodes, uuid]);
   const live = uuid ? liveData.data[uuid] : undefined;
-  const statusReady = liveReady && connectionState === RPC2ConnectionState.CONNECTED;
+  // Push and HTTP fallback snapshots have the same authority. Connection state
+  // selects the transport; freshness decides whether status is displayable.
+  // review-2026-08-16 P2-16
+  const statusReady = liveReady && liveFresh;
   const currentStatus = uuid ? getNodeStatus(uuid, statusReady, liveData) : "unknown";
   const groupedNodes = useMemo(() => getGroupedNodes(nodes, liveData.online, t), [t, liveData.online, nodes]);
 

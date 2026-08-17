@@ -18,6 +18,14 @@ const emptyLiveData: LiveData = { online: [], data: {} };
 const FALLBACK_AFTER_MS = 5000;
 const FALLBACK_POLL_INTERVAL_MS = 5000;
 
+// Three fallback-poll periods tolerate one transient failed poll without
+// presenting an indefinitely stale online/offline state.
+export const LIVE_SNAPSHOT_STALE_AFTER_MS = 15_000;
+
+export function isLiveSnapshotFresh(receivedAt: number | null, now = Date.now()): boolean {
+  return receivedAt !== null && now >= receivedAt && now - receivedAt <= LIVE_SNAPSHOT_STALE_AFTER_MS;
+}
+
 /** home 节点列表（静态元数据）的刷新间隔。节点元数据慢变化，放宽到 15s。 */
 const NODE_LIST_REFRESH_INTERVAL_MS = 15000;
 
@@ -53,6 +61,8 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [liveReady, setLiveReady] = useState(false);
+  const [liveFresh, setLiveFresh] = useState(false);
+  const [liveSnapshotReceivedAt, setLiveSnapshotReceivedAt] = useState<number | null>(null);
   // 新请求、节点切换或推送快照都会推进序号；旧 RPC 响应不得覆盖更新的数据。
   // review-2026-08-07 P2
   const liveSnapshotSeqRef = useRef(0);
@@ -82,7 +92,10 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
         liveDataRef.current = next;
         setLiveData(next);
       }
+      const receivedAt = Date.now();
+      setLiveSnapshotReceivedAt(receivedAt);
       setLiveReady(true);
+      setLiveFresh(true);
       // 实时数据成功到达（推送或 RPC）即清除错误横幅，避免瞬时故障的报错永久挂屏。
       setError(null);
     },
@@ -103,6 +116,17 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
   }, [call, liveDataUuid, applyLiveSnapshot]);
 
   useEffect(() => {
+    if (!liveReady || liveSnapshotReceivedAt === null) {
+      return undefined;
+    }
+    const remaining = Math.max(0, LIVE_SNAPSHOT_STALE_AFTER_MS - (Date.now() - liveSnapshotReceivedAt));
+    const timer = window.setTimeout(() => {
+      setLiveFresh(false);
+    }, remaining + 1);
+    return () => window.clearTimeout(timer);
+  }, [liveReady, liveSnapshotReceivedAt]);
+
+  useEffect(() => {
     return deferEffectTask(() => {
       let cancelled = false;
       setLoading(true);
@@ -111,6 +135,8 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
         liveDataRef.current = emptyLiveData;
         setLiveData(emptyLiveData);
         setLiveReady(false);
+        setLiveFresh(false);
+        setLiveSnapshotReceivedAt(null);
       }
 
       const initialRequests = includeLiveData
@@ -238,6 +264,8 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
     loading,
     error,
     liveReady,
+    liveFresh,
+    liveSnapshotReceivedAt,
     stats,
     refreshNodes,
     refreshLiveData,

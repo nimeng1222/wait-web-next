@@ -11,9 +11,9 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22.22.0'
           cache: 'npm'
@@ -22,12 +22,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # 生产依赖必须保持无 high/critical advisory；开发依赖报告单独保留。
+      # review-2026-08-17 P3-15: production and build/test dependency findings are gates.
       - name: Audit production dependencies (gate)
         run: npm audit --omit=dev --audit-level=high
 
-      - name: Audit all dependencies (report only)
-        run: npm audit || true
+      - name: Audit all dependencies (gate)
+        run: npm audit --audit-level=moderate
 
       - name: Lint
         run: npm run lint
@@ -37,3 +37,10 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      # review-2026-08-17 P2-2: protect the browser workflow, not only unit/build output.
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: End-to-end tests
+        run: npm run test:e2e

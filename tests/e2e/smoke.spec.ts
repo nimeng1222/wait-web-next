@@ -209,9 +209,16 @@ async function mockSiteSettings(
   options: {
     overrides?: SiteSettingsOverride;
     onPost?: (route: Route) => Promise<void>;
+    onShareToken?: (route: Route, settings: ReturnType<typeof createSiteSettings>) => Promise<void>;
   } = {},
 ) {
   const settings = createSiteSettings(options.overrides);
+
+  if (options.onShareToken) {
+    await page.route('**/api/admin/settings/share-token', async (route) => {
+      await options.onShareToken?.(route, settings);
+    });
+  }
 
   await page.route('**/api/admin/settings/', async (route) => {
     if (route.request().method() === 'GET') {
@@ -695,6 +702,38 @@ test.describe('wait-web-next smoke', () => {
     await expect(page.getByLabel(/站点名称|Site Name/i)).toBeVisible();
   });
 
+  test('generates temporary share credentials on the server', async ({ page }) => {
+    const serverToken = 'A'.repeat(43);
+    let generatedPayload: unknown = null;
+    await mockPublicInfo(page);
+    await mockSession(page, { logged_in: true, username: 'admin' });
+    await mockSiteSettings(page, {
+      onShareToken: async (route, settings) => {
+        generatedPayload = route.request().postDataJSON();
+        settings.tempory_share_token = serverToken;
+        settings.tempory_share_token_expire_at = 1_800_000_000;
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(envelope({
+            tempory_share_token: serverToken,
+            tempory_share_token_expire_at: settings.tempory_share_token_expire_at,
+          })),
+        });
+      },
+    });
+
+    await page.goto('/admin/settings/site');
+    await page.getByLabel(/有效时长|Duration/i).fill('4');
+    await page.getByRole('button', { name: /生成链接|Generate Link/i }).click();
+
+    await expect(page.getByLabel(/当前分享链接|Current share link/i)).toHaveValue(
+      `${new URL(page.url()).origin}/?temp_key=${serverToken}`,
+    );
+    // review-2026-08-16 P3-16: the browser sends only lifetime, never a credential.
+    expect(generatedPayload).toEqual({ expires_in_seconds: 14_400 });
+  });
+
   test('shows custom HTML rejection errors when saving blocked injection', async ({ page }) => {
     let savedPayload: unknown = null;
 
@@ -812,7 +851,9 @@ test.describe('wait-web-next smoke', () => {
     await dialog.getByRole('button', { name: /重置 Token 并复制|Reset token & copy/i }).click();
 
     await expect(dialog.getByLabel(/一次性 Token|One-time token/i)).toHaveValue('rotated-token-123');
-    await expect(dialog.locator('textarea')).toHaveValue(/rotated-token-123/);
+    // review-2026-08-17 P2-4: the command must read the token from stdin, never embed it.
+    await expect(dialog.locator('textarea')).toHaveValue(/--token-stdin/);
+    await expect(dialog.locator('textarea')).not.toHaveValue(/rotated-token-123/);
     await expect(dialog.getByText(/复制安装脚本失败|Failed to copy install script/i)).toBeVisible();
     await expect(dialog).toBeVisible();
   });

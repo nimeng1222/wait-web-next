@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { asJsonRequest, requestEnvelope } from "@/shared/utils/http";
-import type { ExecHistoryTask, ExecTaskCopy, ExecTaskResponse, TaskResult } from "./adminExecShared";
-import { fetchExecHistory } from "./adminExecShared";
+import type { ExecHistoryTask, ExecTaskCopy, TaskResult } from "./adminExecShared";
+import { fetchExecHistory, parseExecTaskResponse, parseTaskResults } from "./adminExecShared";
 
 type UseAdminExecControllerOptions = {
   allowRemoteExec: boolean;
@@ -21,8 +21,9 @@ export function useAdminExecController({ allowRemoteExec, copy }: UseAdminExecCo
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [selectedHistoryTaskId, setSelectedHistoryTaskId] = useState<string | null>(null);
 
-  const intervalRef = useRef<number | null>(null);
+  const pollTimerRef = useRef<number | null>(null);
   const timeoutRef = useRef<number | null>(null);
+  const pollAbortRef = useRef<AbortController | null>(null);
   // 每次停止/替换轮询都会推进 generation。已经发出的旧请求即使晚到，
   // 也不能再覆盖当前任务结果或清掉当前任务的计时器。review-2026-08-07 P2
   const pollGenerationRef = useRef(0);
@@ -43,15 +44,18 @@ export function useAdminExecController({ allowRemoteExec, copy }: UseAdminExecCo
   const clearPolling = useCallback(() => {
     pollGenerationRef.current += 1;
 
-    if (intervalRef.current !== null) {
-      window.clearInterval(intervalRef.current);
-      intervalRef.current = null;
+    if (pollTimerRef.current !== null) {
+      window.clearTimeout(pollTimerRef.current);
+      pollTimerRef.current = null;
     }
 
     if (timeoutRef.current !== null) {
       window.clearTimeout(timeoutRef.current);
       timeoutRef.current = null;
     }
+
+    pollAbortRef.current?.abort();
+    pollAbortRef.current = null;
 
     setPolling(false);
   }, []);
@@ -95,13 +99,25 @@ export function useAdminExecController({ allowRemoteExec, copy }: UseAdminExecCo
     }
   }, [copy.historyFailed, debouncedKeyword, historyRisk, taskId]);
 
-  const pollTaskResult = useCallback(async (currentTaskId: string, generation: number) => {
+  const pollTaskResult = useCallback(async function pollTaskResult(currentTaskId: string, generation: number) {
+    if (generation !== pollGenerationRef.current) {
+      return;
+    }
+
+    const controller = new AbortController();
+    pollAbortRef.current?.abort();
+    pollAbortRef.current = controller;
+
     try {
-      const response = await requestEnvelope<TaskResult[]>(`/api/admin/task/${encodeURIComponent(currentTaskId)}/result`);
+      const response = await requestEnvelope<TaskResult[]>(
+        `/api/admin/task/${encodeURIComponent(currentTaskId)}/result`,
+        { signal: controller.signal },
+        parseTaskResults,
+      );
       if (generation !== pollGenerationRef.current) {
         return;
       }
-      const list = Array.isArray(response.data) ? response.data : [];
+      const list = response.data;
       setResults(list);
 
       if (list.length > 0 && list.every((item) => item.finished_at !== null)) {
@@ -110,6 +126,19 @@ export function useAdminExecController({ allowRemoteExec, copy }: UseAdminExecCo
       }
     } catch {
       // keep polling until timeout
+    } finally {
+      if (pollAbortRef.current === controller) {
+        pollAbortRef.current = null;
+      }
+    }
+
+    // review-2026-08-16 P2-20: schedule only after the previous request has
+    // settled, so a slow endpoint can never accumulate overlapping polls.
+    if (generation === pollGenerationRef.current) {
+      pollTimerRef.current = window.setTimeout(() => {
+        pollTimerRef.current = null;
+        void pollTaskResult(currentTaskId, generation);
+      }, 2000);
     }
   }, [clearPolling, loadHistory]);
 
@@ -118,12 +147,6 @@ export function useAdminExecController({ allowRemoteExec, copy }: UseAdminExecCo
     const generation = pollGenerationRef.current;
     setPolling(true);
 
-    void pollTaskResult(currentTaskId, generation);
-
-    intervalRef.current = window.setInterval(() => {
-      void pollTaskResult(currentTaskId, generation);
-    }, 2000);
-
     timeoutRef.current = window.setTimeout(() => {
       if (generation !== pollGenerationRef.current) {
         return;
@@ -131,6 +154,8 @@ export function useAdminExecController({ allowRemoteExec, copy }: UseAdminExecCo
       clearPolling();
       setSubmitError(copy.errTimeout);
     }, 60_000);
+
+    void pollTaskResult(currentTaskId, generation);
   }, [clearPolling, copy.errTimeout, pollTaskResult]);
 
   const executeCommand = useCallback(async ({
@@ -166,7 +191,7 @@ export function useAdminExecController({ allowRemoteExec, copy }: UseAdminExecCo
     clearPolling();
 
     try {
-      const response = await requestEnvelope<ExecTaskResponse>(
+      const response = await requestEnvelope(
         "/api/admin/task/exec",
         asJsonRequest(
           {
@@ -176,6 +201,7 @@ export function useAdminExecController({ allowRemoteExec, copy }: UseAdminExecCo
           },
           { method: "POST" },
         ),
+        parseExecTaskResponse,
       );
 
       const nextTaskId = response.data?.task_id;

@@ -7,6 +7,26 @@ export type ClientBrief = {
 
 export type ConnectionStatus = "idle" | "connecting" | "connected" | "closed" | "error";
 
+export const terminalReconnectStabilityMs = 15_000;
+
+export class TerminalReconnectBudget {
+  private attempts = 0;
+
+  constructor(private readonly maximumAttempts = 3) {}
+
+  reset() {
+    this.attempts = 0;
+  }
+
+  takeNext(): number | null {
+    if (this.attempts >= this.maximumAttempts) {
+      return null;
+    }
+    this.attempts += 1;
+    return this.attempts;
+  }
+}
+
 export function statusLabel(status: ConnectionStatus, langOrT: "zh" | "en" | ((key: string) => string)) {
   const copy: Record<ConnectionStatus, string> = {
     connecting: typeof langOrT === "function" ? langOrT("terminal.status.connecting") : langOrT === "zh" ? "\xe8\xbf\x9e\xe6\x8e\xa5\xe4\xb8\xad" : "Connecting",

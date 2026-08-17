@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { RPC2Client } from "./rpc2";
+import type { ApiError } from "./http";
+import { RPC2Client, RPC2ConnectionState } from "./rpc2";
 
 // rpc2.ts 的推送测试：验证服务端 notification（无 id，有 method）能正确穿透 onMessage，
 // 且不会因 parseJSONRPCResponse 的严格校验（要求 id）而被当成解析错误丢弃。
@@ -7,9 +8,16 @@ import { RPC2Client } from "./rpc2";
 // 通过 mock globalThis.WebSocket 拿到一个可控的假连接，测试用 trigger() 模拟服务端发帧。
 
 class MockWebSocket {
+  static readonly CONNECTING = 0;
+  static readonly OPEN = 1;
+  static readonly CLOSING = 2;
+  static readonly CLOSED = 3;
   static lastInstance: MockWebSocket | null = null;
+  static instances: MockWebSocket[] = [];
   readyState = 0; // CONNECTING
-  close = vi.fn(() => {});
+  close = vi.fn(() => {
+    this.readyState = MockWebSocket.CLOSED;
+  });
   send = vi.fn<(data: string) => void>();
 
   // rpc2.ts 既用 on* 属性赋值（setupWebSocketHandlers），也用 addEventListener（connect）。
@@ -23,6 +31,7 @@ class MockWebSocket {
 
   constructor(public url: string) {
     MockWebSocket.lastInstance = this;
+    MockWebSocket.instances.push(this);
   }
 
   // on* 属性访问器：读写都落到 listeners 里，保持两套 API 一致。
@@ -66,9 +75,16 @@ class MockWebSocket {
   }
   // 测试辅助：模拟连接建立。
   open() {
-    this.readyState = 1;
+    this.readyState = MockWebSocket.OPEN;
     for (const cb of [...this.listeners.open]) {
       cb(new Event("open"));
+    }
+  }
+
+  closeFromServer(code = 1006, reason = "") {
+    this.readyState = MockWebSocket.CLOSED;
+    for (const cb of [...this.listeners.close]) {
+      cb({ code, reason, wasClean: code === 1000 } as unknown as Event);
     }
   }
 }
@@ -79,6 +95,7 @@ describe("RPC2Client notification handling", () => {
   beforeEach(() => {
     originalWebSocket = globalThis.WebSocket;
     MockWebSocket.lastInstance = null;
+    MockWebSocket.instances = [];
     (globalThis as unknown as { WebSocket: typeof MockWebSocket }).WebSocket = MockWebSocket;
   });
 
@@ -139,5 +156,180 @@ describe("RPC2Client notification handling", () => {
 
     // onMessage 对两帧都应被调用。
     expect(onMessage).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("RPC2Client connection lifecycle", () => {
+  let originalWebSocket: typeof globalThis.WebSocket;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    originalWebSocket = globalThis.WebSocket;
+    MockWebSocket.lastInstance = null;
+    MockWebSocket.instances = [];
+    (globalThis as unknown as { WebSocket: typeof MockWebSocket }).WebSocket = MockWebSocket;
+  });
+
+  afterEach(() => {
+    globalThis.WebSocket = originalWebSocket;
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("closes a timed-out socket and ignores all of its later events", async () => {
+    const client = new RPC2Client("/api/rpc2", {
+      autoConnect: false,
+      autoReconnect: false,
+      enableHeartbeat: false,
+    });
+    const firstConnect = client.connect();
+    const firstFailure = expect(firstConnect).rejects.toThrow("WebSocket 连接超时");
+    const staleSocket = MockWebSocket.lastInstance!;
+
+    await vi.advanceTimersByTimeAsync(10000);
+    await firstFailure;
+    expect(staleSocket.close).toHaveBeenCalledTimes(1);
+    expect(client.state).toBe(RPC2ConnectionState.ERROR);
+
+    const secondConnect = client.connect();
+    const currentSocket = MockWebSocket.lastInstance!;
+    expect(currentSocket).not.toBe(staleSocket);
+
+    staleSocket.open();
+    staleSocket.closeFromServer(1006, "late close");
+    expect(client.state).toBe(RPC2ConnectionState.CONNECTING);
+
+    currentSocket.open();
+    await secondConnect;
+    expect(client.state).toBe(RPC2ConnectionState.CONNECTED);
+
+    const response = client.callViaWebSocket<undefined, { ok: boolean }>("dashboard.get");
+    staleSocket.closeFromServer(1006, "later close");
+    staleSocket.trigger({ jsonrpc: "2.0", id: 1, result: { ok: false } });
+    currentSocket.trigger({ jsonrpc: "2.0", id: 1, result: { ok: true } });
+
+    await expect(response).resolves.toEqual({ ok: true });
+    expect(client.state).toBe(RPC2ConnectionState.CONNECTED);
+  });
+
+  it("cancels an in-progress connect without allowing a late open to revive it", async () => {
+    const client = new RPC2Client("/api/rpc2", {
+      autoConnect: false,
+      autoReconnect: false,
+      enableHeartbeat: false,
+    });
+    const connect = client.connect();
+    const cancellation = expect(connect).rejects.toThrow("连接已断开");
+    const socket = MockWebSocket.lastInstance!;
+
+    client.disconnect();
+    socket.open();
+
+    await cancellation;
+    expect(socket.close).toHaveBeenCalledTimes(1);
+    expect(client.state).toBe(RPC2ConnectionState.DISCONNECTED);
+  });
+
+  it("starts a fresh connection when a call arrives after a connection error", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "fallback" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    const client = new RPC2Client("/api/rpc2", {
+      autoConnect: true,
+      autoReconnect: false,
+      enableHeartbeat: false,
+    });
+
+    expect(MockWebSocket.instances).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(client.state).toBe(RPC2ConnectionState.ERROR);
+
+    const call = client.call("dashboard.get");
+    expect(MockWebSocket.instances).toHaveLength(2);
+    MockWebSocket.lastInstance!.open();
+
+    await expect(call).resolves.toBe("fallback");
+    expect(client.state).toBe(RPC2ConnectionState.CONNECTED);
+  });
+});
+
+describe("RPC2Client HTTP fallback", () => {
+  let originalFetch: typeof globalThis.fetch;
+
+  beforeEach(() => {
+    originalFetch = globalThis.fetch;
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    vi.restoreAllMocks();
+  });
+
+  it("applies the default deadline to single and batch requests", async () => {
+    const signal = new AbortController().signal;
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(signal);
+    globalThis.fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "single" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify([{ jsonrpc: "2.0", id: 2, result: "batch" }]), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      ) as unknown as typeof globalThis.fetch;
+    const client = new RPC2Client("/api/rpc2", {
+      autoConnect: false,
+      requestTimeout: 4321,
+    });
+
+    await expect(client.callViaHTTP("single.get")).resolves.toBe("single");
+    await expect(client.batchCall([{ method: "batch.get" }])).resolves.toEqual(["batch"]);
+
+    expect(timeout).toHaveBeenNthCalledWith(1, 4321);
+    expect(timeout).toHaveBeenNthCalledWith(2, 4321);
+    for (const [, init] of vi.mocked(globalThis.fetch).mock.calls) {
+      expect(init?.signal).toBe(signal);
+    }
+  });
+
+  it("uses the unified ApiError and unauthorized event for an expired session", async () => {
+    globalThis.fetch = vi.fn(async () =>
+      new Response(JSON.stringify({ message: "session expired" }), {
+        status: 401,
+        headers: { "content-type": "application/json" },
+      })) as unknown as typeof globalThis.fetch;
+    const unauthorized = vi.fn();
+    window.addEventListener("wait:unauthorized", unauthorized);
+    const client = new RPC2Client("/api/rpc2", { autoConnect: false });
+
+    await expect(client.callViaHTTP("admin.get")).rejects.toMatchObject({
+      name: "ApiError",
+      status: 401,
+    } satisfies Partial<ApiError>);
+    expect(unauthorized).toHaveBeenCalledTimes(1);
+    window.removeEventListener("wait:unauthorized", unauthorized);
+  });
+
+  it("preserves the unified forbidden response status", async () => {
+    globalThis.fetch = vi.fn(async () =>
+      new Response(JSON.stringify({ message: "forbidden" }), {
+        status: 403,
+        headers: { "content-type": "application/json" },
+      })) as unknown as typeof globalThis.fetch;
+    const client = new RPC2Client("/api/rpc2", { autoConnect: false });
+
+    await expect(client.batchCall([{ method: "admin.get" }], { timeout: 1234 })).rejects.toMatchObject({
+      name: "ApiError",
+      status: 403,
+    } satisfies Partial<ApiError>);
   });
 });

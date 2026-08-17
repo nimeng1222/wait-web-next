@@ -1,0 +1,74 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { NotificationOfflinePage } from "./NotificationOfflinePage";
+
+const mocks = vi.hoisted(() => ({
+  editOfflineNotifications: vi.fn(),
+  fetchOfflineNotifications: vi.fn(),
+}));
+
+vi.mock("@/shared/i18n/LangProvider", () => ({
+  useLang: () => ({
+    t: (key: string) => ({
+      "notificationOffline.saveGracePeriod": "Save",
+      "notificationOffline.enabled": "Enabled",
+      "notificationOffline.disabled": "Disabled",
+      "notificationOffline.gracePeriodLabel": "Grace Period",
+      "notificationOffline.selectedCount": "{count} selected",
+    })[key] ?? key,
+  }),
+}));
+
+vi.mock("@/domains/home/hooks/useHomeNodes", () => ({
+  useNodeDirectory: () => ({
+    nodes: [{ uuid: "node-1", name: "Node One", weight: 1 }],
+    loading: false,
+  }),
+}));
+
+vi.mock("@/domains/settings/api", () => ({
+  editOfflineNotifications: mocks.editOfflineNotifications,
+  fetchOfflineNotifications: mocks.fetchOfflineNotifications,
+}));
+
+describe("NotificationOfflinePage grace period editing", () => {
+  beforeEach(() => {
+    mocks.editOfflineNotifications.mockReset().mockResolvedValue(undefined);
+    mocks.fetchOfflineNotifications.mockReset().mockResolvedValue([
+      {
+        client: "node-1",
+        enable: true,
+        grace_period: 180,
+        last_notified: "",
+      },
+    ]);
+  });
+
+  it("keeps multi-digit edits local and writes once only after Save", async () => {
+    render(<NotificationOfflinePage />);
+
+    const inputs = await screen.findAllByRole("spinbutton", { name: "Grace Period: Node One" });
+    const saveButtons = screen.getAllByRole("button", { name: "Save" });
+    expect(inputs).toHaveLength(2);
+
+    fireEvent.change(inputs[0], { target: { value: "3" } });
+    expect(inputs[0]).toHaveValue(3);
+    expect(inputs[1]).toHaveValue(3);
+    expect(mocks.editOfflineNotifications).not.toHaveBeenCalled();
+
+    fireEvent.change(inputs[0], { target: { value: "30" } });
+    expect(inputs[0]).toHaveValue(30);
+    expect(inputs[1]).toHaveValue(30);
+    expect(mocks.editOfflineNotifications).not.toHaveBeenCalled();
+
+    fireEvent.click(saveButtons[0]);
+
+    await waitFor(() => {
+      expect(mocks.editOfflineNotifications).toHaveBeenCalledTimes(1);
+    });
+    expect(mocks.editOfflineNotifications).toHaveBeenCalledWith([
+      { client: "node-1", enable: true, grace_period: 30 },
+    ]);
+  });
+});

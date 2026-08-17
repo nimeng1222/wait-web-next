@@ -1,4 +1,10 @@
-import { requestEnvelope } from "@/shared/utils/http";
+import {
+  expectArray,
+  expectNumber,
+  expectRecord,
+  expectString,
+  requestEnvelope,
+} from "@/shared/utils/http";
 
 export type ExecTaskCopy = {
   historyFailed: string;
@@ -52,6 +58,90 @@ export type ExecHistoryTask = {
   results: TaskResult[];
 };
 
+function nullableString(value: unknown, message: string) {
+  return value === null || value === undefined ? null : expectString(value, message);
+}
+
+function nullableNumber(value: unknown, message: string) {
+  return value === null || value === undefined ? null : expectNumber(value, message);
+}
+
+// Polling and history are high-frequency paths; validate before state updates.
+// review-2026-08-16 P3-13
+export function parseTaskResult(value: unknown, fallbackTaskID?: string): TaskResult {
+  const record = expectRecord(value, "Expected exec task result");
+  const taskID = record.task_id === null || record.task_id === undefined
+    ? fallbackTaskID
+    : expectString(record.task_id, "Expected result task_id");
+  if (!taskID) {
+    throw new Error("Expected result task_id");
+  }
+
+  let clientInfo: TaskResult["client_info"];
+  if (record.client_info !== null && record.client_info !== undefined) {
+    const info = expectRecord(record.client_info, "Expected result client_info");
+    clientInfo = {
+      uuid: expectString(info.uuid, "Expected result client_info uuid"),
+      name: expectString(info.name, "Expected result client_info name"),
+    };
+  }
+
+  return {
+    task_id: taskID,
+    client: expectString(record.client, "Expected result client"),
+    ...(clientInfo ? { client_info: clientInfo } : {}),
+    result: expectString(record.result, "Expected task result output"),
+    exit_code: nullableNumber(record.exit_code, "Expected task result exit_code"),
+    finished_at: nullableString(record.finished_at, "Expected task result finished_at"),
+    created_at: expectString(record.created_at, "Expected task result created_at"),
+  };
+}
+
+export function parseTaskResults(value: unknown): TaskResult[] {
+  return expectArray(value, "Expected exec task result list").map((item) => parseTaskResult(item));
+}
+
+export function parseExecTaskResponse(value: unknown): ExecTaskResponse {
+  const record = expectRecord(value, "Expected exec task response");
+  return {
+    task_id: expectString(record.task_id, "Expected exec task_id"),
+    action: record.action === null || record.action === undefined
+      ? undefined
+      : expectString(record.action, "Expected exec action"),
+    clients: expectArray(record.clients, "Expected exec clients").map((client) => expectString(client, "Expected exec client uuid")),
+  };
+}
+
+function parseExecHistoryTask(value: unknown): ExecHistoryTask {
+  const record = expectRecord(value, "Expected exec history task");
+  const taskID = expectString(record.task_id, "Expected history task_id");
+  const resultRows = record.results === null || record.results === undefined
+    ? []
+    : expectArray(record.results, "Expected history task results");
+  return {
+    task_id: taskID,
+    clients: expectArray(record.clients, "Expected history task clients").map((client) => expectString(client, "Expected history client uuid")),
+    command: expectString(record.command, "Expected history command"),
+    reason: expectString(record.reason, "Expected history reason"),
+    risk_level: expectString(record.risk_level, "Expected history risk_level"),
+    requested_by: expectString(record.requested_by, "Expected history requested_by"),
+    request_ip: expectString(record.request_ip, "Expected history request_ip"),
+    created_at: expectString(record.created_at, "Expected history created_at"),
+    status: expectString(record.status, "Expected history status"),
+    requested_count: expectNumber(record.requested_count, "Expected history requested_count"),
+    finished_count: expectNumber(record.finished_count, "Expected history finished_count"),
+    success_count: expectNumber(record.success_count, "Expected history success_count"),
+    failed_count: expectNumber(record.failed_count, "Expected history failed_count"),
+    pending_count: expectNumber(record.pending_count, "Expected history pending_count"),
+    results: resultRows.map((item) => parseTaskResult(item, taskID)),
+  };
+}
+
+function parseExecHistory(value: unknown) {
+  const rows = value === null ? [] : expectArray(value, "Expected exec history list");
+  return rows.map(parseExecHistoryTask);
+}
+
 export function resolveNodeName(uuid: string, nodes: ExecNode[]) {
   return nodes.find((node) => node.uuid === uuid)?.name || uuid;
 }
@@ -68,8 +158,8 @@ export async function fetchExecHistory(keyword: string, riskLevel: string) {
     search.set("risk_level", riskLevel);
   }
 
-  const response = await requestEnvelope<ExecHistoryTask[]>(`/api/admin/task/all?${search.toString()}`);
-  return Array.isArray(response.data) ? response.data : [];
+  const response = await requestEnvelope<ExecHistoryTask[]>(`/api/admin/task/all?${search.toString()}`, {}, parseExecHistory);
+  return response.data;
 }
 
 export function riskLevelClass(level: string) {

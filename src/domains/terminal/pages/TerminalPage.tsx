@@ -22,6 +22,8 @@ import {
   shouldAutoReconnectByCloseCode,
   statusBadgeClass,
   statusLabel,
+  TerminalReconnectBudget,
+  terminalReconnectStabilityMs,
   type ClientBrief,
   type ConnectionStatus,
 } from "./terminalPageShared";
@@ -146,6 +148,7 @@ export function TerminalPage() {
   const statusRef = useRef<ConnectionStatus>("idle");
   const heartbeatRef = useRef<number | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
+  const reconnectStabilityTimerRef = useRef<number | null>(null);
   const connectTimeoutRef = useRef<number | null>(null);
   const resizeDebounceRef = useRef<number | null>(null);
   const terminalHostRef = useRef<HTMLDivElement | null>(null);
@@ -155,7 +158,7 @@ export function TerminalPage() {
   const connectRef = useRef<(uuid: string) => void>(() => {});
   const refreshClientsRef = useRef<() => Promise<void>>(async () => {});
   const manualCloseAttemptRef = useRef<number | null>(null);
-  const autoReconnectCountRef = useRef(0);
+  const reconnectBudgetRef = useRef(new TerminalReconnectBudget());
   const allowAutoReconnectRef = useRef(true);
   const lastResizeRef = useRef<{ cols: number; rows: number } | null>(null);
 
@@ -212,6 +215,13 @@ export function TerminalPage() {
     if (reconnectTimerRef.current !== null) {
       window.clearTimeout(reconnectTimerRef.current);
       reconnectTimerRef.current = null;
+    }
+  }, []);
+
+  const clearReconnectStabilityTimer = useCallback(() => {
+    if (reconnectStabilityTimerRef.current !== null) {
+      window.clearTimeout(reconnectStabilityTimerRef.current);
+      reconnectStabilityTimerRef.current = null;
     }
   }, []);
 
@@ -280,8 +290,9 @@ export function TerminalPage() {
   const disconnect = useCallback(
     (nextStatus: ConnectionStatus = "closed", options?: { preserveSelection?: boolean }) => {
       allowAutoReconnectRef.current = false;
-      autoReconnectCountRef.current = 0;
+      reconnectBudgetRef.current.reset();
       clearReconnectTimer();
+      clearReconnectStabilityTimer();
       clearConnectTimeout();
       clearResizeDebounce();
       clearHeartbeat();
@@ -299,7 +310,7 @@ export function TerminalPage() {
       }
       setStatus(nextStatus);
     },
-    [clearConnectTimeout, clearHeartbeat, clearReconnectTimer, clearResizeDebounce],
+    [clearConnectTimeout, clearHeartbeat, clearReconnectStabilityTimer, clearReconnectTimer, clearResizeDebounce],
   );
 
   const connect = useCallback(
@@ -319,6 +330,7 @@ export function TerminalPage() {
 
       allowAutoReconnectRef.current = true;
       clearReconnectTimer();
+      clearReconnectStabilityTimer();
       clearConnectTimeout();
       setError(null);
       setInfo(null);
@@ -335,6 +347,7 @@ export function TerminalPage() {
       }
 
       if (selectedUuidRef.current !== uuid) {
+        reconnectBudgetRef.current.reset();
         setConnectedAt(null);
       }
       selectedUuidRef.current = uuid;
@@ -353,7 +366,6 @@ export function TerminalPage() {
         }
 
         clearConnectTimeout();
-        autoReconnectCountRef.current = 0;
         manualCloseAttemptRef.current = null;
         setStatus("connected");
         const connectedNow = new Date().toLocaleString();
@@ -368,6 +380,15 @@ export function TerminalPage() {
             ws.send(JSON.stringify({ type: "heartbeat", timestamp: new Date().toISOString() }));
           }
         }, 10_000);
+        // A brief open/close cycle is still a failed reconnect. Only a
+        // continuously healthy session earns a fresh retry budget.
+        // review-2026-08-16 P3-11
+        reconnectStabilityTimerRef.current = window.setTimeout(() => {
+          reconnectStabilityTimerRef.current = null;
+          if (attempt === connectAttemptRef.current && wsRef.current === ws && ws.readyState === WebSocket.OPEN) {
+            reconnectBudgetRef.current.reset();
+          }
+        }, terminalReconnectStabilityMs);
       };
 
       connectTimeoutRef.current = window.setTimeout(() => {
@@ -441,6 +462,7 @@ export function TerminalPage() {
 
         clearConnectTimeout();
         clearHeartbeat();
+        clearReconnectStabilityTimer();
         void loadAuditLogs();
         if (wsRef.current === ws) {
           wsRef.current = null;
@@ -482,15 +504,14 @@ export function TerminalPage() {
           return;
         }
 
-        const reconnectCount = autoReconnectCountRef.current;
-        if (reconnectCount >= 3) {
+        const reconnectAttempt = reconnectBudgetRef.current.takeNext();
+        if (reconnectAttempt === null) {
           setError(copy.reconnectExceeded);
           return;
         }
 
-        const delay = (reconnectCount + 1) * 1500;
-        autoReconnectCountRef.current = reconnectCount + 1;
-        setInfo(copy.autoReconnecting.replace("{seconds}", String(Math.round(delay / 1000))).replace("{count}", String(autoReconnectCountRef.current)));
+        const delay = reconnectAttempt * 1500;
+        setInfo(copy.autoReconnecting.replace("{seconds}", String(Math.round(delay / 1000))).replace("{count}", String(reconnectAttempt)));
         clearReconnectTimer();
         reconnectTimerRef.current = window.setTimeout(() => {
           reconnectTimerRef.current = null;
@@ -511,7 +532,7 @@ export function TerminalPage() {
         writeTerminalLine(`[${nowTime()}] ${copy.connectionErrorLog}`);
       };
     },
-    [clearConnectTimeout, clearHeartbeat, clearReconnectTimer, clearResizeDebounce, copy, loadAuditLogs, sendResizeFrame, settings.allow_terminal_access, t, writeTerminal, writeTerminalLine],
+    [clearConnectTimeout, clearHeartbeat, clearReconnectStabilityTimer, clearReconnectTimer, clearResizeDebounce, copy, loadAuditLogs, sendResizeFrame, settings.allow_terminal_access, t, writeTerminal, writeTerminalLine],
   );
 
   useEffect(() => {
@@ -612,10 +633,11 @@ export function TerminalPage() {
   useEffect(() => {
     return () => {
       clearReconnectTimer();
+      clearReconnectStabilityTimer();
       clearConnectTimeout();
       clearResizeDebounce();
     };
-  }, [clearConnectTimeout, clearReconnectTimer, clearResizeDebounce]);
+  }, [clearConnectTimeout, clearReconnectStabilityTimer, clearReconnectTimer, clearResizeDebounce]);
 
   useEffect(() => {
     return deferEffectTask(() => {
@@ -763,7 +785,10 @@ export function TerminalPage() {
           </div>
 
           <div className="grid gap-2 sm:flex sm:flex-wrap md:col-span-2">
-            <Button type="button" className="w-full sm:w-auto" onClick={() => connect(selectedUuid)} disabled={!settings.allow_terminal_access || !selectedUuid || clientsLoading}>
+            <Button type="button" className="w-full sm:w-auto" onClick={() => {
+              reconnectBudgetRef.current.reset();
+              connect(selectedUuid);
+            }} disabled={!settings.allow_terminal_access || !selectedUuid || clientsLoading}>
               <PlugZap className="h-4 w-4" />
               {status === "connected" ? copy.reconnect : copy.connect}
             </Button>

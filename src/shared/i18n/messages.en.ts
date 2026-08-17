@@ -670,6 +670,7 @@ const messages: Record<string, string> = {
   "notificationOffline.noMatch": "No matching nodes",
   "notificationOffline.batchUpdateError": "Failed to batch update offline notifications",
   "notificationOffline.singleUpdateError": "Failed to update offline notification",
+  "notificationOffline.saveGracePeriod": "Save",
   "notificationLoad.loadErrorFallback": "Failed to load load notifications",
   "notificationLoad.loading.title": "Loading load notifications",
   "notificationLoad.loading.desc": "Reading load alert rules and node list.",

@@ -205,13 +205,13 @@ export async function fetchIncidents(status: IncidentStatus | "all", signal?: Ab
   return response.data;
 }
 
-export async function fetchIncident(id: number) {
-  const response = await requestEnvelope(`/api/admin/monitoring/incidents/${id}`, {}, parseIncidentDetail);
+export async function fetchIncident(id: number, signal?: AbortSignal) {
+  const response = await requestEnvelope(`/api/admin/monitoring/incidents/${id}`, { signal }, parseIncidentDetail);
   return response.data;
 }
 
-export async function fetchIncidentSummary() {
-  const response = await requestEnvelope("/api/admin/monitoring/incidents/summary", {}, parseIncidentSummary);
+export async function fetchIncidentSummary(signal?: AbortSignal) {
+  const response = await requestEnvelope("/api/admin/monitoring/incidents/summary", { signal }, parseIncidentSummary);
   return response.data;
 }
 

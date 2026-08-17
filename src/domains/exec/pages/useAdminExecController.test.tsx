@@ -21,10 +21,12 @@ vi.mock("./adminExecShared", async (importOriginal) => {
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((nextResolve) => {
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((nextResolve, nextReject) => {
     resolve = nextResolve;
+    reject = nextReject;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
 
 function taskResult(taskId: string): TaskResult {
@@ -63,12 +65,16 @@ describe("useAdminExecController polling", () => {
     const taskA = deferred<{ data: TaskResult[] }>();
     const taskB = deferred<{ data: TaskResult[] }>();
     let submitCount = 0;
-    mocks.requestEnvelope.mockImplementation((url: string) => {
+    let taskASignal: AbortSignal | undefined;
+    mocks.requestEnvelope.mockImplementation((url: string, init?: RequestInit) => {
       if (url === "/api/admin/task/exec") {
         submitCount += 1;
         return Promise.resolve({ data: { task_id: submitCount === 1 ? "task-a" : "task-b" } });
       }
-      if (url.includes("task-a/result")) return taskA.promise;
+      if (url.includes("task-a/result")) {
+        taskASignal = init?.signal as AbortSignal | undefined;
+        return taskA.promise;
+      }
       if (url.includes("task-b/result")) return taskB.promise;
       throw new Error(`Unexpected URL: ${url}`);
     });
@@ -81,6 +87,7 @@ describe("useAdminExecController polling", () => {
     await act(async () => {
       await result.current.executeCommand({ action: "echo b", selectedNodes: ["node-1"], reason: "B" });
     });
+    expect(taskASignal?.aborted).toBe(true);
 
     await act(async () => {
       taskB.resolve({ data: [taskResult("task-b")] });
@@ -98,5 +105,97 @@ describe("useAdminExecController polling", () => {
     expect(result.current.polling).toBe(false);
 
     unmount();
+  });
+
+  it("waits for each poll to settle before scheduling the next one", async () => {
+    const firstPoll = deferred<{ data: TaskResult[] }>();
+    let resultRequests = 0;
+    mocks.requestEnvelope.mockImplementation((url: string) => {
+      if (url === "/api/admin/task/exec") {
+        return Promise.resolve({ data: { task_id: "task-a" } });
+      }
+      if (url.includes("task-a/result")) {
+        resultRequests += 1;
+        return firstPoll.promise;
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    const { result, unmount } = renderHook(() => useAdminExecController({ allowRemoteExec: true, copy }));
+    await act(async () => {
+      await result.current.executeCommand({ action: "echo a", selectedNodes: ["node-1"], reason: "A" });
+    });
+    expect(resultRequests).toBe(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(resultRequests).toBe(1);
+
+    await act(async () => {
+      firstPoll.resolve({ data: [{ ...taskResult("task-a"), exit_code: null, finished_at: null }] });
+      await firstPoll.promise;
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1999);
+    });
+    expect(resultRequests).toBe(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(resultRequests).toBe(2);
+
+    unmount();
+  });
+
+  it("aborts the active request when the overall polling deadline expires", async () => {
+    let pollSignal: AbortSignal | undefined;
+    mocks.requestEnvelope.mockImplementation((url: string, init?: RequestInit) => {
+      if (url === "/api/admin/task/exec") {
+        return Promise.resolve({ data: { task_id: "task-a" } });
+      }
+      if (url.includes("task-a/result")) {
+        pollSignal = init?.signal as AbortSignal | undefined;
+        return new Promise((_resolve, reject) => {
+          pollSignal?.addEventListener("abort", () => reject(pollSignal?.reason));
+        });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    const { result, unmount } = renderHook(() => useAdminExecController({ allowRemoteExec: true, copy }));
+    await act(async () => {
+      await result.current.executeCommand({ action: "echo a", selectedNodes: ["node-1"], reason: "A" });
+    });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(pollSignal?.aborted).toBe(true);
+    expect(result.current.polling).toBe(false);
+    expect(result.current.submitError).toBe("timeout");
+
+    unmount();
+  });
+
+  it("aborts the active request when the controller unmounts", async () => {
+    let pollSignal: AbortSignal | undefined;
+    mocks.requestEnvelope.mockImplementation((url: string, init?: RequestInit) => {
+      if (url === "/api/admin/task/exec") {
+        return Promise.resolve({ data: { task_id: "task-a" } });
+      }
+      pollSignal = init?.signal as AbortSignal | undefined;
+      return new Promise((_resolve, reject) => {
+        pollSignal?.addEventListener("abort", () => reject(pollSignal?.reason));
+      });
+    });
+
+    const { result, unmount } = renderHook(() => useAdminExecController({ allowRemoteExec: true, copy }));
+    await act(async () => {
+      await result.current.executeCommand({ action: "echo a", selectedNodes: ["node-1"], reason: "A" });
+    });
+
+    unmount();
+    expect(pollSignal?.aborted).toBe(true);
   });
 });

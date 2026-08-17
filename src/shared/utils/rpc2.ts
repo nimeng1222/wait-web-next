@@ -1,4 +1,4 @@
-import { withRequestDefaults } from "@/shared/utils/http";
+import { requestRaw } from "@/shared/utils/http";
 
 export interface JSONRPC2Request<T = unknown> {
   jsonrpc: "2.0";
@@ -171,6 +171,8 @@ export function buildDisconnectMessage(code: number, reason?: string) {
 
 export class RPC2Client {
   private ws: WebSocket | null = null;
+  private connectionGeneration = 0;
+  private cancelConnectAttempt?: (error: Error) => void;
   private connectionState: RPC2ConnectionStateType = RPC2ConnectionState.DISCONNECTED;
   private requestId = 0;
   private pendingRequests = new Map<
@@ -236,38 +238,72 @@ export class RPC2Client {
     this.shouldReconnect = true;
 
     this.setConnectionState(RPC2ConnectionState.CONNECTING);
+    const generation = ++this.connectionGeneration;
+    let ws: WebSocket | null = null;
 
     try {
-      const ws = new WebSocket(this.getWebSocketUrl());
-      this.ws = ws;
-      this.setupWebSocketHandlers();
+      const socket = new WebSocket(this.getWebSocketUrl());
+      ws = socket;
+      this.ws = socket;
+      this.setupWebSocketHandlers(socket, generation);
 
       await new Promise<void>((resolve, reject) => {
-        const handleOpen = () => {
-          cleanup();
-          resolve();
-        };
-        const handleError = () => {
-          cleanup();
-          reject(new Error("WebSocket 连接失败"));
-        };
-        const timeout = setTimeout(() => {
-          cleanup();
-          reject(new Error("WebSocket 连接超时"));
-        }, 10000);
+        let settled = false;
+        let timeout: ReturnType<typeof setTimeout> | undefined;
 
         const cleanup = () => {
-          clearTimeout(timeout);
-          ws.removeEventListener("open", handleOpen);
-          ws.removeEventListener("error", handleError);
+          if (timeout) {
+            clearTimeout(timeout);
+          }
+          socket.removeEventListener("open", handleOpen);
+          socket.removeEventListener("error", handleError);
+          if (this.cancelConnectAttempt === cancel) {
+            this.cancelConnectAttempt = undefined;
+          }
         };
 
-        ws.addEventListener("open", handleOpen, { once: true });
-        ws.addEventListener("error", handleError, { once: true });
+        const settle = (callback: () => void) => {
+          if (settled) {
+            return;
+          }
+          settled = true;
+          cleanup();
+          callback();
+        };
+
+        const handleOpen = () => {
+          if (!this.isCurrentWebSocket(socket, generation)) {
+            settle(() => reject(new Error("WebSocket 连接已被替换")));
+            return;
+          }
+          settle(resolve);
+        };
+        const handleError = () => {
+          settle(() => reject(new Error("WebSocket 连接失败")));
+        };
+        const cancel = (error: Error) => {
+          settle(() => reject(error));
+        };
+
+        this.cancelConnectAttempt = cancel;
+        timeout = setTimeout(() => cancel(new Error("WebSocket 连接超时")), 10000);
+        socket.addEventListener("open", handleOpen, { once: true });
+        socket.addEventListener("error", handleError, { once: true });
       });
     } catch (error) {
-      this.setConnectionState(RPC2ConnectionState.ERROR);
-      this.eventListeners.onError?.(error as Error);
+      // review-2026-08-16 P2-18: a timed-out or failed socket must be retired
+      // before another connection can start. Stale events are ignored by the
+      // identity + generation guards installed below.
+      const isCurrentAttempt =
+        this.connectionGeneration === generation &&
+        (ws === null || this.ws === ws);
+      if (isCurrentAttempt) {
+        if (ws) {
+          this.retireWebSocket(ws, generation);
+        }
+        this.setConnectionState(RPC2ConnectionState.ERROR);
+        this.eventListeners.onError?.(error as Error);
+      }
       throw error;
     }
   }
@@ -286,10 +322,10 @@ export class RPC2Client {
     }
 
     this.stopHeartbeat();
+    this.cancelConnectAttempt?.(new Error("连接已断开"));
 
     if (this.ws) {
-      this.ws.close();
-      this.ws = null;
+      this.retireWebSocket(this.ws, this.connectionGeneration);
     }
 
     this.setConnectionState(RPC2ConnectionState.DISCONNECTED);
@@ -321,7 +357,7 @@ export class RPC2Client {
       const timeout = setTimeout(() => {
         this.pendingRequests.delete(request.id!);
         reject(new Error(`请求超时: ${method}`));
-      }, options.timeout || this.options.requestTimeout);
+      }, this.getRequestTimeout(options.timeout));
 
       this.pendingRequests.set(request.id!, {
         resolve: resolve as (value: unknown) => void,
@@ -345,18 +381,12 @@ export class RPC2Client {
       id: options.notification ? undefined : this.generateRequestId(),
     };
 
-    const response = await fetch(this.baseUrl, {
+    const response = await requestRaw(this.baseUrl, {
+      method: "POST",
+      headers: this.options.headers,
       body: JSON.stringify(request),
-      signal: options.timeout ? AbortSignal.timeout(options.timeout) : undefined,
-      ...withRequestDefaults({
-        method: "POST",
-        headers: this.options.headers,
-      }),
+      signal: AbortSignal.timeout(this.getRequestTimeout(options.timeout)),
     });
-
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-    }
 
     if (options.notification) {
       return undefined as TResult;
@@ -365,7 +395,7 @@ export class RPC2Client {
     const jsonResponse = parseJSONRPCResponse<TResult>(await response.json());
 
     if ("error" in jsonResponse) {
-      throw new Error(`RPC Error ${jsonResponse.error.code}: ${jsonResponse.error.message}`);
+      throw new RPC2BusinessError(jsonResponse.error.code, jsonResponse.error.message);
     }
 
     return jsonResponse.result;
@@ -377,6 +407,7 @@ export class RPC2Client {
       params?: unknown;
       notification?: boolean;
     }>,
+    options: Pick<RPC2CallOptions, "timeout"> = {},
   ) {
     const batchRequest: JSONRPC2BatchRequest = requests.map((request) => ({
       jsonrpc: "2.0",
@@ -385,23 +416,18 @@ export class RPC2Client {
       id: request.notification ? undefined : this.generateRequestId(),
     }));
 
-    const response = await fetch(this.baseUrl, {
+    const response = await requestRaw(this.baseUrl, {
+      method: "POST",
+      headers: this.options.headers,
       body: JSON.stringify(batchRequest),
-      ...withRequestDefaults({
-        method: "POST",
-        headers: this.options.headers,
-      }),
+      signal: AbortSignal.timeout(this.getRequestTimeout(options.timeout)),
     });
-
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-    }
 
     const jsonResponse = parseJSONRPCBatchResponse(await response.json());
 
     return jsonResponse.map((result) => {
       if ("error" in result) {
-        throw new Error(`RPC Error ${result.error.code}: ${result.error.message}`);
+        throw new RPC2BusinessError(result.error.code, result.error.message);
       }
 
       return result.result;
@@ -415,7 +441,8 @@ export class RPC2Client {
   ): Promise<TResult> {
     if (
       this.options.autoConnect &&
-      this.connectionState === RPC2ConnectionState.DISCONNECTED
+      (this.connectionState === RPC2ConnectionState.DISCONNECTED ||
+        this.connectionState === RPC2ConnectionState.ERROR)
     ) {
       this.autoConnect();
     }
@@ -439,7 +466,10 @@ export class RPC2Client {
   }
 
   private autoConnect() {
-    if (this.connectionState !== RPC2ConnectionState.DISCONNECTED) {
+    if (
+      this.connectionState !== RPC2ConnectionState.DISCONNECTED &&
+      this.connectionState !== RPC2ConnectionState.ERROR
+    ) {
       return;
     }
 
@@ -453,19 +483,21 @@ export class RPC2Client {
     return `${protocol}//${window.location.host}${this.baseUrl}`;
   }
 
-  private setupWebSocketHandlers() {
-    if (!this.ws) {
-      return;
-    }
-
-    this.ws.onopen = () => {
+  private setupWebSocketHandlers(ws: WebSocket, generation: number) {
+    ws.onopen = () => {
+      if (!this.isCurrentWebSocket(ws, generation)) {
+        return;
+      }
       this.setConnectionState(RPC2ConnectionState.CONNECTED);
       this.reconnectAttempts = 0;
       this.startHeartbeat();
       this.eventListeners.onConnect?.();
     };
 
-    this.ws.onmessage = (event) => {
+    ws.onmessage = (event) => {
+      if (!this.isCurrentWebSocket(ws, generation)) {
+        return;
+      }
       try {
         const parsed: unknown = JSON.parse(event.data);
         // 服务端推送的 notification（{jsonrpc:"2.0", method:"...", params:{...}}，无 id）
@@ -483,9 +515,14 @@ export class RPC2Client {
       }
     };
 
-    this.ws.onclose = (event) => {
+    ws.onclose = (event) => {
+      if (!this.isCurrentWebSocket(ws, generation)) {
+        return;
+      }
       const message = buildDisconnectMessage(event.code, event.reason);
       const retrySuppressed = shouldSuppressReconnectForCloseCode(event.code);
+      this.cancelConnectAttempt?.(new Error(message));
+      this.releaseWebSocket(ws, generation);
       this.setConnectionState(RPC2ConnectionState.DISCONNECTED);
       this.stopHeartbeat();
       this.clearPendingRequests(new Error(message));
@@ -512,9 +549,48 @@ export class RPC2Client {
       }
     };
 
-    this.ws.onerror = () => {
+    ws.onerror = () => {
+      if (!this.isCurrentWebSocket(ws, generation)) {
+        return;
+      }
+      // The connect() catch path reports initial connection failures once.
+      if (this.connectionState === RPC2ConnectionState.CONNECTING) {
+        return;
+      }
       this.eventListeners.onError?.(new Error("WebSocket 连接错误"));
     };
+  }
+
+  private isCurrentWebSocket(ws: WebSocket, generation: number) {
+    return this.ws === ws && this.connectionGeneration === generation;
+  }
+
+  private detachWebSocketHandlers(ws: WebSocket) {
+    ws.onopen = null;
+    ws.onmessage = null;
+    ws.onclose = null;
+    ws.onerror = null;
+  }
+
+  private releaseWebSocket(ws: WebSocket, generation: number) {
+    if (!this.isCurrentWebSocket(ws, generation)) {
+      return false;
+    }
+
+    this.ws = null;
+    this.connectionGeneration += 1;
+    this.detachWebSocketHandlers(ws);
+    return true;
+  }
+
+  private retireWebSocket(ws: WebSocket, generation: number) {
+    if (!this.releaseWebSocket(ws, generation)) {
+      return;
+    }
+
+    if (ws.readyState === WebSocket.CONNECTING || ws.readyState === WebSocket.OPEN) {
+      ws.close();
+    }
   }
 
   private handleMessage(data: JSONRPC2Response) {
@@ -559,6 +635,17 @@ export class RPC2Client {
   private generateRequestId() {
     this.requestId += 1;
     return this.requestId;
+  }
+
+  private getRequestTimeout(timeout?: number) {
+    const fallback =
+      Number.isFinite(this.options.requestTimeout) && this.options.requestTimeout > 0
+        ? this.options.requestTimeout
+        : 30000;
+    if (timeout === undefined) {
+      return fallback;
+    }
+    return Number.isFinite(timeout) && timeout > 0 ? timeout : fallback;
   }
 
   private clearPendingRequests(error: Error) {
@@ -607,6 +694,7 @@ export class RPC2Client {
     this.eventListeners.onReconnecting?.(this.reconnectAttempts);
 
     this.reconnectTimeout = setTimeout(() => {
+      this.reconnectTimeout = undefined;
       this.connect().catch((error) => {
         this.eventListeners.onError?.(error as Error);
       });

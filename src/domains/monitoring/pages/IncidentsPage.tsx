@@ -11,6 +11,7 @@ import { EmptyState } from "@/shared/ui/EmptyState";
 import { LoadingView } from "@/shared/ui/LoadingView";
 import { ResponsiveDialog } from "@/shared/ui/ResponsiveDialog";
 import { subscribeIncidentChanged } from "@/shared/utils/dashboardEvents";
+import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
 
 type Filter = IncidentStatus | "all";
 
@@ -34,6 +35,8 @@ export function IncidentsPage() {
   const [muteTarget, setMuteTarget] = useState<Incident | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const { run: runListRequest, cancel: cancelListRequest } = useLatestRequest();
+  const { run: runDetailRequest, cancel: cancelDetailRequest } = useLatestRequest();
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 60_000);
@@ -43,22 +46,46 @@ export function IncidentsPage() {
   const reload = useCallback(async () => {
     setLoading(true);
     setError(null);
-    try {
-      const [nextIncidents, summary] = await Promise.all([fetchIncidents(filter), fetchIncidentSummary()]);
+    const outcome = await runListRequest((signal) => Promise.all([
+      fetchIncidents(filter, signal),
+      fetchIncidentSummary(signal),
+    ]));
+    if (outcome.status === "success") {
+      const [nextIncidents, summary] = outcome.data;
       setIncidents(nextIncidents);
       setSummaryOpen(summary.open);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("incidents.loadError"));
-    } finally {
+    } else if (outcome.status === "error" || outcome.status === "timeout") {
+      setError(outcome.error instanceof Error ? outcome.error.message : t("incidents.loadError"));
+    }
+    if (outcome.status !== "cancelled") {
       setLoading(false);
     }
-  }, [filter, t]);
+  }, [filter, runListRequest, t]);
+
+  const openIncident = useCallback(async (id: number) => {
+    setError(null);
+    const outcome = await runDetailRequest((signal) => fetchIncident(id, signal));
+    if (outcome.status === "success") {
+      setSelected(outcome.data);
+    } else if (outcome.status === "error" || outcome.status === "timeout") {
+      setError(outcome.error instanceof Error ? outcome.error.message : t("incidents.loadError"));
+    }
+  }, [runDetailRequest, t]);
+
+  const closeIncident = useCallback(() => {
+    cancelDetailRequest();
+    setSelected(null);
+  }, [cancelDetailRequest]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void reload(), 0);
     const unsubscribe = subscribeIncidentChanged(() => void reload());
-    return () => { window.clearTimeout(timer); unsubscribe(); };
-  }, [reload]);
+    return () => {
+      window.clearTimeout(timer);
+      unsubscribe();
+      cancelListRequest();
+    };
+  }, [cancelListRequest, reload]);
 
   async function changeStatus(id: number, action: "acknowledge" | "mute" | "unmute", until?: string) {
     setBusyID(id);
@@ -67,7 +94,7 @@ export function IncidentsPage() {
       await updateIncidentStatus(id, action, until);
       setMuteTarget(null);
       await reload();
-      if (selected?.incident.id === id) setSelected(await fetchIncident(id));
+      if (selected?.incident.id === id) await openIncident(id);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("incidents.updateError"));
     } finally {
@@ -111,7 +138,7 @@ export function IncidentsPage() {
           return (
             <Card key={incident.id} className="border-border/60 bg-card/70 shadow-sm">
               <CardContent className="grid gap-4 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
-                <button type="button" className="min-w-0 text-left" onClick={() => void fetchIncident(incident.id).then(setSelected).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : t("incidents.loadError")))}>
+                <button type="button" className="min-w-0 text-left" onClick={() => void openIncident(incident.id)}>
                   <div className="flex flex-wrap items-center gap-2">
                     {active ? <CircleAlert className="h-5 w-5 text-destructive" /> : <CheckCircle2 className="h-5 w-5 text-emerald-500" />}
                     <h2 className="break-words text-base font-semibold text-foreground">{incident.title}</h2>
@@ -131,7 +158,7 @@ export function IncidentsPage() {
                   <div className="flex flex-wrap gap-2 lg:justify-end">
                     {!incident.acknowledged_at ? <Button type="button" variant="outline" size="sm" disabled={busyID === incident.id} onClick={() => void changeStatus(incident.id, "acknowledge")}><Check />{t("incidents.acknowledge")}</Button> : null}
                     {muted ? <Button type="button" variant="outline" size="sm" disabled={busyID === incident.id} onClick={() => void changeStatus(incident.id, "unmute")}><Volume2 />{t("incidents.unmute")}</Button> : <Button type="button" variant="outline" size="sm" disabled={busyID === incident.id} onClick={() => setMuteTarget(incident)}><BellOff />{t("incidents.mute")}</Button>}
-                    <Button type="button" variant="ghost" size="icon" title={t("incidents.details")} aria-label={t("incidents.details")} onClick={() => void fetchIncident(incident.id).then(setSelected)}><Eye /></Button>
+                    <Button type="button" variant="ghost" size="icon" title={t("incidents.details")} aria-label={t("incidents.details")} onClick={() => void openIncident(incident.id)}><Eye /></Button>
                   </div>
                 ) : null}
               </CardContent>
@@ -141,8 +168,8 @@ export function IncidentsPage() {
         {incidents.length === 0 ? <EmptyState>{t("incidents.empty")}</EmptyState> : null}
       </div>
 
-      <ResponsiveDialog open={!!selected} onClose={() => setSelected(null)} aria-label={t("incidents.details")} className="sm:max-w-2xl">
-        {selected ? <IncidentDetailPanel detail={selected} lang={lang} t={t} onClose={() => setSelected(null)} /> : null}
+      <ResponsiveDialog open={!!selected} onClose={closeIncident} aria-label={t("incidents.details")} className="sm:max-w-2xl">
+        {selected ? <IncidentDetailPanel detail={selected} lang={lang} t={t} onClose={closeIncident} /> : null}
       </ResponsiveDialog>
 
       <ResponsiveDialog open={!!muteTarget} onClose={() => setMuteTarget(null)} aria-label={t("incidents.mute")} className="sm:max-w-md">

@@ -254,7 +254,7 @@ export function AdminExecPage() {
               <Button
                 type="button"
                 className="w-full sm:w-auto"
-                disabled={running || !settings.allow_remote_exec || !selectedNodes.length || !selectedAction}
+                disabled={running || polling || !settings.allow_remote_exec || !selectedNodes.length || !selectedAction}
                 onClick={() => void executeCommand({ action: selectedAction, selectedNodes, reason })}
               >
                 <Play className="h-4 w-4" />

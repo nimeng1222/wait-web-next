@@ -2,16 +2,17 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RPC2ConnectionState } from "@/shared/utils/rpc2";
-import { useHomeNodes } from "./useHomeNodes";
+import { isLiveSnapshotFresh, LIVE_SNAPSHOT_STALE_AFTER_MS, useHomeNodes } from "./useHomeNodes";
 
 const mocks = vi.hoisted(() => ({
   call: vi.fn(),
+  connectionState: "connected" as string,
 }));
 
 vi.mock("@/app/providers/RpcProvider", () => ({
   useRpc: () => ({
     call: mocks.call,
-    connectionState: RPC2ConnectionState.CONNECTED,
+    connectionState: mocks.connectionState,
   }),
 }));
 
@@ -37,6 +38,7 @@ function snapshot(uuid: string, cpu: number) {
 describe("useHomeNodes live snapshots", () => {
   beforeEach(() => {
     mocks.call.mockReset();
+    mocks.connectionState = RPC2ConnectionState.CONNECTED;
   });
 
   it("does not let a delayed node A response replace node B data", async () => {
@@ -75,5 +77,28 @@ describe("useHomeNodes live snapshots", () => {
     });
     expect(result.current.liveData.data["node-b"]?.cpu.usage).toBe(22);
     expect(result.current.liveData.data["node-a"]).toBeUndefined();
+  });
+
+  it("keeps a successful HTTP snapshot usable while WebSocket is disconnected", async () => {
+    mocks.connectionState = RPC2ConnectionState.DISCONNECTED;
+    mocks.call.mockImplementation((method: string) => {
+      if (method === "common:getNodes") return Promise.resolve({});
+      if (method === "common:getNodesLatestStatus") return Promise.resolve(snapshot("node-a", 42));
+      throw new Error(`Unexpected method: ${method}`);
+    });
+
+    const { result } = renderHook(() => useHomeNodes({ pollLiveData: false, pollNodes: false }));
+    await waitFor(() => expect(result.current.liveReady).toBe(true));
+    expect(result.current.liveFresh).toBe(true);
+    expect(result.current.liveData.online).toContain("node-a");
+  });
+});
+
+describe("live snapshot freshness", () => {
+  it("expires snapshots after the fallback tolerance", () => {
+    const receivedAt = 1_000;
+    expect(isLiveSnapshotFresh(receivedAt, receivedAt + LIVE_SNAPSHOT_STALE_AFTER_MS)).toBe(true);
+    expect(isLiveSnapshotFresh(receivedAt, receivedAt + LIVE_SNAPSHOT_STALE_AFTER_MS + 1)).toBe(false);
+    expect(isLiveSnapshotFresh(null, receivedAt)).toBe(false);
   });
 });

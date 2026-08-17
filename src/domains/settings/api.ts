@@ -62,6 +62,11 @@ export type ThemeImportPreview = {
   exists: boolean;
 };
 
+export type TemporaryShareToken = {
+  tempory_share_token: string;
+  tempory_share_token_expire_at: number;
+};
+
 export type OfflineNotificationRecord = {
   client: string;
   enable: boolean;
@@ -124,6 +129,14 @@ function parseSiteSettings(value: unknown): SiteSettings {
     login_notification: expectBoolean(record.login_notification, "Expected settings.login_notification"),
     traffic_limit_percentage: expectNumber(record.traffic_limit_percentage, "Expected settings.traffic_limit_percentage"),
     theme_settings: record.theme_settings,
+  };
+}
+
+function parseTemporaryShareToken(value: unknown): TemporaryShareToken {
+  const record = expectRecord(value, "Expected temporary share token object");
+  return {
+    tempory_share_token: expectString(record.tempory_share_token, "Expected temporary share token"),
+    tempory_share_token_expire_at: expectNumber(record.tempory_share_token_expire_at, "Expected temporary share token expiry"),
   };
 }
 
@@ -247,6 +260,22 @@ export async function updateSiteSettings(input: Partial<SiteSettings>) {
   await requestEnvelope<Record<string, unknown>>(
     "/api/admin/settings/",
     asJsonRequest(input, { method: "POST" }),
+  );
+}
+
+export async function generateTemporaryShareToken(expiresInSeconds: number) {
+  const response = await requestEnvelope<TemporaryShareToken>(
+    "/api/admin/settings/share-token",
+    asJsonRequest({ expires_in_seconds: expiresInSeconds }, { method: "POST" }),
+    parseTemporaryShareToken,
+  );
+  return response.data;
+}
+
+export async function revokeTemporaryShareToken() {
+  await requestEnvelope<Record<string, unknown>>(
+    "/api/admin/settings/share-token",
+    { method: "DELETE" },
   );
 }
 
