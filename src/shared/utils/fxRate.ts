@@ -5,11 +5,11 @@ export interface RateCachePayload {
   fetchedAt: number;
 }
 
-const FX_CACHE_KEY = "wait_fx_rates_cache_v1";
+const FX_CACHE_KEY = "wait_fx_rates_cache_v2";
 const FX_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 
 function hasRates(rates: RateMap | null | undefined): rates is RateMap {
-  return !!rates && Object.keys(rates).length > 0;
+  return !!rates && typeof rates === "object" && rates.CNY === 1 && Object.values(rates).every((rate) => Number.isFinite(rate) && rate > 0);
 }
 
 function readRateCache(): RateCachePayload | null {
@@ -40,10 +40,12 @@ function writeRateCache(payload: RateCachePayload) {
 }
 
 function isCacheFresh(fetchedAt: number) {
-  return Date.now() - fetchedAt < FX_CACHE_TTL_MS;
+  const age = Date.now() - fetchedAt;
+  return Number.isFinite(age) && age >= 0 && age < FX_CACHE_TTL_MS;
 }
 
 export function normalizeCurrency(currency: string): string {
+  currency = currency.trim().toUpperCase();
   const map: Record<string, string> = {
     $: "USD",
     "€": "EUR",
@@ -59,13 +61,13 @@ export function normalizeCurrency(currency: string): string {
 
 async function fetchRates(): Promise<RateMap> {
   const endpoints = [
-    "https://api.frankfurter.dev/v1/latest?from=EUR&to=CNY,USD,GBP,JPY,KRW,HKD,SGD,INR,CAD,AUD,THB,SEK,NOK,DKK,PLN,TWD",
-    "https://api.frankfurter.app/latest?from=EUR&to=CNY,USD,GBP,JPY,KRW,HKD,SGD,INR,CAD,AUD,THB,SEK,NOK,DKK,PLN,TWD",
+    "https://api.frankfurter.dev/v1/latest?from=EUR",
+    "https://api.frankfurter.app/latest?from=EUR",
   ];
 
   for (const endpoint of endpoints) {
     try {
-      const response = await fetch(endpoint);
+      const response = await fetch(endpoint, { signal: AbortSignal.timeout(5000) });
       if (!response.ok) continue;
       const data = await response.json();
       // 严格校验响应结构（review-2026-07-21 F1）：data.rates 可能为 undefined，
@@ -73,11 +75,13 @@ async function fetchRates(): Promise<RateMap> {
       if (!data || typeof data !== "object" || !data.rates || typeof data.rates !== "object") {
         continue;
       }
-      const cnyRate = typeof data.rates.CNY === "number" ? data.rates.CNY : 1;
-      const rates: RateMap = { CNY: cnyRate };
+      // review-2026-09-20 R09: EUR is the base, absent from the returned rate map.
+      const cnyRate = data.rates.CNY;
+      if (typeof cnyRate !== "number" || !Number.isFinite(cnyRate) || cnyRate <= 0) continue;
+      const rates: RateMap = { CNY: 1, EUR: cnyRate };
 
       for (const [code, value] of Object.entries<number>(data.rates)) {
-        if (code !== "CNY" && typeof value === "number") {
+        if (code !== "CNY" && typeof value === "number" && Number.isFinite(value) && value > 0) {
           rates[code] = cnyRate / value;
         }
       }
@@ -113,7 +117,7 @@ export async function getRatesWithCache(): Promise<RateCachePayload | null> {
       return payload;
     }
 
-    return cache ?? null;
+    return null; // Expired rates must not silently masquerade as current rates.
   })();
 
   try {
@@ -123,9 +127,11 @@ export async function getRatesWithCache(): Promise<RateCachePayload | null> {
   }
 }
 
-export function toCNY(amount: number, currency: string, rates: RateMap): number {
+export function toCNY(amount: number, currency: string, rates: RateMap): number | null {
   const code = normalizeCurrency(currency);
+  if (!Number.isFinite(amount)) return null;
   if (code === "CNY") return amount;
-  if (!rates[code]) return amount;
-  return amount * rates[code];
+  if (!Number.isFinite(rates[code]) || rates[code] <= 0) return null;
+  const converted = amount * rates[code];
+  return Number.isFinite(converted) ? converted : null;
 }

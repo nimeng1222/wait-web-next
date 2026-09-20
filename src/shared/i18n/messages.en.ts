@@ -1348,6 +1348,7 @@ const messages: Record<string, string> = {
   "renewalAlerts.thNextRenewal": "Next Renewal",
   "renewalAlerts.thStatus": "Status",
   "renewalAlerts.title": "Billing & Alerts",
+  "renewalAlerts.ratesUnavailable": "Exchange rates are unavailable. Unconverted amounts are shown as --; original prices remain available.",
   "renewalAlerts.noData": "No data",
   "renewalAlerts.loginRequired": "Log in to view details",
   "renewalAlerts.expiredLabel": "Expired",

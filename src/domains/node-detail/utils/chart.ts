@@ -23,20 +23,22 @@ export function pointTolerance(points: ChartPoint[]) {
 }
 
 export function nearestPoint(points: ChartPoint[], time: number, maxDistance = pointTolerance(points)): ChartPoint | undefined {
-  let nearest: ChartPoint | undefined;
-  let distance = Number.POSITIVE_INFINITY;
-  for (const point of points) {
-    const nextDistance = Math.abs(point.time - time);
-    if (nextDistance < distance) {
-      nearest = point;
-      distance = nextDistance;
-    }
+  // Points are sorted once when the dataset changes. Binary search keeps hover O(log n).
+  let low = 0;
+  let high = points.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (points[mid].time < time) low = mid + 1;
+    else high = mid;
   }
-  return nearest && distance <= maxDistance ? nearest : undefined;
+  const before = points[low - 1];
+  const after = points[low];
+  const nearest = !before ? after : !after ? before : time - before.time <= after.time - time ? before : after;
+  return nearest && Math.abs(nearest.time - time) <= maxDistance ? nearest : undefined;
 }
 
 export function nearestSeriesTime(series: Array<{ points: ChartPoint[] }>, time: number): number | null {
-  const allPoints = series.flatMap((item) => item.points);
+  const allPoints = series.flatMap((item) => item.points).sort((a, b) => a.time - b.time);
   const nearest = nearestPoint(allPoints, time);
   return nearest?.time ?? null;
 }

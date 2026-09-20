@@ -75,7 +75,8 @@ function formatCurrencyValue(value: number, currency: string): string {
   return `${currency}${rounded.replace(/\.0$/, "")}`;
 }
 
-function formatCNYValue(value: number): string {
+function formatCNYValue(value: number | null): string {
+  if (value === null) return "--";
   if (!Number.isFinite(value) || value <= 0) return "--";
   const rounded = value < 100 ? value.toFixed(2) : value.toFixed(1);
   return `¥${rounded.replace(/\.0$/, "")}`;

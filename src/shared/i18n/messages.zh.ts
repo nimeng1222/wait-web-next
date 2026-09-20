@@ -1348,6 +1348,7 @@ const messages: Record<string, string> = {
   "renewalAlerts.thNextRenewal": "下次续费",
   "renewalAlerts.thStatus": "状态",
   "renewalAlerts.title": "账单与提醒",
+  "renewalAlerts.ratesUnavailable": "汇率暂不可用，未换算金额显示为 --，请参考原币种价格。",
   "renewalAlerts.noData": "暂无数据",
   "renewalAlerts.loginRequired": "登录后查看明细",
   "renewalAlerts.expiredLabel": "已过期",

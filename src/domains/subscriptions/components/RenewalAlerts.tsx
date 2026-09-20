@@ -102,7 +102,8 @@ function mergeCurrencyStats(...groups: CurrencyStat[][]): CurrencyStat[] {
   return Array.from(merged.values());
 }
 
-function formatCNY(value: number, digits = 0): string {
+function formatCNY(value: number | null, digits = 0): string {
+  if (value === null) return "--";
   return new Intl.NumberFormat("zh-CN", {
     minimumFractionDigits: 0,
     maximumFractionDigits: digits,
@@ -312,7 +313,10 @@ export const RenewalAlerts = memo(function RenewalAlerts({ nodes }: RenewalAlert
   }, [nodeCostItems, subscriptionCurrencyStats]);
 
   const totalMonthlyCNY = useMemo(() => {
-    return mergedCurrencyStats.reduce((sum, stat) => sum + toCNY(stat.monthly_cost, stat.currency, rates), 0);
+    return mergedCurrencyStats.reduce<number | null>((sum, stat) => {
+      const amount = toCNY(stat.monthly_cost, stat.currency, rates);
+      return sum === null || amount === null ? null : sum + amount;
+    }, 0);
   }, [mergedCurrencyStats, rates]);
 
   const costItems = useMemo(() => {
@@ -325,10 +329,11 @@ export const RenewalAlerts = memo(function RenewalAlerts({ nodes }: RenewalAlert
 
   const hasCostSummary = mergedCurrencyStats.length > 0 || costItems.length > 0;
   const hasAnyContent = expiredCount > 0 || expiringCount > 0 || hasCostSummary;
-  const summaryValue = hasCostSummary ? `¥${formatCNY(totalMonthlyCNY)}` : "--";
+  const summaryValue = hasCostSummary && totalMonthlyCNY !== null ? `¥${formatCNY(totalMonthlyCNY)}` : "--";
 
   return (
     <div className="grid gap-3">
+      {hasCostSummary && totalMonthlyCNY === null ? <p className="text-xs text-muted-foreground">{t("renewalAlerts.ratesUnavailable")}</p> : null}
       <div className="flex items-center justify-between">
         <span className="text-sm font-semibold tracking-tight text-foreground">{copy.title}</span>
         {!hasAnyContent ? <span className="text-xs text-muted-foreground">{copy.noData}</span> : null}

@@ -12,7 +12,7 @@ import { LoadingView } from "@/shared/ui/LoadingView";
 import { formatBytes, formatUptime } from "@/shared/utils/format";
 import { useLang } from "@/shared/i18n/LangProvider";
 import { deferEffectTask } from "@/shared/utils/deferredEffect";
-import { getNodeStatus, nearestPoint, nearestSeriesTime, pointTolerance, type ChartPoint, type NodeStatus } from "../utils/chart";
+import { getNodeStatus, nearestPoint, pointTolerance, type ChartPoint, type NodeStatus } from "../utils/chart";
 
 type HistoryHours = 1 | 6 | 24;
 
@@ -358,7 +358,10 @@ function ChartPanel({
   // visibleSeries 必须用 useMemo（review-P1 #30）：原实现 series.filter(...) 在函数体内联，
   // 每次 render 都是新数组引用，导致下游 meta/yTicks/timeTicks 的 useMemo 永远 miss，
   // 实时推送时整个 ChartPanel 每帧都重算所有 SVG path 字符串。
-  const visibleSeries = useMemo(() => series.filter((item) => item.points.length > 0), [series]);
+  const visibleSeries = useMemo(() => series.filter((item) => item.points.length > 0).map((item) => ({ ...item, points: [...item.points].sort((a, b) => a.time - b.time) })), [series]);
+  // review-2026-09-20 performance: prepare once per dataset, not per pointer event.
+  const hoverTimeline = useMemo(() => visibleSeries.flatMap((item) => item.points).sort((a, b) => a.time - b.time), [visibleSeries]);
+  const hoverTolerance = useMemo(() => pointTolerance(hoverTimeline), [hoverTimeline]);
 
   const meta = useMemo(() => {
     const allPoints = visibleSeries.flatMap((item) => item.points);
@@ -412,17 +415,17 @@ function ChartPanel({
     const viewBoxX = ((clientX - rect.left) / rect.width) * plot.width;
     const time = timeForX(viewBoxX);
     if (time === null) return null;
-    return nearestSeriesTime(visibleSeries, time);
+    return nearestPoint(hoverTimeline, time, hoverTolerance)?.time ?? null;
   };
   const selectedTime = lockedTime ?? hoverTime;
   const tooltip = useMemo(() => {
     if (selectedTime === null || !meta) return null;
-    const maxDistance = pointTolerance(visibleSeries.flatMap((item) => item.points));
+    const maxDistance = hoverTolerance;
     return {
       time: selectedTime,
       points: visibleSeries.map((item) => ({ ...item, point: nearestPoint(item.points, selectedTime, maxDistance) })),
     };
-  }, [meta, selectedTime, visibleSeries]);
+  }, [meta, selectedTime, visibleSeries, hoverTolerance]);
 
   useEffect(() => {
     if (lockedTime === null) return undefined;

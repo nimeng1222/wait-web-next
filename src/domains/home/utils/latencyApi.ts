@@ -9,6 +9,7 @@ import type { PingRecord, PingResponse, PingTaskSummary } from "./latencyChart";
 
 const CACHE_TTL_MS = 45_000;
 const MAX_BATCH_SIZE = 50;
+const MAX_CACHE_ENTRIES = 500;
 
 type CacheEntry = {
   expiresAt: number;
@@ -84,10 +85,18 @@ async function flushQueue() {
       {},
       validatePingBatchResponse,
     );
-    const expiresAt = Date.now() + CACHE_TTL_MS;
+    const now = Date.now();
+    for (const [key, entry] of cache) if (entry.expiresAt <= now) cache.delete(key);
+    const expiresAt = now + CACHE_TTL_MS;
     for (const [uuid, waiters] of batch) {
       const response = payload.data[uuid] ?? { records: [], tasks: [] };
+      cache.delete(uuid);
       cache.set(uuid, { expiresAt, response });
+      while (cache.size > MAX_CACHE_ENTRIES) {
+        const oldest = cache.keys().next().value;
+        if (oldest === undefined) break;
+        cache.delete(oldest);
+      }
       for (const waiter of waiters) waiter.resolve(response);
     }
   } catch (cause) {
@@ -101,7 +110,11 @@ async function flushQueue() {
 
 function enqueueLatencyRequest(nodeUuid: string): Promise<PingResponse> {
   const cached = cache.get(nodeUuid);
-  if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.response);
+  if (cached && cached.expiresAt > Date.now()) {
+    cache.delete(nodeUuid); cache.set(nodeUuid, cached);
+    return Promise.resolve(cached.response);
+  }
+  cache.delete(nodeUuid);
 
   return new Promise((resolve, reject) => {
     const waiters = queue.get(nodeUuid) ?? [];
