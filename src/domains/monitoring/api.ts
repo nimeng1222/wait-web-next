@@ -10,7 +10,8 @@ import {
 import type {
   Incident, IncidentStatus, MaintenanceWindow, MaintenanceWindowInput, OpenAICheck, OpenAIModelStatus,
   OpenAIModelStatusView, OpenAIRelay, OpenAIRelayInput, OpenAIResult, OpenAIStatusResponse,
-  SyntheticCheck, SyntheticCheckInput, IncidentDetail, IncidentEvent, IncidentSummary,
+  SyntheticCheck, SyntheticCheckInput, SyntheticCheckStatus, SyntheticResult,
+  IncidentDetail, IncidentEvent, IncidentSummary,
 } from "./types";
 
 function nullableString(value: unknown) {
@@ -36,6 +37,17 @@ function stringArray(value: unknown) {
 
 const acceptResponse = (value: unknown) => value;
 
+const syntheticCheckStatuses = ["healthy", "service_error", "cert_expiring"] as const;
+
+// Unknown statuses degrade to "" instead of throwing: the backend may add statuses
+// (slow, timeout, ...) that this bundle does not know yet, and a strict parse would
+// blank the whole monitoring page. Display falls back to last_success.
+function parseCheckStatus(value: unknown): SyntheticCheckStatus {
+  if (value === null || value === undefined) return "";
+  const status = expectString(value);
+  return (syntheticCheckStatuses as readonly string[]).includes(status) ? (status as SyntheticCheckStatus) : "";
+}
+
 function parseCheck(value: unknown): SyntheticCheck {
   const row = expectRecord(value);
   const type = expectString(row.type);
@@ -55,9 +67,20 @@ function parseCheck(value: unknown): SyntheticCheck {
     recovery_notification_enabled: optionalBoolean(row.recovery_notification_enabled, true),
     enabled: expectBoolean(row.enabled),
     consecutive_failures: expectNumber(row.consecutive_failures), consecutive_successes: expectNumber(row.consecutive_successes),
-    last_success: expectBoolean(row.last_success), last_latency_ms: expectNumber(row.last_latency_ms),
+    last_success: expectBoolean(row.last_success), last_status: parseCheckStatus(row.last_status),
+    last_latency_ms: expectNumber(row.last_latency_ms),
     last_message: expectString(row.last_message), last_checked_at: nullableString(row.last_checked_at),
     last_notified_at: nullableString(row.last_notified_at),
+  };
+}
+
+function parseSyntheticResult(value: unknown): SyntheticResult {
+  const row = expectRecord(value);
+  return {
+    id: expectNumber(row.id), check_id: expectNumber(row.check_id), checked_at: expectString(row.checked_at),
+    success: expectBoolean(row.success), status: parseCheckStatus(row.status), latency_ms: expectNumber(row.latency_ms),
+    http_status: optionalNumber(row.http_status), message: expectString(row.message),
+    certificate_ends: nullableString(row.certificate_ends),
   };
 }
 
@@ -198,6 +221,15 @@ export async function deleteCheck(id: number) {
 
 export async function runCheck(id: number) {
   await requestEnvelope("/api/admin/monitoring/checks/" + id + "/run", asJsonRequest({}, { method: "POST" }), acceptResponse);
+}
+
+export async function fetchCheckResults(id: number, limit: number, signal?: AbortSignal) {
+  const response = await requestEnvelope(
+    `/api/admin/monitoring/checks/${id}/results?limit=${limit}`,
+    { signal },
+    (value) => expectArray(value).map(parseSyntheticResult),
+  );
+  return response.data;
 }
 
 export async function fetchIncidents(status: IncidentStatus | "all", signal?: AbortSignal) {

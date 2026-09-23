@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { BrainCircuit, CalendarClock, Pencil, Play, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import {
-  createCheck, createMaintenanceWindow, deleteCheck, deleteMaintenanceWindow, fetchChecks,
+  createCheck, createMaintenanceWindow, deleteCheck, deleteMaintenanceWindow, fetchCheckResults, fetchChecks,
   fetchMaintenanceWindows, fetchOpenAIRelays, runCheck, updateCheck, updateMaintenanceWindow,
 } from "../api";
-import type { MaintenanceWindow, MaintenanceWindowInput, OpenAIRelay, SyntheticCheck, SyntheticCheckInput } from "../types";
+import type { MaintenanceWindow, MaintenanceWindowInput, OpenAIRelay, SyntheticCheck, SyntheticCheckInput, SyntheticResult } from "../types";
 import { useLang } from "@/shared/i18n/LangProvider";
 import { AlertBanner } from "@/shared/ui/AlertBanner";
 import { Badge } from "@/shared/ui/Badge";
@@ -15,6 +15,11 @@ import { LoadingView } from "@/shared/ui/LoadingView";
 import { ResponsiveDialog } from "@/shared/ui/ResponsiveDialog";
 import { useNodeDirectory } from "@/domains/home/hooks/useHomeNodes";
 import { OpenAIModelMonitoring } from "../components/OpenAIModelMonitoring";
+import { CertificateBadge } from "../components/CertificateBadge";
+import {
+  certificateState, checkMayExposeCertificate, checkStatusBadgeClass, checkStatusBadgeVariant,
+  checkStatusLabelKey, checkStatusTone,
+} from "../components/certificateStatus";
 
 const fieldClass = "h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
@@ -47,12 +52,28 @@ function buildOpenAITargets(relays: OpenAIRelay[]) {
   return relays.flatMap((relay) => relay.checks.map((check) => ({ id: check.id, name: `${relay.name} / ${check.model}` })));
 }
 
+// Only checks whose probe can observe a certificate are queried, and each lookup is
+// isolated: certificate display is supplementary, so a failed read must not hide the
+// check list or the rest of the page.
+async function loadCertificates(checks: SyntheticCheck[]): Promise<Map<number, SyntheticResult | null>> {
+  const entries = await Promise.all(checks.filter(checkMayExposeCertificate).map(async (check) => {
+    try {
+      const results = await fetchCheckResults(check.id, 1);
+      return [check.id, results[0] ?? null] as const;
+    } catch {
+      return [check.id, null] as const;
+    }
+  }));
+  return new Map(entries);
+}
+
 export function MonitoringPage() {
   const { t, lang } = useLang();
   const { nodes } = useNodeDirectory();
   const [tab, setTab] = useState<"checks" | "openai" | "maintenance">("checks");
   const [checks, setChecks] = useState<SyntheticCheck[]>([]);
   const [windows, setWindows] = useState<MaintenanceWindow[]>([]);
+  const [certificates, setCertificates] = useState<Map<number, SyntheticResult | null>>(() => new Map());
   const [openAITargets, setOpenAITargets] = useState<Array<{ id: number; name: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [busyID, setBusyID] = useState<number | null>(null);
@@ -73,6 +94,7 @@ export function MonitoringPage() {
       setChecks(nextChecks);
       setWindows(nextWindows);
       setOpenAITargets(buildOpenAITargets(nextRelays));
+      setCertificates(await loadCertificates(nextChecks));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("monitoring.loadError"));
     } finally {
@@ -193,11 +215,14 @@ export function MonitoringPage() {
 
       {tab === "checks" ? (
         <div className="grid gap-3">
-          {checks.map((check) => (
+          {checks.map((check) => {
+            const tone = checkStatusTone(check);
+            const certificate = certificateState(certificates.get(check.id)?.certificate_ends ?? null, check.tls_warn_days, now);
+            return (
             <Card key={check.id} className="border-border/60 bg-card/70 shadow-sm">
               <CardContent className="grid gap-4 p-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2"><h2 className="font-semibold">{check.name}</h2><Badge variant="outline">{check.type.toUpperCase()}</Badge><Badge variant={!check.enabled ? "outline" : check.last_checked_at && !check.last_success ? "destructive" : "default"}>{!check.enabled ? t("monitoring.disabled") : !check.last_checked_at ? t("monitoring.pending") : check.last_success ? t("monitoring.healthy") : t("monitoring.failing")}</Badge><Badge variant="outline">{check.notification_enabled ? t("monitoring.notificationsEnabled") : t("monitoring.notificationsDisabled")}</Badge></div>
+                  <div className="flex flex-wrap items-center gap-2"><h2 className="font-semibold">{check.name}</h2><Badge variant="outline">{check.type.toUpperCase()}</Badge><Badge variant={checkStatusBadgeVariant(tone)} className={checkStatusBadgeClass(tone) || undefined}>{t(checkStatusLabelKey(tone))}</Badge><CertificateBadge state={certificate} /><Badge variant="outline">{check.notification_enabled ? t("monitoring.notificationsEnabled") : t("monitoring.notificationsDisabled")}</Badge></div>
                   <p className="mt-2 break-all text-sm text-muted-foreground">{check.target}</p>
                   <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
                     <span>{t("monitoring.interval")}: {check.interval_seconds}s</span><span>{t("monitoring.latency")}: {check.last_checked_at ? `${check.last_latency_ms}ms` : "-"}</span><span>{t("monitoring.failures")}: {check.consecutive_failures}/{check.failure_threshold}</span><span>{t("monitoring.lastCheck")}: {check.last_checked_at ? new Date(check.last_checked_at).toLocaleString(lang) : "-"}</span>
@@ -211,7 +236,8 @@ export function MonitoringPage() {
                 </div>
               </CardContent>
             </Card>
-          ))}
+            );
+          })}
           {checks.length === 0 ? <EmptyState>{t("monitoring.emptyChecks")}</EmptyState> : null}
         </div>
       ) : tab === "openai" ? (

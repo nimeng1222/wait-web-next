@@ -1,5 +1,9 @@
 export type CheckType = "http" | "tcp" | "dns" | "tls";
 export type IncidentStatus = "open" | "resolved";
+// "cert_expiring" is reported by the backend when a TLS handshake succeeded but the
+// leaf certificate is inside the check's tls_warn_days window. Unknown values are
+// normalized to "" so a newer backend cannot break an older bundle.
+export type SyntheticCheckStatus = "healthy" | "service_error" | "cert_expiring" | "";
 export type OpenAIModelStatus =
   | "healthy"
   | "slow"
@@ -34,6 +38,7 @@ export interface SyntheticCheck {
   consecutive_failures: number;
   consecutive_successes: number;
   last_success: boolean;
+  last_status: SyntheticCheckStatus;
   last_latency_ms: number;
   last_message: string;
   last_checked_at: string | null;
@@ -41,9 +46,23 @@ export interface SyntheticCheck {
 }
 
 export type SyntheticCheckInput = Omit<SyntheticCheck,
-  "id" | "consecutive_failures" | "consecutive_successes" | "last_success" |
+  "id" | "consecutive_failures" | "consecutive_successes" | "last_success" | "last_status" |
   "last_latency_ms" | "last_message" | "last_checked_at" | "last_notified_at"
 >;
+
+// certificate_ends is null for probes that cannot observe a certificate (plain
+// HTTP, TCP, DNS) and for result rows written before certificate collection.
+export interface SyntheticResult {
+  id: number;
+  check_id: number;
+  checked_at: string;
+  success: boolean;
+  status: SyntheticCheckStatus;
+  latency_ms: number;
+  http_status: number;
+  message: string;
+  certificate_ends: string | null;
+}
 
 export interface Incident {
   id: number;
