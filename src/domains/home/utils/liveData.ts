@@ -43,6 +43,9 @@ export function mapLiveRecord(record: Record<string, unknown>): LiveDataRecord {
     process: Number(record.process ?? 0),
     message: String(record.message ?? ""),
     updated_at: String(record.time ?? ""),
+    // Host temperature: value is optional and must stay distinguishable from 0°C.
+    temp: typeof record.temp === "number" ? record.temp : undefined,
+    temp_status: typeof record.temp_status === "string" ? record.temp_status : undefined,
   };
 }
 
@@ -74,10 +77,35 @@ function gpuEqual(prevGpu: GpuInfo | undefined, nextGpu: GpuInfo | undefined): b
 }
 
 /**
+ * Format a host-temperature sample for display. Missing/unsupported/unavailable
+ * and read errors are distinguishable from a valid 0°C reading.
+ */
+export function formatHostTemp(
+  temp: number | undefined,
+  status: string | undefined,
+  labels: { missing: string; unsupported: string; unavailable: string; error: string },
+): string {
+  const s = (status || "missing").toLowerCase();
+  if (s !== "ok" || typeof temp !== "number" || !Number.isFinite(temp)) {
+    switch (s) {
+      case "unsupported":
+        return labels.unsupported;
+      case "unavailable":
+        return labels.unavailable;
+      case "error":
+        return labels.error;
+      default:
+        return labels.missing;
+    }
+  }
+  return `${temp.toFixed(1)}°C`;
+}
+
+/**
  * LiveDataRecord 全字段相等判断（structural sharing 与 HomeNodeCard memo 共用）。
  * 字段必须覆盖完整：cpu.usage、ram.used、swap.used、load1/5/15、disk.used、
  * network.up/down/totalUp/totalDown/cycleUp/cycleDown、connections.tcp/udp、
- * gpu、uptime、process、message、updated_at。
+ * gpu、temp、temp_status、uptime、process、message、updated_at。
  */
 export function liveRecordsEqual(
   prevLive: LiveDataRecord | undefined,
@@ -107,6 +135,8 @@ export function liveRecordsEqual(
     prevLive.connections.tcp === nextLive.connections.tcp &&
     prevLive.connections.udp === nextLive.connections.udp &&
     gpuEqual(prevLive.gpu, nextLive.gpu) &&
+    (prevLive.temp ?? null) === (nextLive.temp ?? null) &&
+    (prevLive.temp_status ?? "") === (nextLive.temp_status ?? "") &&
     prevLive.uptime === nextLive.uptime &&
     prevLive.process === nextLive.process &&
     prevLive.message === nextLive.message &&

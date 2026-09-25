@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { liveRecordsEqual, mapLiveRecord, mergeLiveData } from "./liveData";
+import { formatHostTemp, liveRecordsEqual, mapLiveRecord, mergeLiveData } from "./liveData";
 import type { LiveData } from "../types";
 
 function makeRawRecord(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -106,5 +106,42 @@ describe("mergeLiveData (structural sharing)", () => {
     expect(second).not.toBe(first);
     expect(second.data["uuid-2"]).toBeUndefined();
     expect(second.data["uuid-1"]).toBe(first.data["uuid-1"]);
+  });
+});
+
+describe("host temperature mapping and formatting", () => {
+  it("keeps valid 0°C distinct from missing", () => {
+    const zero = mapLiveRecord(makeRawRecord({ temp: 0, temp_status: "ok" }));
+    expect(zero.temp).toBe(0);
+    expect(zero.temp_status).toBe("ok");
+    const missing = mapLiveRecord(makeRawRecord({}));
+    expect(missing.temp).toBeUndefined();
+  });
+
+  it("detects temperature changes in equality checks", () => {
+    const a = mapLiveRecord(makeRawRecord({ temp: 40, temp_status: "ok" }));
+    const b = mapLiveRecord(makeRawRecord({ temp: 41, temp_status: "ok" }));
+    const c = mapLiveRecord(makeRawRecord({ temp: 40, temp_status: "ok" }));
+    const statusChanged = mapLiveRecord(makeRawRecord({ temp: 40, temp_status: "error" }));
+    expect(liveRecordsEqual(a, c)).toBe(true);
+    expect(liveRecordsEqual(a, b)).toBe(false);
+    expect(liveRecordsEqual(a, statusChanged)).toBe(false);
+  });
+
+  it("formats status labels and celsius values", () => {
+    const labels = {
+      missing: "—",
+      unsupported: "不支持",
+      unavailable: "不可用",
+      error: "读取失败",
+    };
+    expect(formatHostTemp(42.5, "ok", labels)).toBe("42.5°C");
+    expect(formatHostTemp(0, "ok", labels)).toBe("0.0°C");
+    expect(formatHostTemp(undefined, "missing", labels)).toBe("—");
+    expect(formatHostTemp(undefined, "unsupported", labels)).toBe("不支持");
+    expect(formatHostTemp(undefined, "unavailable", labels)).toBe("不可用");
+    expect(formatHostTemp(undefined, "error", labels)).toBe("读取失败");
+    // status=ok but no value must not invent 0°C
+    expect(formatHostTemp(undefined, "ok", labels)).toBe("—");
   });
 });

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { Activity, ArrowDown, ArrowLeft, ArrowUp, ChevronDown, Cpu, HardDrive, Network } from "lucide-react";
+import { Activity, ArrowDown, ArrowLeft, ArrowUp, ChevronDown, Cpu, HardDrive, Network, Thermometer } from "lucide-react";
 
 import { useRpc } from "@/app/providers/RpcProvider";
 import { useHomeNodes } from "@/domains/home/hooks/useHomeNodes";
@@ -10,9 +10,11 @@ import { Button } from "@/shared/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
 import { LoadingView } from "@/shared/ui/LoadingView";
 import { formatBytes, formatUptime } from "@/shared/utils/format";
+import { formatHostTemp } from "@/domains/home/utils/liveData";
 import { useLang } from "@/shared/i18n/LangProvider";
 import { deferEffectTask } from "@/shared/utils/deferredEffect";
-import { getNodeStatus, nearestPoint, pointTolerance, type ChartPoint, type NodeStatus } from "../utils/chart";
+import { buildLinePathWithGaps, getNodeStatus, nearestPoint, pointTolerance, makeYScaler, HOST_TEMP_Y_MIN, HOST_TEMP_Y_MAX, HOST_TEMP_UNIT, type ChartPoint, type ChartSeries, type NodeStatus } from "../utils/chart";
+import { buildTemperatureSeries, formatTempPointValue } from "../utils/tempChart";
 
 type HistoryHours = 1 | 6 | 24;
 
@@ -25,6 +27,8 @@ type HistoryRecord = {
   swap: number;
   swap_total: number;
   load: number;
+  temp?: number;
+  temp_status?: string;
   disk: number;
   disk_total: number;
   net_in: number;
@@ -40,11 +44,34 @@ type HistoryResponse = {
   records?: Record<string, HistoryRecord[]>;
 };
 
-type ChartSeries = {
-  name: string;
-  color: string;
-  points: ChartPoint[];
-};
+export function TempBadge({
+  value,
+  status,
+  labels,
+}: {
+  value: number | undefined;
+  status: string | undefined;
+  labels: { missing: string; unsupported: string; unavailable: string; error: string };
+}) {
+  if (status !== "ok" || typeof value !== "number" || !Number.isFinite(value)) {
+    return (
+      <div className="flex h-16 w-16 flex-col items-center justify-center rounded-full border border-border/60 text-center text-[10px] text-muted-foreground" data-testid="temp-status-label">
+        <Thermometer className="h-4 w-4" />
+        <span className="mt-1 max-w-[3.5rem] truncate">{formatHostTemp(value, status, labels)}</span>
+      </div>
+    );
+  }
+  // Show the reading itself in °C — never as a percentage fill.
+  return (
+    <div className="flex h-16 w-16 flex-col items-center justify-center rounded-full border border-rose-500/40 bg-rose-500/10" data-testid="temp-value-badge">
+      <Thermometer className="h-4 w-4 text-rose-500" />
+      <span className="mt-0.5 font-mono text-sm font-semibold text-rose-600 dark:text-rose-400" data-testid="temp-value-celsius">
+        {value.toFixed(1)}
+        {HOST_TEMP_UNIT}
+      </span>
+    </div>
+  );
+}
 
 function nodeStatusDotClass(status: NodeStatus) {
   if (status === "online") return "bg-emerald-500";
@@ -325,7 +352,7 @@ function DetailStat({ label, value }: { label: string; value: string }) {
   );
 }
 
-function ChartPanel({
+export function ChartPanel({
   title,
   description,
   series,
@@ -333,6 +360,7 @@ function ChartPanel({
   onHoursChange,
   ySuffix,
   fixedMax,
+  fixedMin,
   loading,
   emptyText,
   hoursLabels,
@@ -346,6 +374,7 @@ function ChartPanel({
   onHoursChange: (hours: HistoryHours) => void;
   ySuffix: string;
   fixedMax?: number;
+  fixedMin?: number;
   loading: boolean;
   emptyText: string;
   hoursLabels: { h1: string; h6: string; h24: string };
@@ -364,25 +393,27 @@ function ChartPanel({
   const hoverTolerance = useMemo(() => pointTolerance(hoverTimeline), [hoverTimeline]);
 
   const meta = useMemo(() => {
-    const allPoints = visibleSeries.flatMap((item) => item.points);
+    const allPoints = visibleSeries.flatMap((item) => item.points).filter((point) => typeof point.value === "number");
     if (allPoints.length === 0) {
       return null;
     }
 
-    const minTime = Math.min(...allPoints.map((point) => point.time));
-    const maxTime = Math.max(...allPoints.map((point) => point.time));
-    const maxValue = fixedMax ?? roundChartMax(Math.max(...allPoints.map((point) => point.value)));
+    const minTime = Math.min(...visibleSeries.flatMap((item) => item.points).map((point) => point.time));
+    const maxTime = Math.max(...visibleSeries.flatMap((item) => item.points).map((point) => point.time));
+    const yMin = fixedMin ?? 0;
+    const maxValue = fixedMax ?? roundChartMax(Math.max(...allPoints.map((point) => point.value as number)));
 
     return {
       minTime,
       maxTime,
+      yMin,
       maxValue,
     };
-  }, [fixedMax, visibleSeries]);
+  }, [fixedMax, fixedMin, visibleSeries]);
 
   const yTicks = useMemo(() => {
     if (!meta) return [] as number[];
-    return Array.from({ length: 5 }, (_, index) => (meta.maxValue * (4 - index)) / 4);
+    return Array.from({ length: 5 }, (_, index) => meta.maxValue - ((meta.maxValue - meta.yMin) * index) / 4);
   }, [meta]);
 
   const timeTicks = useMemo(() => {
@@ -460,9 +491,9 @@ function ChartPanel({
       return left + ((value - meta.minTime) / (meta.maxTime - meta.minTime)) * plotWidth;
     };
 
-    const yForValue = (value: number) => top + plotHeight - (Math.max(0, Math.min(value, meta.maxValue)) / meta.maxValue) * plotHeight;
-
-    return points.map((point, index) => `${index === 0 ? "M" : "L"} ${xForTime(point.time).toFixed(2)} ${yForValue(point.value).toFixed(2)}`).join(" ");
+    // Explicit domain (may include negatives for °C). Null values break the path.
+    const yForValue = makeYScaler(meta.yMin, meta.maxValue, top, plotHeight);
+    return buildLinePathWithGaps(points, xForTime, yForValue);
   }
 
   return (
@@ -529,7 +560,7 @@ function ChartPanel({
                 }}
               >
                 {yTicks.map((tick) => {
-                  const y = 12 + ((meta.maxValue - tick) / meta.maxValue) * (300 - 12 - 28);
+                  const y = makeYScaler(meta.yMin, meta.maxValue, 12, 300 - 12 - 28)(tick);
                   return (
                     <g key={tick}>
                       <line x1="60" x2="900" y1={y} y2={y} stroke="currentColor" strokeOpacity="0.12" />
@@ -559,9 +590,9 @@ function ChartPanel({
                   />
                 ))}
                 {tooltip?.points.map((item) => {
-                  if (!item.point) return null;
+                  if (!item.point || typeof item.point.value !== "number") return null;
                   const plotHeight = plot.height - plot.top - plot.bottom;
-                  const y = plot.top + plotHeight - (Math.max(0, Math.min(item.point.value, meta.maxValue)) / meta.maxValue) * plotHeight;
+                  const y = makeYScaler(meta.yMin, meta.maxValue, plot.top, plotHeight)(item.point.value);
                   return <circle key={item.name} cx={xForTime(item.point.time)} cy={y} r="4" fill={item.color} stroke="var(--card)" strokeWidth="2" />;
                 })}
                 {tooltip ? <line x1={xForTime(tooltip.time)} x2={xForTime(tooltip.time)} y1={plot.top} y2={plot.height - plot.bottom} stroke="currentColor" strokeOpacity="0.45" strokeDasharray="4 4" /> : null}
@@ -578,7 +609,13 @@ function ChartPanel({
                       <div key={item.name} className="grid gap-0.5">
                         <div className="flex items-center justify-between gap-3">
                           <span className="inline-flex min-w-0 items-center gap-1.5 text-muted-foreground"><span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />{item.name}</span>
-                          <span className="font-mono font-semibold text-foreground">{item.point ? `${item.point.value.toFixed(item.point.value < 10 ? 2 : 1)}${ySuffix}` : "—"}</span>
+                          <span className="font-mono font-semibold text-foreground">
+                            {item.point && typeof item.point.value === "number"
+                              ? ySuffix === HOST_TEMP_UNIT
+                                ? formatTempPointValue(item.point.value)
+                                : `${item.point.value.toFixed(item.point.value < 10 ? 2 : 1)}${ySuffix}`
+                              : "—"}
+                          </span>
                         </div>
                         {item.point && item.point.time !== tooltip.time ? <div className="pl-3.5 text-[10px] text-muted-foreground">{formatTooltipTime(item.point.time)}</div> : null}
                       </div>
@@ -632,6 +669,13 @@ export function NodeDetailPage() {
     memory: t("nodeDetail.memory"),
     disk: t("nodeDetail.disk"),
     load: t("nodeDetail.load"),
+    temperature: t("nodeDetail.temperature"),
+    tempChartDesc: t("nodeDetail.tempChartDesc"),
+    tempStatusHint: t("temp.status.hint"),
+    tempMissing: t("temp.status.missing"),
+    tempUnsupported: t("temp.status.unsupported"),
+    tempUnavailable: t("temp.status.unavailable"),
+    tempError: t("temp.status.error"),
     loadDetail: t("nodeDetail.loadDetail"),
     loadDesc: t("nodeDetail.loadDesc"),
     noLoad: t("nodeDetail.noLoad"),
@@ -726,6 +770,8 @@ export function NodeDetailPage() {
   const trafficLimit = node?.traffic_limit ?? 0;
   const totalConnections = (live?.connections.tcp ?? latestHistory?.connections ?? 0) + (live?.connections.udp ?? latestHistory?.connections_udp ?? 0);
 
+  // CPU/RAM/SWAP stay on the percentage load chart. Host temperature is a
+  // separate °C chart so it is never scaled/clamped as 0–100%.
   const loadSeries = useMemo<ChartSeries[]>(() => {
     const points = historyRecords
       .map((record) => {
@@ -746,6 +792,15 @@ export function NodeDetailPage() {
       { name: "SWAP", color: "#f97316", points: points.map((item) => ({ time: item.time, label: item.label, value: item.swap })) },
     ];
   }, [copy.ramSeries, historyRecords]);
+
+  const temperatureSeries = useMemo<ChartSeries[]>(
+    () => [buildTemperatureSeries(historyRecords, copy.temperature)],
+    [copy.temperature, historyRecords],
+  );
+  const hasTemperaturePoints = useMemo(
+    () => temperatureSeries.some((item) => item.points.some((point) => point.value !== null)),
+    [temperatureSeries],
+  );
 
   const bandwidthSeries = useMemo<ChartSeries[]>(() => {
     const points = historyRecords
@@ -896,7 +951,7 @@ export function NodeDetailPage() {
           </CardContent>
         </Card>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           <OverviewCard
             icon={<Cpu className="h-4 w-4" />}
             title={copy.cpu}
@@ -931,6 +986,29 @@ export function NodeDetailPage() {
             details={<div className="text-sm text-muted-foreground">{copy.load} {Number(live?.load.load1 ?? 0).toFixed(2)}</div>}
             ring={<ProgressRing percent={diskUsagePercent} color="#f59e0b" label="DISK" />}
           />
+          <OverviewCard
+            icon={<Thermometer className="h-4 w-4" />}
+            title={copy.temperature}
+            metric={formatHostTemp(live?.temp, live?.temp_status, {
+              missing: copy.tempMissing,
+              unsupported: copy.tempUnsupported,
+              unavailable: copy.tempUnavailable,
+              error: copy.tempError,
+            })}
+            subMetric={live?.temp_status === "ok" ? HOST_TEMP_UNIT : copy.tempStatusHint}
+            ring={
+              <TempBadge
+                value={live?.temp}
+                status={live?.temp_status}
+                labels={{
+                  missing: copy.tempMissing,
+                  unsupported: copy.tempUnsupported,
+                  unavailable: copy.tempUnavailable,
+                  error: copy.tempError,
+                }}
+              />
+            }
+          />
           <TrafficOverviewCard
             total={totalTraffic}
             limit={trafficLimit}
@@ -961,6 +1039,25 @@ export function NodeDetailPage() {
           locale={t("common.locale") === "zh" ? "zh-CN" : "en-US"}
           loadingText={copy.loadingChart}
         />
+
+        {hasTemperaturePoints ? (
+          <ChartPanel
+            key={`temp-${uuid}-${historyHours}`}
+            title={copy.temperature}
+            description={copy.tempChartDesc}
+            series={temperatureSeries}
+            hours={historyHours}
+            onHoursChange={setHistoryHours}
+            ySuffix={HOST_TEMP_UNIT}
+            fixedMin={HOST_TEMP_Y_MIN}
+            fixedMax={HOST_TEMP_Y_MAX}
+            loading={historyLoading}
+            emptyText={copy.tempMissing}
+            hoursLabels={{ h1: copy.hoursH1, h6: copy.hoursH6, h24: copy.hoursH24 }}
+            locale={t("common.locale") === "zh" ? "zh-CN" : "en-US"}
+            loadingText={copy.loadingChart}
+          />
+        ) : null}
 
         <ChartPanel
           key={`bandwidth-${uuid}-${historyHours}`}

@@ -72,6 +72,10 @@ export type LiveDataRecord = {
       temperature: number;
     }>;
   };
+  /** Host temperature in °C. Omitted when missing/unsupported so UI can show status. */
+  temp?: number;
+  /** ok | unsupported | unavailable | error | missing */
+  temp_status?: "ok" | "unsupported" | "unavailable" | "error" | "missing" | string;
   uptime: number;
   process: number;
   message: string;
@@ -82,3 +86,5 @@ export type LiveData = {
   online: string[];
   data: Record<string, LiveDataRecord>;
 };
+
+export type HostTempStatus = "ok" | "missing" | "unsupported" | "unavailable" | "error" | string;

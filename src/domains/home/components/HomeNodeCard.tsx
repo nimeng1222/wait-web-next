@@ -1,9 +1,9 @@
 import { memo, Suspense, useState } from "react";
 import { Link } from "react-router";
-import { Activity, ArrowUpRight, Cpu, HardDrive, Network } from "lucide-react";
+import { Activity, ArrowUpRight, Cpu, HardDrive, Network, Thermometer } from "lucide-react";
 
 import type { LiveDataRecord, NodeBasicInfo } from "../types";
-import { liveRecordsEqual } from "../utils/liveData";
+import { formatHostTemp, liveRecordsEqual } from "../utils/liveData";
 import { normalizeCurrency, toCNY, type RateMap } from "@/shared/utils/fxRate";
 import { formatBytes, formatSpeed } from "@/shared/utils/format";
 import { getOSImage } from "@/shared/utils/os";
@@ -292,6 +292,19 @@ function HomeNodeCardComponent({ basic, live, online, rates = defaultRates }: Ho
                 percentage={trafficPercent}
                 icon={<Activity className="h-3 w-3 text-amber-500" />}
                 barColor="bg-amber-500"
+              />
+              <MetricBlock
+                label={t("home.card.temp")}
+                value={formatHostTemp(liveData.temp, liveData.temp_status, {
+                  missing: t("temp.status.missing"),
+                  unsupported: t("temp.status.unsupported"),
+                  unavailable: t("temp.status.unavailable"),
+                  error: t("temp.status.error"),
+                })}
+                subValue={liveData.temp_status === "ok" ? undefined : t("temp.status.hint")}
+                percentage={liveData.temp_status === "ok" && typeof liveData.temp === "number" ? Math.min(Math.max(liveData.temp, 0), 100) : 0}
+                icon={<Thermometer className="h-3 w-3 text-rose-500" />}
+                barColor="bg-rose-500"
               />
             </div>
 

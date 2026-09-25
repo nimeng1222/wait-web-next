@@ -103,7 +103,7 @@ const messages: Record<string, string> = {
   "monitoring.failing": "Failing",
   "monitoring.certExpiring": "Certificate expiring",
   "monitoring.certExpired": "Certificate expired",
-  "monitoring.certDaysRemaining": "{days} days left",
+  "monitoring.certDaysRemaining": "{days} day(s) left",
   "monitoring.certExpiresAt": "expires {date}",
   "monitoring.active": "Active",
   "monitoring.scheduled": "Scheduled",
