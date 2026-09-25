@@ -21,6 +21,9 @@ import {
 import type { MessageSenderFieldDefinition } from "../api";
 import type { SiteSettings } from "../types";
 
+// 服务端对敏感字段返回的掩码哨兵：回传它代表"该字段未修改"。
+const MASKED_SECRET_VALUE = "__masked__";
+
 function parseOptions(input: string) {
   return input
     .split(",")
@@ -28,12 +31,13 @@ function parseOptions(input: string) {
     .filter(Boolean);
 }
 
+// 掩码字段渲染为空输入框（避免把哨兵当明文展示），未修改时保存会原样回传哨兵。
 function buildInitialValues(fields: MessageSenderFieldDefinition[], source: Record<string, unknown>) {
   const next: Record<string, string> = {};
 
   for (const field of fields) {
     const current = source[field.name];
-    next[field.name] = typeof current === "string" ? current : field.default || "";
+    next[field.name] = typeof current === "string" && current !== MASKED_SECRET_VALUE ? current : field.default || "";
   }
 
   return next;
@@ -181,11 +185,11 @@ export function NotificationSettingsPage() {
     loadChannelListFailed: t("notificationSettings.loadChannelListFailed"),
     loadChannelConfigFailed: t("notificationSettings.loadChannelConfigFailed"),
     none: t("notificationSettings.none"),
-    rulesLink: t("notificationSettings.rulesLink"),
-    rulesDescription: t("notificationSettings.rulesDescription"),
-    rulesDescriptionSuffix: t("notificationSettings.rulesDescriptionSuffix"),
     fillField: (name: string) => t("notificationSettings.fillField").replace("{name}", name),
     savedAs: (name: string) => t("notificationSettings.savedAs").replace("{name}", name),
+    secretUnchanged: t("notificationSettings.secretUnchanged"),
+    channelsLink: t("notificationSettings.channelsLink"),
+    channelsDescription: t("notificationSettings.channelsDescription"),
   };
   const { settings, loading, error, saving, save } = useSiteSettings();
   const [template, setTemplate] = useState("");
@@ -193,6 +197,8 @@ export function NotificationSettingsPage() {
   const [messageList, setMessageList] = useState<string[]>([]);
   const [currentMessageSender, setCurrentMessageSender] = useState("");
   const [messageValues, setMessageValues] = useState<Record<string, string>>({});
+  const [messageOriginals, setMessageOriginals] = useState<Record<string, unknown>>({});
+  const [maskedFields, setMaskedFields] = useState<string[]>([]);
   const [messageLoading, setMessageLoading] = useState(false);
   const [messageSaving, setMessageSaving] = useState(false);
   const [testingMessage, setTestingMessage] = useState(false);
@@ -260,6 +266,10 @@ export function NotificationSettingsPage() {
           parsed = {};
         }
         setMessageValues(buildInitialValues(fields, parsed));
+        setMessageOriginals(parsed);
+        // 以服务端的凭据元数据为准：覆盖 webhook url / headers 这类名称不像
+        // 密钥的字段（R3）。
+        setMaskedFields(Array.isArray(config.masked_fields) ? config.masked_fields : []);
       })
       .catch((cause) => {
         if (cancelled) {
@@ -269,6 +279,8 @@ export function NotificationSettingsPage() {
         const message = cause instanceof ApiError || cause instanceof Error ? cause.message : copy.loadChannelConfigFailed;
         if (/Provider not found/i.test(message)) {
           setMessageValues(buildInitialValues(fields, {}));
+          setMessageOriginals({});
+          setMaskedFields([]);
           setSubmitError(null);
         } else {
           setSubmitError(message);
@@ -307,6 +319,10 @@ export function NotificationSettingsPage() {
 
     for (const field of currentFields) {
       const value = messageValues[field.name] ?? "";
+      // 已保存的敏感凭据（掩码、留空）视为满足必填：留空即保留旧值。
+      if (field.required && messageOriginals[field.name] === MASKED_SECRET_VALUE) {
+        continue;
+      }
       if (field.required && !String(value).trim()) {
         setSubmitError(copy.fillField(field.name));
         return;
@@ -316,9 +332,20 @@ export function NotificationSettingsPage() {
     setMessageSaving(true);
 
     try {
+      // 未修改的敏感字段回传掩码哨兵，服务端据此保留库中旧值。
+      const addition: Record<string, string> = {};
+      for (const field of currentFields) {
+        const value = messageValues[field.name] ?? "";
+        const original = messageOriginals[field.name];
+        if (value === "" && original === MASKED_SECRET_VALUE) {
+          addition[field.name] = MASKED_SECRET_VALUE;
+          continue;
+        }
+        addition[field.name] = value;
+      }
       await saveMessageSenderConfig({
         name: currentMessageSender,
-        addition: JSON.stringify(messageValues),
+        addition: JSON.stringify(addition),
       });
       setActionState(copy.savedAs(currentMessageSender));
     } catch (cause) {
@@ -473,7 +500,8 @@ export function NotificationSettingsPage() {
                     );
                   }
 
-                  const isSecret = /secret|token|key|password/i.test(field.name);
+                  const isSecret = maskedFields.includes(field.name) || /secret|token|key|password/i.test(field.name);
+                  const masked = messageOriginals[field.name] === MASKED_SECRET_VALUE;
 
                   return (
                     <Field key={field.name} label={label} help={field.help}>
@@ -481,6 +509,7 @@ export function NotificationSettingsPage() {
                         className="h-11 rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                         type={isSecret ? "password" : "text"}
                         value={value}
+                        placeholder={masked && isSecret ? copy.secretUnchanged : undefined}
                         onChange={(event) => setMessageValues((current) => ({ ...current, [field.name]: event.target.value }))}
                       />
                     </Field>
@@ -495,7 +524,7 @@ export function NotificationSettingsPage() {
             </div>
 
             <div className="text-sm text-muted-foreground">
-              {copy.rulesDescription} <Link to="/admin/notification/general" className="text-primary underline-offset-4 hover:underline">{copy.rulesLink}</Link> {copy.rulesDescriptionSuffix}
+              {copy.channelsDescription} <Link to="/admin/notification/channels" className="text-primary underline-offset-4 hover:underline">{copy.channelsLink}</Link>
             </div>
           </CardContent>
         </Card>

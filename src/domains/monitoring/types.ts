@@ -93,7 +93,7 @@ export interface Incident {
   suppressed: boolean;
 }
 
-export type IncidentEventType = "opened" | "notification_sent" | "acknowledged" | "muted" | "unmuted" | "resolved";
+export type IncidentEventType = "opened" | "notification_sent" | "escalated" | "acknowledged" | "muted" | "unmuted" | "resolved";
 
 export interface IncidentEvent {
   id: number;

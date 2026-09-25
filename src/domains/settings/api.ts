@@ -39,6 +39,58 @@ export type MessageSenderFieldDefinition = {
 export type MessageSenderConfig = {
   name: string;
   addition: string;
+  // 服务端对敏感字段返回掩码哨兵；原样回传即代表"未修改"。
+  secrets_configured?: boolean;
+  // 服务端标记哪些字段是凭据（provider 元数据 ∪ 名称启发式），前端据此渲染
+  // 密码框与"未修改"占位，覆盖 url / headers 等名称不像密钥的字段。
+  masked_fields?: string[];
+};
+
+// 第二期：通知渠道规则（多 provider 路由 / 回退 / 升级）。
+export type NotificationChannelSource =
+  | "offline"
+  | "load"
+  | "traffic"
+  | "expire"
+  | "renewal"
+  | "subscription"
+  | "session"
+  | "synthetic"
+  | "generic";
+
+export type NotificationChannelRoute = {
+  id: number;
+  source: NotificationChannelSource | string;
+  // 空字符串 = 来源默认链；数字 = 具体规则覆盖（load 任务 id / synthetic 探测 id）。
+  rule_id: string;
+  enabled: boolean;
+  providers: string[];
+  escalation_providers: string[];
+  escalation_minutes: number;
+  cooldown_seconds: number;
+  created_at: string | null;
+  updated_at: string | null;
+};
+
+export type NotificationChannelProvider = {
+  name: string;
+  configured: boolean;
+  has_secrets: boolean;
+};
+
+export type NotificationChannelInventory = {
+  sources: string[];
+  routes: NotificationChannelRoute[];
+  providers: NotificationChannelProvider[];
+};
+
+export type NotificationChannelInput = {
+  rule_id?: string;
+  enabled?: boolean;
+  providers: string[];
+  escalation_providers?: string[];
+  escalation_minutes?: number;
+  cooldown_seconds?: number;
 };
 
 export type ThemeInfo = {
@@ -194,6 +246,44 @@ function parseMessageSenderConfig(value: unknown): MessageSenderConfig {
   return {
     name: expectString(record.name, "Expected message sender name"),
     addition: expectString(record.addition, "Expected message sender addition"),
+    secrets_configured: record.secrets_configured === undefined ? undefined : expectBoolean(record.secrets_configured, "Expected message sender secrets_configured"),
+    masked_fields: record.masked_fields === undefined || record.masked_fields === null
+      ? undefined
+      : expectArray(record.masked_fields, "Expected message sender masked fields").map((item) => expectString(item, "Expected masked field name")),
+  };
+}
+
+function parseNotificationChannelRoute(value: unknown): NotificationChannelRoute {
+  const record = expectRecord(value, "Expected notification channel route object");
+  return {
+    id: expectNumber(record.id, "Expected notification channel route id"),
+    source: expectString(record.source, "Expected notification channel route source"),
+    rule_id: optionalString(record.rule_id) ?? "",
+    enabled: expectBoolean(record.enabled, "Expected notification channel route enabled"),
+    providers: expectArray(record.providers, "Expected notification channel route providers").map((item) => expectString(item, "Expected notification provider name")),
+    escalation_providers: expectArray(record.escalation_providers, "Expected notification channel escalation providers").map((item) => expectString(item, "Expected escalation provider name")),
+    escalation_minutes: expectNumber(record.escalation_minutes, "Expected notification channel escalation minutes"),
+    cooldown_seconds: expectNumber(record.cooldown_seconds, "Expected notification channel cooldown seconds"),
+    created_at: optionalString(record.created_at) ?? null,
+    updated_at: optionalString(record.updated_at) ?? null,
+  };
+}
+
+function parseNotificationChannelProvider(value: unknown): NotificationChannelProvider {
+  const record = expectRecord(value, "Expected notification channel provider object");
+  return {
+    name: expectString(record.name, "Expected notification channel provider name"),
+    configured: expectBoolean(record.configured, "Expected notification channel provider configured"),
+    has_secrets: expectBoolean(record.has_secrets, "Expected notification channel provider has_secrets"),
+  };
+}
+
+function parseNotificationChannelInventory(value: unknown): NotificationChannelInventory {
+  const record = expectRecord(value, "Expected notification channel inventory object");
+  return {
+    sources: expectArray(record.sources, "Expected notification channel sources").map((item) => expectString(item, "Expected notification channel source")),
+    routes: (Array.isArray(record.routes) ? record.routes : []).map(parseNotificationChannelRoute),
+    providers: expectArray(record.providers, "Expected notification channel providers").map(parseNotificationChannelProvider),
   };
 }
 
@@ -322,6 +412,29 @@ export async function fetchMessageSenderConfig(provider: string) {
 
 export async function saveMessageSenderConfig(input: MessageSenderConfig) {
   await requestEnvelope<Record<string, unknown>>("/api/admin/settings/message-sender", asJsonRequest(input, { method: "POST" }));
+}
+
+export async function fetchNotificationChannels() {
+  const response = await requestEnvelope<NotificationChannelInventory>("/api/admin/notification/channels", {}, parseNotificationChannelInventory);
+  return response.data;
+}
+
+export async function saveNotificationChannel(source: string, input: NotificationChannelInput) {
+  await requestEnvelope<Record<string, unknown>>(
+    `/api/admin/notification/channels/${encodeURIComponent(source)}`,
+    asJsonRequest(input, { method: "PUT" }),
+  );
+}
+
+export async function deleteNotificationChannel(source: string, ruleID?: number | string) {
+  // 空/缺省 rule_id = 删来源默认链（不带 query，与后端契约一致）；
+  // 非空 = 只删该规则覆盖行（?rule_id=<id>）。
+  const normalized = String(ruleID ?? "").trim();
+  const query = normalized === "" ? "" : `?${new URLSearchParams({ rule_id: normalized }).toString()}`;
+  await requestEnvelope<Record<string, unknown>>(
+    `/api/admin/notification/channels/${encodeURIComponent(source)}${query}`,
+    { method: "DELETE" },
+  );
 }
 
 export async function sendNotificationTestMessage() {

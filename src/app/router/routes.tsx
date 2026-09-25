@@ -25,6 +25,7 @@ const AboutPage = lazyPage(() => import("@/domains/about/pages/AboutPage"), "Abo
 const NotificationGeneralPage = lazyPage(() => import("@/domains/notifications/pages/NotificationGeneralPage"), "NotificationGeneralPage");
 const NotificationOfflinePage = lazyPage(() => import("@/domains/notifications/pages/NotificationOfflinePage"), "NotificationOfflinePage");
 const NotificationLoadPage = lazyPage(() => import("@/domains/notifications/pages/NotificationLoadPage"), "NotificationLoadPage");
+const NotificationChannelsPage = lazyPage(() => import("@/domains/notifications/pages/NotificationChannelsPage"), "NotificationChannelsPage");
 const ThemeManagedPage = lazyPage(() => import("@/domains/theme-managed/pages/ThemeManagedPage"), "ThemeManagedPage");
 const AdminExecPage = lazyPage(() => import("@/domains/exec/pages/AdminExecPage"), "AdminExecPage");
 const TerminalPage = lazyPage(() => import("@/domains/terminal/pages/TerminalPage"), "TerminalPage");
@@ -72,6 +73,7 @@ export const routes: RouteObject[] = [
       },
       { path: "notification/offline", ...lazyRoute(NotificationOfflinePage) },
       { path: "notification/load", ...lazyRoute(NotificationLoadPage) },
+      { path: "notification/channels", ...lazyRoute(NotificationChannelsPage) },
       { path: "notification/general", ...lazyRoute(NotificationGeneralPage) },
       { path: "ping", ...lazyRoute(PingTasksPage) },
       { path: "monitoring", ...lazyRoute(MonitoringPage) },

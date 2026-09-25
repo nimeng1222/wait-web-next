@@ -108,7 +108,9 @@ function parseIncident(value: unknown): Incident {
 function parseIncidentEvent(value: unknown): IncidentEvent {
   const row = expectRecord(value);
   const type = expectString(row.type);
-  const valid: IncidentEvent["type"][] = ["opened", "notification_sent", "acknowledged", "muted", "unmuted", "resolved"];
+  // R4: "escalated" 是第二期升级链写入的事件类型；漏掉它会让整个 incident
+  // 详情（时间线）解析失败。
+  const valid: IncidentEvent["type"][] = ["opened", "notification_sent", "escalated", "acknowledged", "muted", "unmuted", "resolved"];
   if (!valid.includes(type as IncidentEvent["type"])) throw new Error("Invalid incident event type");
   return { id: expectNumber(row.id), incident_id: expectNumber(row.incident_id), type: type as IncidentEvent["type"], actor_uuid: expectString(row.actor_uuid), message: expectString(row.message), created_at: expectString(row.created_at) };
 }

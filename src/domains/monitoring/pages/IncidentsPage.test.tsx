@@ -157,3 +157,57 @@ describe("IncidentsPage request ordering", () => {
     expect(screen.getByRole("heading", { name: "Detail B" })).toBeInTheDocument();
   });
 });
+
+// R4 回归：升级链写入的 escalated 事件必须能解析，并在时间线里以本地化标签展示。
+describe("IncidentsPage escalated timeline", () => {
+  beforeEach(() => {
+    mocks.fetchIncidents.mockReset().mockImplementation((status: string) =>
+      Promise.resolve(status === "open" ? [incident(3, "probe down")] : []),
+    );
+    mocks.fetchIncidentSummary.mockReset().mockResolvedValue({
+      open: 1, critical: 1, warning: 0, info: 0, last_resolved_at: null,
+    });
+    mocks.updateIncidentStatus.mockReset().mockResolvedValue(undefined);
+    mocks.fetchIncident.mockReset();
+  });
+
+  it("renders the escalated event with its localized label", async () => {
+    const detail: IncidentDetail = {
+      incident: incident(3, "probe down"),
+      events: [
+        {
+          id: 1,
+          incident_id: 3,
+          type: "opened",
+          actor_uuid: "",
+          message: "probe down",
+          created_at: "2026-08-17T00:00:00Z",
+        },
+        {
+          id: 2,
+          incident_id: 3,
+          type: "notification_sent",
+          actor_uuid: "",
+          message: "alert delivered",
+          created_at: "2026-08-17T00:00:30Z",
+        },
+        {
+          id: 3,
+          incident_id: 3,
+          // 后端 database/monitoring/escalation.go 的 IncidentEscalatedEventType。
+          type: "escalated",
+          actor_uuid: "",
+          message: "probe down is still unresolved",
+          created_at: "2026-08-17T00:15:00Z",
+        },
+      ],
+    };
+    mocks.fetchIncident.mockResolvedValue(detail);
+
+    render(<IncidentsPage />);
+    fireEvent.click(await screen.findByText("probe down"));
+
+    expect(await screen.findByText("incidents.event.escalated")).toBeTruthy();
+    expect(screen.getByText("probe down is still unresolved")).toBeTruthy();
+  });
+});
