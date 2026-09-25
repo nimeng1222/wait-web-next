@@ -98,4 +98,12 @@ describe("monitoring status i18n", () => {
       expect(messagesZh[key], `zh: ${key}`).toBeTruthy();
     }
   });
+
+  it("keeps the English day-count label free of plural ambiguity", () => {
+    const label = (days: number) => messagesEn["monitoring.certDaysRemaining"].replace("{days}", String(days));
+    expect(label(0)).toBe("0 day(s) left");
+    expect(label(1)).toBe("1 day(s) left");
+    expect(label(1)).not.toContain("1 days");
+    expect(label(2)).toBe("2 day(s) left");
+  });
 });
