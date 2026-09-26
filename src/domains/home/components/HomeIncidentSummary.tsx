@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, ChevronRight, Clock3, RefreshCw, ShieldAle
 import { Link } from "react-router";
 import { useAppState } from "@/app/providers/AppStateProvider";
 import { fetchIncidents } from "@/domains/monitoring/api";
+import { translateIncidentText } from "@/domains/monitoring/incidentText";
 import type { Incident } from "@/domains/monitoring/types";
 import { useLang } from "@/shared/i18n/LangProvider";
 import { AlertBanner } from "@/shared/ui/AlertBanner";
@@ -19,7 +20,7 @@ const SUMMARY_STALE_AFTER_MS = SUMMARY_POLL_INTERVAL_MS * 3;
 const REQUEST_TIMEOUT_MS = 10_000;
 const INCIDENT_EVENT_DEBOUNCE_MS = 350;
 
-export function HomeIncidentSummary() {
+export function HomeIncidentSummary({ nodeNames }: { nodeNames?: Record<string, string> }) {
   const { t, lang } = useLang();
   const { session, sessionLoading } = useAppState();
   const [summary, setSummary] = useState<PublicIncidentSummary | null>(null);
@@ -177,7 +178,7 @@ export function HomeIncidentSummary() {
                   </div>
                 ) : (
                   <div className="divide-y divide-border/60 rounded-md border border-border/60">
-                    {incidents.map((incident) => <HomeIncidentRow key={incident.id} incident={incident} lang={lang} t={t} />)}
+                    {incidents.map((incident) => <HomeIncidentRow key={incident.id} incident={incident} lang={lang} t={t} nodeNames={nodeNames} />)}
                   </div>
                 )}
               </div>
@@ -199,17 +200,26 @@ function HealthMetric({ label, value, tone }: { label: string; value: number; to
   return <div className="border-r border-border/60 px-2 py-3 last:border-r-0"><div className={`text-xl font-semibold ${tone}`}>{value}</div><div className="text-xs text-muted-foreground">{label}</div></div>;
 }
 
-function HomeIncidentRow({ incident, lang, t }: { incident: Incident; lang: string; t: (key: string, params?: Record<string, string>) => string }) {
+function HomeIncidentRow({ incident, lang, t, nodeNames }: { incident: Incident; lang: string; t: (key: string, params?: Record<string, string>) => string; nodeNames?: Record<string, string> }) {
   const severityVariant = incident.severity === "critical" ? "destructive" : incident.severity === "warning" ? "secondary" : "outline";
+  const nodeLabel = incident.node_uuid ? (nodeNames?.[incident.node_uuid] ?? incident.node_uuid) : "";
   return (
     <div className="grid gap-2 px-3 py-3 sm:px-4">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="min-w-0 flex-1 break-words font-medium">{incident.title}</span>
+        <span className="min-w-0 flex-1 break-words font-medium">{translateIncidentText(t, incident.title)}</span>
         <Badge variant={severityVariant}>{t(`home.incidents.severity.${incident.severity}`)}</Badge>
         <Badge variant="outline">{incident.source_type}</Badge>
       </div>
-      <p className="break-words text-sm text-muted-foreground">{incident.message}</p>
+      <p className="break-words text-sm text-muted-foreground">{translateIncidentText(t, incident.message)}</p>
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        {incident.node_uuid ? (
+          <span>
+            {t("incidents.node")}:{" "}
+            <Link className="font-medium text-foreground hover:text-primary" to={`/instance/${incident.node_uuid}`}>
+              {nodeLabel}
+            </Link>
+          </span>
+        ) : null}
         <span>{t("incidents.firstSeen")}: {new Date(incident.first_seen_at).toLocaleString(lang)}</span>
         <span>{t("incidents.occurrences")}: {incident.occurrence_count}</span>
       </div>

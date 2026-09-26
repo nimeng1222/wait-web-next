@@ -137,6 +137,14 @@ export function HomePage() {
     return filteredNodes.filter((node) => onlineSet.has(node.uuid)).length;
   }, [filteredNodes, liveData.online]);
 
+  const nodeNames = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const node of nodes) {
+      map[node.uuid] = node.name;
+    }
+    return map;
+  }, [nodes]);
+
   if (loading) {
     return <LoadingView title={t("home.loading.title")} description={t("home.loading.desc")} />;
   }
@@ -159,7 +167,7 @@ export function HomePage() {
     <HomePageSectionWrapper>
       <DashboardHero connectionState={connectionState} liveReady={liveReady} t={t} />
 
-      <HomeIncidentSummary />
+      <HomeIncidentSummary nodeNames={nodeNames} />
 
       {connectionError ? (
         <AlertBanner variant="error">{connectionError}</AlertBanner>

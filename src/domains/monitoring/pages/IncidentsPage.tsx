@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BellOff, Check, CheckCircle2, CircleAlert, Clock3, Eye, RefreshCw, Volume2, X } from "lucide-react";
+import { fetchAdminClients } from "@/domains/admin-clients/api";
 import { fetchIncident, fetchIncidents, fetchIncidentSummary, updateIncidentStatus } from "../api";
+import { translateIncidentText } from "../incidentText";
 import type { Incident, IncidentDetail, IncidentStatus } from "../types";
 import { useLang } from "@/shared/i18n/LangProvider";
 import { AlertBanner } from "@/shared/ui/AlertBanner";
@@ -35,13 +37,28 @@ export function IncidentsPage() {
   const [muteTarget, setMuteTarget] = useState<Incident | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [nodeNames, setNodeNames] = useState<Record<string, string>>({});
   const { run: runListRequest, cancel: cancelListRequest } = useLatestRequest();
   const { run: runDetailRequest, cancel: cancelDetailRequest } = useLatestRequest();
+  const { run: runNodesRequest, cancel: cancelNodesRequest } = useLatestRequest();
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
+
+  // 节点名映射只拉一次；失败静默保留空映射（回退显示 uuid），不影响事件列表。
+  useEffect(() => {
+    void runNodesRequest((signal) => fetchAdminClients({ limit: 500 }, signal)).then((outcome) => {
+      if (outcome.status !== "success") return;
+      const mapping: Record<string, string> = {};
+      for (const client of outcome.data.items) {
+        mapping[client.uuid] = client.name;
+      }
+      setNodeNames(mapping);
+    });
+    return () => cancelNodesRequest();
+  }, [cancelNodesRequest, runNodesRequest]);
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -141,17 +158,18 @@ export function IncidentsPage() {
                 <button type="button" className="min-w-0 text-left" onClick={() => void openIncident(incident.id)}>
                   <div className="flex flex-wrap items-center gap-2">
                     {active ? <CircleAlert className="h-5 w-5 text-destructive" /> : <CheckCircle2 className="h-5 w-5 text-emerald-500" />}
-                    <h2 className="break-words text-base font-semibold text-foreground">{incident.title}</h2>
+                    <h2 className="break-words text-base font-semibold text-foreground">{translateIncidentText(t, incident.title)}</h2>
                     <Badge variant={active ? "destructive" : "outline"}>{t(`incidents.status.${incident.status}`)}</Badge>
                     <Badge variant="outline">{incident.source_type}</Badge>
                     {muted ? <Badge variant="secondary"><BellOff className="mr-1 h-3 w-3" />{t("incidents.muted")}</Badge> : null}
                   </div>
-                  <p className="mt-2 break-words text-sm text-muted-foreground">{incident.message}</p>
+                  <p className="mt-2 break-words text-sm text-muted-foreground">{translateIncidentText(t, incident.message)}</p>
                   <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                     <span><Clock3 className="mr-1 inline h-3 w-3" />{durationSince(incident.first_seen_at, incident.resolved_at, now)}</span>
                     <span>{t("incidents.occurrences")}: {incident.occurrence_count}</span>
                     <span>{t("incidents.notifications")}: {incident.notification_count}</span>
                     <span>{t("incidents.firstSeen")}: {new Date(incident.first_seen_at).toLocaleString(lang)}</span>
+                    {incident.node_uuid ? <span>{t("incidents.node")}: {nodeNames[incident.node_uuid] ?? incident.node_uuid}</span> : null}
                   </div>
                 </button>
                 {active ? (
@@ -169,17 +187,17 @@ export function IncidentsPage() {
       </div>
 
       <ResponsiveDialog open={!!selected} onClose={closeIncident} aria-label={t("incidents.details")} className="sm:max-w-2xl">
-        {selected ? <IncidentDetailPanel detail={selected} lang={lang} t={t} onClose={closeIncident} /> : null}
+        {selected ? <IncidentDetailPanel detail={selected} lang={lang} t={t} nodeNames={nodeNames} onClose={closeIncident} /> : null}
       </ResponsiveDialog>
 
       <ResponsiveDialog open={!!muteTarget} onClose={() => setMuteTarget(null)} aria-label={t("incidents.mute")} className="sm:max-w-md">
-        {muteTarget ? <div className="grid gap-4 p-5"><div><h2 className="text-lg font-semibold">{t("incidents.mute")}</h2><p className="mt-1 text-sm text-muted-foreground">{muteTarget.title}</p></div><div className="flex flex-wrap gap-2"><Button type="button" onClick={() => void changeStatus(muteTarget.id, "mute")}><BellOff />{t("incidents.muteUntilRecovery")}</Button><Button type="button" variant="outline" onClick={() => void changeStatus(muteTarget.id, "mute", new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString())}><Clock3 />{t("incidents.muteTwoHours")}</Button><Button type="button" variant="ghost" onClick={() => setMuteTarget(null)}><X />{t("incidents.cancel")}</Button></div></div> : null}
+        {muteTarget ? <div className="grid gap-4 p-5"><div><h2 className="text-lg font-semibold">{t("incidents.mute")}</h2><p className="mt-1 text-sm text-muted-foreground">{translateIncidentText(t, muteTarget.title)}</p></div><div className="flex flex-wrap gap-2"><Button type="button" onClick={() => void changeStatus(muteTarget.id, "mute")}><BellOff />{t("incidents.muteUntilRecovery")}</Button><Button type="button" variant="outline" onClick={() => void changeStatus(muteTarget.id, "mute", new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString())}><Clock3 />{t("incidents.muteTwoHours")}</Button><Button type="button" variant="ghost" onClick={() => setMuteTarget(null)}><X />{t("incidents.cancel")}</Button></div></div> : null}
       </ResponsiveDialog>
     </div>
   );
 }
 
-function IncidentDetailPanel({ detail, lang, t, onClose }: { detail: IncidentDetail; lang: string; t: (key: string, params?: Record<string, string>) => string; onClose: () => void }) {
+function IncidentDetailPanel({ detail, lang, t, nodeNames, onClose }: { detail: IncidentDetail; lang: string; t: (key: string, params?: Record<string, string>) => string; nodeNames: Record<string, string>; onClose: () => void }) {
   const { incident, events } = detail;
-  return <div className="grid max-h-[90vh] gap-4 overflow-y-auto p-5"><div className="flex items-start justify-between gap-3"><div><h2 className="text-xl font-semibold">{incident.title}</h2><p className="mt-1 text-sm text-muted-foreground">{incident.message}</p></div><Button type="button" variant="ghost" size="icon" onClick={onClose} title={t("incidents.close")} aria-label={t("incidents.close")}><X /></Button></div><div className="grid gap-2 text-sm"><div>{t("incidents.firstSeen")}: {new Date(incident.first_seen_at).toLocaleString(lang)}</div><div>{t("incidents.lastSeen")}: {new Date(incident.last_seen_at).toLocaleString(lang)}</div><div>{t("incidents.notifications")}: {incident.notification_count}</div></div><div className="grid gap-3 border-l-2 border-border pl-4">{events.map((event) => <div key={event.id} className="relative"><div className="text-xs text-muted-foreground">{new Date(event.created_at).toLocaleString(lang)}</div><div className="font-medium">{t(`incidents.event.${event.type}`)}</div><div className="text-sm text-muted-foreground">{event.message}</div></div>)}</div></div>;
+  return <div className="grid max-h-[90vh] gap-4 overflow-y-auto p-5"><div className="flex items-start justify-between gap-3"><div><h2 className="text-xl font-semibold">{translateIncidentText(t, incident.title)}</h2><p className="mt-1 text-sm text-muted-foreground">{translateIncidentText(t, incident.message)}</p></div><Button type="button" variant="ghost" size="icon" onClick={onClose} title={t("incidents.close")} aria-label={t("incidents.close")}><X /></Button></div><div className="grid gap-2 text-sm"><div>{t("incidents.firstSeen")}: {new Date(incident.first_seen_at).toLocaleString(lang)}</div><div>{t("incidents.lastSeen")}: {new Date(incident.last_seen_at).toLocaleString(lang)}</div><div>{t("incidents.notifications")}: {incident.notification_count}</div>{incident.node_uuid ? <div>{t("incidents.node")}: {nodeNames[incident.node_uuid] ?? incident.node_uuid}</div> : null}</div><div className="grid gap-3 border-l-2 border-border pl-4">{events.map((event) => <div key={event.id} className="relative"><div className="text-xs text-muted-foreground">{new Date(event.created_at).toLocaleString(lang)}</div><div className="font-medium">{t(`incidents.event.${event.type}`)}</div><div className="text-sm text-muted-foreground">{translateIncidentText(t, event.message)}</div></div>)}</div></div>;
 }

@@ -90,4 +90,55 @@ describe("HomeIncidentSummary", () => {
     await waitFor(() => expect(mocks.fetchPublicIncidentSummary).toHaveBeenCalledTimes(2));
     expect(screen.getByRole("button", { name: "查看服务健康详情" })).toBeInTheDocument();
   });
+
+  it("shows the mapped node name linked to the instance page", async () => {
+    mocks.fetchPublicIncidentSummary.mockResolvedValue({ open: 1, critical: 1, warning: 0, info: 0, last_resolved_at: null });
+    mocks.fetchIncidents.mockResolvedValue([{ ...incident, node_uuid: "uuid-1" }]);
+    render(<MemoryRouter><HomeIncidentSummary nodeNames={{ "uuid-1": "web-01" }} /></MemoryRouter>);
+
+    fireEvent.click(await screen.findByRole("button", { name: "查看服务健康详情" }));
+
+    const link = await screen.findByRole("link", { name: "web-01" });
+    expect(link).toHaveAttribute("href", "/instance/uuid-1");
+    expect(screen.getByText(/^节点/)).toBeInTheDocument();
+  });
+
+  it("falls back to the node uuid when the name mapping is missing", async () => {
+    mocks.fetchPublicIncidentSummary.mockResolvedValue({ open: 1, critical: 1, warning: 0, info: 0, last_resolved_at: null });
+    mocks.fetchIncidents.mockResolvedValue([{ ...incident, node_uuid: "uuid-42" }]);
+    render(<MemoryRouter><HomeIncidentSummary nodeNames={{}} /></MemoryRouter>);
+
+    fireEvent.click(await screen.findByRole("button", { name: "查看服务健康详情" }));
+
+    const link = await screen.findByRole("link", { name: "uuid-42" });
+    expect(link).toHaveAttribute("href", "/instance/uuid-42");
+  });
+
+  it("hides the node field when the incident has no node uuid", async () => {
+    mocks.fetchPublicIncidentSummary.mockResolvedValue({ open: 1, critical: 1, warning: 0, info: 0, last_resolved_at: null });
+    mocks.fetchIncidents.mockResolvedValue([incident]);
+    render(<MemoryRouter><HomeIncidentSummary nodeNames={{ "": "ignored" }} /></MemoryRouter>);
+
+    fireEvent.click(await screen.findByRole("button", { name: "查看服务健康详情" }));
+
+    expect(await screen.findByText("API 探测失败")).toBeInTheDocument();
+    expect(screen.queryByText(/^节点/)).not.toBeInTheDocument();
+  });
+
+  it("translates backend English incident text in the default language", async () => {
+    mocks.fetchPublicIncidentSummary.mockResolvedValue({ open: 1, critical: 1, warning: 0, info: 0, last_resolved_at: null });
+    mocks.fetchIncidents.mockResolvedValue([{
+      ...incident,
+      title: "Network quality degraded",
+      message: "Ping failed or packet was lost",
+    }]);
+    render(<MemoryRouter><HomeIncidentSummary /></MemoryRouter>);
+
+    fireEvent.click(await screen.findByRole("button", { name: "查看服务健康详情" }));
+
+    expect(await screen.findByText("网络质量下降")).toBeInTheDocument();
+    expect(screen.getByText("Ping 失败或出现丢包")).toBeInTheDocument();
+    expect(screen.queryByText("Network quality degraded")).not.toBeInTheDocument();
+    expect(screen.queryByText("Ping failed or packet was lost")).not.toBeInTheDocument();
+  });
 });
