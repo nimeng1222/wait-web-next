@@ -378,7 +378,7 @@ test.describe('wait-web-next smoke', () => {
 
     const dialog = page.getByRole('dialog', { name: /服务健康详情|Service health details/i });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByText('Checkout API unavailable')).toBeVisible();
+    await expect(dialog.getByText(/Checkout API 不可用|Checkout API unavailable/i)).toBeVisible();
     await expect(dialog.getByText('unexpected HTTP status 503')).toBeVisible();
     await expect(dialog.getByRole('link', { name: /打开完整事件中心|Open incident center/i })).toBeVisible();
     expect(await dialog.evaluate((element) => element.getBoundingClientRect().width <= window.innerWidth)).toBe(true);
@@ -596,7 +596,7 @@ test.describe('wait-web-next smoke', () => {
     await page.goto('/admin/incidents');
     await expect(page.getByRole('heading', { name: /故障事件中心|Incident Center/i })).toBeVisible();
     await expect(page.getByText(/1 个进行中|1 active/i)).toBeVisible();
-    await page.getByRole('button', { name: /Checkout API unavailable/i }).first().click();
+    await page.getByRole('button', { name: /Checkout API 不可用|Checkout API unavailable/i }).first().click();
     const detailDialog = page.getByRole('dialog');
     await expect(detailDialog.getByText(/故障创建|Incident opened/i)).toBeVisible();
     expect(await detailDialog.evaluate((element) => element.getBoundingClientRect().width <= window.innerWidth)).toBe(true);
