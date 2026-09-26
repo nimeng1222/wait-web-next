@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 
-import { TempBadge, ChartPanel } from "./NodeDetailPage";
+import { TempBadge, ChartPanel, TemperatureOverviewCard } from "./NodeDetailPage";
 import { buildTemperatureSeries, HOST_TEMP_UNIT } from "../utils/tempChart";
 
 const labels = { missing: "No data", unsupported: "Unsupported", unavailable: "Unavailable", error: "Read error" };
@@ -105,5 +105,54 @@ describe("ChartPanel temperature rendering (R4)", () => {
     expect(tempPath).toBeTruthy();
     // Two subpaths (two M commands) and no L across the hole.
     expect(tempPath!.match(/M /g)?.length).toBe(2);
+  });
+});
+
+const overviewCopy = {
+  temperature: "主机温度",
+  tempStatusHint: "主机温度状态",
+  tempMissing: "暂无数据",
+  tempUnsupported: "不支持",
+  tempUnavailable: "不可用",
+  tempError: "读取失败",
+};
+
+describe("TemperatureOverviewCard visibility", () => {
+  it("renders the card with TempBadge and °C subMetric when the reading is ok", () => {
+    render(<TemperatureOverviewCard live={{ temp: 45, temp_status: "ok" }} copy={overviewCopy} />);
+    expect(screen.getByText("主机温度")).toBeInTheDocument();
+    // metric shows the formatted reading; the badge repeats the value as text nodes.
+    expect(screen.getAllByText("45.0°C").length).toBeGreaterThan(0);
+    expect(screen.getByText("°C")).toBeInTheDocument();
+    expect(screen.getByTestId("temp-value-badge")).toBeInTheDocument();
+  });
+
+  it("keeps a 0°C reading visible as a real reading", () => {
+    render(<TemperatureOverviewCard live={{ temp: 0, temp_status: "ok" }} copy={overviewCopy} />);
+    expect(screen.getByText("主机温度")).toBeInTheDocument();
+    expect(screen.getByTestId("temp-value-badge")).toBeInTheDocument();
+  });
+
+  it.each(["missing", "unsupported", "unavailable", "error"])(
+    "renders no card when temp_status is %s",
+    (temp_status) => {
+      const { container } = render(<TemperatureOverviewCard live={{ temp_status }} copy={overviewCopy} />);
+      expect(container).toBeEmptyDOMElement();
+    },
+  );
+
+  it("renders no card when temperature fields are absent", () => {
+    const { container } = render(<TemperatureOverviewCard live={{}} copy={overviewCopy} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("renders no card when the live snapshot is absent", () => {
+    const { container } = render(<TemperatureOverviewCard copy={overviewCopy} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("renders no card when status is ok but no finite value is present", () => {
+    const { container } = render(<TemperatureOverviewCard live={{ temp: Number.NaN, temp_status: "ok" }} copy={overviewCopy} />);
+    expect(container).toBeEmptyDOMElement();
   });
 });

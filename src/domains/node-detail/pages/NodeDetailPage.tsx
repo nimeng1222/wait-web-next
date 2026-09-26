@@ -10,7 +10,7 @@ import { Button } from "@/shared/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
 import { LoadingView } from "@/shared/ui/LoadingView";
 import { formatBytes, formatUptime } from "@/shared/utils/format";
-import { formatHostTemp } from "@/domains/home/utils/liveData";
+import { formatHostTemp, hasHostTempReading } from "@/domains/home/utils/liveData";
 import { useLang } from "@/shared/i18n/LangProvider";
 import { deferEffectTask } from "@/shared/utils/deferredEffect";
 import { buildLinePathWithGaps, getNodeStatus, nearestPoint, pointTolerance, makeYScaler, HOST_TEMP_Y_MIN, HOST_TEMP_Y_MAX, HOST_TEMP_UNIT, type ChartPoint, type ChartSeries, type NodeStatus } from "../utils/chart";
@@ -340,6 +340,50 @@ function OverviewCard({
         {ring}
       </CardContent>
     </Card>
+  );
+}
+
+export function TemperatureOverviewCard({
+  live,
+  copy,
+}: {
+  live?: { temp?: number; temp_status?: string };
+  copy: {
+    temperature: string;
+    tempStatusHint: string;
+    tempMissing: string;
+    tempUnsupported: string;
+    tempUnavailable: string;
+    tempError: string;
+  };
+}) {
+  // Hosts without a sensor never reach the ok path; hide the whole card instead
+  // of stacking status text and a hint into the metric row.
+  if (!hasHostTempReading(live?.temp, live?.temp_status)) return null;
+  return (
+    <OverviewCard
+      icon={<Thermometer className="h-4 w-4" />}
+      title={copy.temperature}
+      metric={formatHostTemp(live?.temp, live?.temp_status, {
+        missing: copy.tempMissing,
+        unsupported: copy.tempUnsupported,
+        unavailable: copy.tempUnavailable,
+        error: copy.tempError,
+      })}
+      subMetric={live?.temp_status === "ok" ? HOST_TEMP_UNIT : copy.tempStatusHint}
+      ring={
+        <TempBadge
+          value={live?.temp}
+          status={live?.temp_status}
+          labels={{
+            missing: copy.tempMissing,
+            unsupported: copy.tempUnsupported,
+            unavailable: copy.tempUnavailable,
+            error: copy.tempError,
+          }}
+        />
+      }
+    />
   );
 }
 
@@ -986,29 +1030,7 @@ export function NodeDetailPage() {
             details={<div className="text-sm text-muted-foreground">{copy.load} {Number(live?.load.load1 ?? 0).toFixed(2)}</div>}
             ring={<ProgressRing percent={diskUsagePercent} color="#f59e0b" label="DISK" />}
           />
-          <OverviewCard
-            icon={<Thermometer className="h-4 w-4" />}
-            title={copy.temperature}
-            metric={formatHostTemp(live?.temp, live?.temp_status, {
-              missing: copy.tempMissing,
-              unsupported: copy.tempUnsupported,
-              unavailable: copy.tempUnavailable,
-              error: copy.tempError,
-            })}
-            subMetric={live?.temp_status === "ok" ? HOST_TEMP_UNIT : copy.tempStatusHint}
-            ring={
-              <TempBadge
-                value={live?.temp}
-                status={live?.temp_status}
-                labels={{
-                  missing: copy.tempMissing,
-                  unsupported: copy.tempUnsupported,
-                  unavailable: copy.tempUnavailable,
-                  error: copy.tempError,
-                }}
-              />
-            }
-          />
+          <TemperatureOverviewCard live={live} copy={copy} />
           <TrafficOverviewCard
             total={totalTraffic}
             limit={trafficLimit}

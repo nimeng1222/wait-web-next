@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatHostTemp, liveRecordsEqual, mapLiveRecord, mergeLiveData } from "./liveData";
+import { formatHostTemp, hasHostTempReading, liveRecordsEqual, mapLiveRecord, mergeLiveData } from "./liveData";
 import type { LiveData } from "../types";
 
 function makeRawRecord(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -143,5 +143,25 @@ describe("host temperature mapping and formatting", () => {
     expect(formatHostTemp(undefined, "error", labels)).toBe("读取失败");
     // status=ok but no value must not invent 0°C
     expect(formatHostTemp(undefined, "ok", labels)).toBe("—");
+  });
+});
+
+describe("hasHostTempReading", () => {
+  it("accepts only ok status with a finite reading", () => {
+    expect(hasHostTempReading(45, "ok")).toBe(true);
+    expect(hasHostTempReading(0, "ok")).toBe(true);
+    expect(hasHostTempReading(-10, "ok")).toBe(true);
+    expect(hasHostTempReading(120, "ok")).toBe(true);
+  });
+
+  it("rejects non-ok statuses and missing fields", () => {
+    expect(hasHostTempReading(undefined, "missing")).toBe(false);
+    expect(hasHostTempReading(undefined, "unsupported")).toBe(false);
+    expect(hasHostTempReading(undefined, "unavailable")).toBe(false);
+    expect(hasHostTempReading(undefined, "error")).toBe(false);
+    expect(hasHostTempReading(45, "unavailable")).toBe(false);
+    expect(hasHostTempReading(45, undefined)).toBe(false);
+    expect(hasHostTempReading(undefined, "ok")).toBe(false);
+    expect(hasHostTempReading(Number.NaN, "ok")).toBe(false);
   });
 });

@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { Activity, ArrowUpRight, Cpu, HardDrive, Network, Thermometer } from "lucide-react";
 
 import type { LiveDataRecord, NodeBasicInfo } from "../types";
-import { formatHostTemp, liveRecordsEqual } from "../utils/liveData";
+import { formatHostTemp, hasHostTempReading, liveRecordsEqual } from "../utils/liveData";
 import { normalizeCurrency, toCNY, type RateMap } from "@/shared/utils/fxRate";
 import { formatBytes, formatSpeed } from "@/shared/utils/format";
 import { getOSImage } from "@/shared/utils/os";
@@ -293,19 +293,21 @@ function HomeNodeCardComponent({ basic, live, online, rates = defaultRates }: Ho
                 icon={<Activity className="h-3 w-3 text-amber-500" />}
                 barColor="bg-amber-500"
               />
-              <MetricBlock
-                label={t("home.card.temp")}
-                value={formatHostTemp(liveData.temp, liveData.temp_status, {
-                  missing: t("temp.status.missing"),
-                  unsupported: t("temp.status.unsupported"),
-                  unavailable: t("temp.status.unavailable"),
-                  error: t("temp.status.error"),
-                })}
-                subValue={liveData.temp_status === "ok" ? undefined : t("temp.status.hint")}
-                percentage={liveData.temp_status === "ok" && typeof liveData.temp === "number" ? Math.min(Math.max(liveData.temp, 0), 100) : 0}
-                icon={<Thermometer className="h-3 w-3 text-rose-500" />}
-                barColor="bg-rose-500"
-              />
+              {hasHostTempReading(liveData.temp, liveData.temp_status) ? (
+                <MetricBlock
+                  label={t("home.card.temp")}
+                  value={formatHostTemp(liveData.temp, liveData.temp_status, {
+                    missing: t("temp.status.missing"),
+                    unsupported: t("temp.status.unsupported"),
+                    unavailable: t("temp.status.unavailable"),
+                    error: t("temp.status.error"),
+                  })}
+                  subValue={liveData.temp_status === "ok" ? undefined : t("temp.status.hint")}
+                  percentage={liveData.temp_status === "ok" && typeof liveData.temp === "number" ? Math.min(Math.max(liveData.temp, 0), 100) : 0}
+                  icon={<Thermometer className="h-3 w-3 text-rose-500" />}
+                  barColor="bg-rose-500"
+                />
+              ) : null}
             </div>
 
             <div className="mt-2 flex items-center justify-between border-t border-border/30 pt-2 text-[11px] text-muted-foreground">

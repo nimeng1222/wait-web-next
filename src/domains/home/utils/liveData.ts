@@ -102,6 +102,14 @@ export function formatHostTemp(
 }
 
 /**
+ * Whether a host-temperature sample carries a displayable reading. Overview
+ * rows/cards render only on this path; other statuses hide the metric entirely.
+ */
+export function hasHostTempReading(temp: number | undefined, status: string | undefined): boolean {
+  return status === "ok" && typeof temp === "number" && Number.isFinite(temp);
+}
+
+/**
  * LiveDataRecord 全字段相等判断（structural sharing 与 HomeNodeCard memo 共用）。
  * 字段必须覆盖完整：cpu.usage、ram.used、swap.used、load1/5/15、disk.used、
  * network.up/down/totalUp/totalDown/cycleUp/cycleDown、connections.tcp/udp、
