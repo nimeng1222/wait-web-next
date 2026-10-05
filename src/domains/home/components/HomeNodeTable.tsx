@@ -154,7 +154,7 @@ function HomeNodeTableComponent({ nodes, liveData }: HomeNodeTableProps) {
                       <div className="flex items-center gap-2">
                         <span>{node.region || "🌐"}</span>
                         <Link className="font-medium text-foreground hover:text-primary" to={`/instance/${node.uuid}`}>
-                          {node.name}
+                          {node.name || node.uuid.slice(0, 8)}
                         </Link>
                       </div>
                     </td>

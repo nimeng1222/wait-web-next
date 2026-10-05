@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { addAdminClient, editAdminClient, fetchAdminClients, resetAdminClientToken, removeAdminClient, forceRemoveAdminClient } from "../api";
+import { addAdminClient, editAdminClient, fetchAdminClients, resetAdminClientToken, removeAdminClient } from "../api";
 import type { AdminClient } from "../types";
 import { deferEffectTask } from "@/shared/utils/deferredEffect";
 import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
@@ -53,11 +53,6 @@ export function useAdminClients(query: UseAdminClientsQuery) {
     await reload();
   }, [reload]);
 
-  const forceRemove = useCallback(async (uuid: string, reason: string, confirmPhrase: string) => {
-    await forceRemoveAdminClient(uuid, reason, confirmPhrase);
-    await reload();
-  }, [reload]);
-
   const edit = useCallback(async (uuid: string, updates: Record<string, unknown>) => {
     await editAdminClient(uuid, updates);
     await reload();
@@ -80,7 +75,6 @@ export function useAdminClients(query: UseAdminClientsQuery) {
     reload,
     create,
     remove,
-    forceRemove,
     edit,
     resetToken,
   };

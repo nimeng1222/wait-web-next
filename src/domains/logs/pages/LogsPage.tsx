@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FileText, ListFilter, RotateCcw, Search } from "lucide-react";
 import { useSearchParams } from "react-router";
 
@@ -14,7 +14,6 @@ import { useLang } from "@/shared/i18n/LangProvider";
 import { deferEffectTask } from "@/shared/utils/deferredEffect";
 import { buildLogSearchParams, emptyLogFilters, normalizeLogFilters, parseLogFiltersFromSearchParams, sameLogFilters } from "../query";
 import { useLogs } from "../hooks/useLogs";
-import { useSensitiveAuditSummary } from "../hooks/useSensitiveAuditSummary";
 import type { AuditLog, LogFilters } from "../types";
 import { StatCard, StatCardSmall } from "@/shared/ui/StatCard";
 
@@ -36,27 +35,6 @@ function logTypeClass(type: string) {
   return "bg-blue-500/10 text-blue-600 dark:text-blue-400";
 }
 
-function sensitiveKindClass(kind: "exec" | "high-risk-exec" | "terminal") {
-  if (kind === "high-risk-exec") return "bg-amber-500/10 text-amber-700 dark:text-amber-300";
-  if (kind === "terminal") return "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300";
-  return "bg-blue-500/10 text-blue-600 dark:text-blue-400";
-}
-
-function taskStatusClass(status: string) {
-  switch (status.toLowerCase()) {
-    case "success":
-      return "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400";
-    case "failed":
-      return "bg-red-500/10 text-red-600 dark:text-red-400";
-    case "partial":
-      return "bg-orange-500/10 text-orange-600 dark:text-orange-400";
-    case "running":
-      return "bg-amber-500/10 text-amber-600 dark:text-amber-400";
-    default:
-      return "bg-blue-500/10 text-blue-600 dark:text-blue-400";
-  }
-}
-
 function summarizeText(value: string, maxLength = 88) {
   const normalized = value.trim().replace(/\s+/g, " ");
   if (!normalized) {
@@ -66,20 +44,6 @@ function summarizeText(value: string, maxLength = 88) {
     return normalized;
   }
   return `${normalized.slice(0, maxLength - 3)}...`;
-}
-
-function extractTerminalAuditKeyword(message: string) {
-  const clientMatch = message.match(/client=([^,\s]+)/i);
-  if (clientMatch?.[1]) {
-    return clientMatch[1];
-  }
-
-  const terminalMatch = message.match(/terminal id:([^,\s]+)/i) || message.match(/id=([^,\s]+)/i);
-  if (terminalMatch?.[1]) {
-    return terminalMatch[1];
-  }
-
-  return "terminal";
 }
 
 function FilterField({ label, children }: { label: string; children: React.ReactNode }) {
@@ -128,24 +92,6 @@ export function LogsPage() {
     headerTitle: t("logs.headerTitle"),
     headerDesc: t("logs.headerDesc"),
     pageSizeLabel: t("logs.pageSizeLabel"),
-    summaryTitle: t("logs.summaryTitle"),
-    summaryDesc: t("logs.summaryDesc"),
-    summaryHighRisk: t("logs.summaryHighRisk"),
-    summaryPending: t("logs.summaryPending"),
-    summaryTerminal: t("logs.summaryTerminal"),
-    summaryLatest: t("logs.summaryLatest"),
-    summaryLatestEmpty: t("logs.summaryLatestEmpty"),
-    summaryRefresh: t("logs.summaryRefresh"),
-    summaryLoading: t("logs.summaryLoading"),
-    summaryLoadFailed: t("logs.summaryLoadFailed"),
-    summaryRecentTitle: t("logs.summaryRecentTitle"),
-    summaryRecentDesc: t("logs.summaryRecentDesc"),
-    summaryEmpty: t("logs.summaryEmpty"),
-    summaryOpenLogs: t("logs.summaryOpenLogs"),
-    summaryKindExec: t("logs.summaryKindExec"),
-    summaryKindHighRisk: t("logs.summaryKindHighRisk"),
-    summaryKindTerminal: t("logs.summaryKindTerminal"),
-    summaryNodes: (count: number | string) => t("logs.summaryNodes").replace("{count}", String(count)),
     filterTitle: t("logs.filterTitle"),
     filterDesc: t("logs.filterDesc"),
     filterType: t("logs.filterType"),
@@ -156,8 +102,6 @@ export function LogsPage() {
     filterApply: t("logs.filterApply"),
     filterClear: t("logs.filterClear"),
     quickFilters: t("logs.quickFilters"),
-    quickTerminal: t("logs.quickTerminal"),
-    quickExec: t("logs.quickExec"),
     quickWarn: t("logs.quickWarn"),
     quickError: t("logs.quickError"),
     statFilters: t("logs.statFilters"),
@@ -188,7 +132,6 @@ export function LogsPage() {
   const [draftFilters, setDraftFilters] = useState<LogFilters>(() => urlFilters);
   const [filters, setFilters] = useState<LogFilters>(() => urlFilters);
   const { payload, loading, error } = useLogs(page, limit, filters);
-  const { summary, loading: summaryLoading, error: summaryError, reload: reloadSummary } = useSensitiveAuditSummary();
 
   const totalPages = Math.max(Math.ceil((payload.total || 0) / limit), 1);
   const activeFilterCount = useMemo(() => [filters.msg_type, filters.uuid, filters.keyword].filter((value) => value.trim().length > 0).length, [filters]);
@@ -198,90 +141,6 @@ export function LogsPage() {
     }
     return payload.logs[0] ?? null;
   }, [payload.logs, selected]);
-  const pendingExecCount = useMemo(() => summary.recentTasks.filter((task) => task.pending_count > 0).length, [summary.recentTasks]);
-  const latestSensitiveTime = useMemo(() => {
-    const timestamps = [
-      ...summary.recentTasks.map((task) => task.created_at),
-      ...summary.terminalLogs.map((log) => log.time),
-    ]
-      .map((value) => Date.parse(value))
-      .filter((value) => Number.isFinite(value));
-
-    if (timestamps.length === 0) {
-      return null;
-    }
-
-    return new Date(Math.max(...timestamps)).toLocaleString();
-  }, [summary.recentTasks, summary.terminalLogs]);
-
-  const formatTaskStatus = useCallback((status: string) => {
-    switch (status.toLowerCase()) {
-      case "success":
-        return t("logs.taskStatus.success");
-      case "failed":
-        return t("logs.taskStatus.failed");
-      case "partial":
-        return t("logs.taskStatus.partial");
-      case "running":
-        return t("logs.taskStatus.running");
-      default:
-        return t("logs.taskStatus.pending");
-    }
-  }, [t]);
-
-  const recentSensitiveItems = useMemo(() => {
-    type SensitiveItem = {
-      key: string;
-      kind: "exec" | "high-risk-exec" | "terminal";
-      label: string;
-      title: string;
-      subtitle: string;
-      time: string;
-      status?: string;
-      statusTone?: string;
-      filters: LogFilters;
-    };
-
-    const execItems = summary.recentTasks.map((task): SensitiveItem => {
-      const highRisk = task.risk_level.toLowerCase() === "high";
-      return {
-        key: `task-${task.task_id}`,
-        kind: highRisk ? "high-risk-exec" : "exec",
-        label: highRisk ? copy.summaryKindHighRisk : copy.summaryKindExec,
-        title: summarizeText(task.command || task.reason || task.task_id),
-        subtitle: [task.requested_by || copy.dash, formatTaskStatus(task.status), copy.summaryNodes(task.requested_count)].join(" · "),
-        time: task.created_at,
-        status: formatTaskStatus(task.status),
-        statusTone: taskStatusClass(task.status),
-        filters: {
-          msg_type: "warn",
-          uuid: task.requested_by || "",
-          keyword: task.task_id || "exec task created",
-        },
-      };
-    });
-
-    const terminalItems = summary.terminalLogs.map((log): SensitiveItem => {
-      const keyword = extractTerminalAuditKeyword(log.message);
-      return {
-        key: `terminal-${log.id}`,
-        kind: "terminal",
-        label: copy.summaryKindTerminal,
-        title: summarizeText(log.message),
-        subtitle: [keyword, log.ip || copy.dash].join(" · "),
-        time: log.time,
-        filters: {
-          msg_type: "terminal",
-          uuid: "",
-          keyword,
-        },
-      };
-    });
-
-    return [...execItems, ...terminalItems]
-      .sort((left, right) => Date.parse(right.time) - Date.parse(left.time))
-      .slice(0, 6);
-  }, [copy, formatTaskStatus, summary.recentTasks, summary.terminalLogs]);
 
   function updateDraftFilter(key: keyof LogFilters, value: string) {
     setDraftFilters((current) => ({ ...current, [key]: value }));
@@ -361,73 +220,6 @@ export function LogsPage() {
       </Card>
 
       <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
-        <CardHeader className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div>
-            <div className="text-sm font-medium text-primary">{copy.summaryTitle}</div>
-            <CardTitle className="mt-2 text-xl">{copy.summaryTitle}</CardTitle>
-            <CardDescription className="mt-2">{copy.summaryDesc}</CardDescription>
-          </div>
-          <Button variant="outline" type="button" onClick={() => void reloadSummary()} disabled={summaryLoading}>
-            <RotateCcw className={cn("h-4 w-4", summaryLoading ? "animate-spin" : "")} />
-            {copy.summaryRefresh}
-          </Button>
-        </CardHeader>
-        <CardContent className="grid gap-4">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <StatCard label={copy.summaryHighRisk}>{summary.highRiskTasks.length}</StatCard>
-            <StatCard label={copy.summaryPending}>{pendingExecCount}</StatCard>
-            <StatCard label={copy.summaryTerminal}>{summary.terminalLogs.length}</StatCard>
-            <StatCard label={copy.summaryLatest} valueClassName="text-sm">{latestSensitiveTime || copy.summaryLatestEmpty}</StatCard>
-          </div>
-
-          {summaryError ? (
-            <AlertBanner variant="error">{copy.summaryLoadFailed}: {summaryError}</AlertBanner>
-          ) : null}
-
-          {summaryLoading ? (
-            <div className="rounded-2xl border border-border/60 bg-background/70 px-4 py-6 text-center text-sm text-muted-foreground">
-              {copy.summaryLoading}
-            </div>
-          ) : (
-            <div className="grid gap-3">
-              <div>
-                <div className="text-sm font-medium text-foreground">{copy.summaryRecentTitle}</div>
-                <div className="mt-1 text-sm text-muted-foreground">{copy.summaryRecentDesc}</div>
-              </div>
-              {recentSensitiveItems.length === 0 ? (
-                <EmptyState>{copy.summaryEmpty}</EmptyState>
-              ) : (
-                <div className="grid gap-3">
-                  {recentSensitiveItems.map((item) => (
-                    <div key={item.key} className="rounded-2xl border border-border/60 bg-background/70 p-4">
-                      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Badge className={cn("border-0", sensitiveKindClass(item.kind))}>{item.label}</Badge>
-                            {item.status ? (
-                              <Badge className={cn("border-0", item.statusTone)}>{item.status}</Badge>
-                            ) : null}
-                          </div>
-                          <div className="mt-3 text-sm font-semibold text-foreground">{item.title || copy.dash}</div>
-                          <div className="mt-1 text-xs text-muted-foreground">{item.subtitle}</div>
-                        </div>
-                        <div className="flex flex-col items-start gap-3 lg:items-end">
-                          <div className="text-xs text-muted-foreground">{new Date(item.time).toLocaleString()}</div>
-                          <Button variant="outline" size="sm" type="button" onClick={() => commitFilters(item.filters)}>
-                            {copy.summaryOpenLogs}
-                          </Button>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
         <CardHeader>
           <div className="flex items-center gap-2 text-sm font-medium text-primary">
             <Search className="h-4 w-4" />
@@ -450,7 +242,6 @@ export function LogsPage() {
                 <option value="error">error</option>
                 <option value="login">login</option>
                 <option value="logout">logout</option>
-                <option value="terminal">terminal</option>
               </select>
             </FilterField>
 
@@ -494,12 +285,6 @@ export function LogsPage() {
 
           <div className="flex flex-wrap gap-2">
             <Badge className="border-0 bg-secondary/60 text-secondary-foreground">{copy.quickFilters}</Badge>
-            <Button variant="outline" size="sm" type="button" onClick={() => applyQuickFilter({ msg_type: "terminal", uuid: "", keyword: "" })}>
-              {copy.quickTerminal}
-            </Button>
-            <Button variant="outline" size="sm" type="button" onClick={() => applyQuickFilter({ msg_type: "", uuid: "", keyword: "exec task created" })}>
-              {copy.quickExec}
-            </Button>
             <Button variant="outline" size="sm" type="button" onClick={() => applyQuickFilter({ msg_type: "warn", uuid: "", keyword: "" })}>
               {copy.quickWarn}
             </Button>

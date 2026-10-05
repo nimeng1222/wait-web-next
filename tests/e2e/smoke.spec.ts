@@ -31,7 +31,6 @@ const baseSiteSettings = {
   script_domain: '',
   allow_cors: false,
   private_site: false,
-  send_ip_addr_to_guest: false,
   custom_head: '',
   custom_body: '',
   tempory_share_token: '',
@@ -42,8 +41,6 @@ const baseSiteSettings = {
   record_enabled: true,
   record_preserve_time: 720,
   ping_record_preserve_time: 24,
-  nezha_compat_enabled: false,
-  nezha_compat_listen: '',
   api_key: '',
   o_auth_enabled: false,
   o_auth_provider: 'github',
@@ -279,26 +276,6 @@ async function mockRpc(page: Page, results: RpcMethodResultMap = {}) {
         id: payload.id ?? null,
         result,
       }),
-    });
-  });
-}
-
-async function mockAuditLogs(page: Page, logs: Array<Record<string, unknown>> = []) {
-  await page.route('**/api/admin/logs*', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify(envelope({ logs, total: logs.length })),
-    });
-  });
-}
-
-async function mockExecHistory(page: Page, tasks: Array<Record<string, unknown>> = []) {
-  await page.route('**/api/admin/task/all*', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify(envelope(tasks)),
     });
   });
 }
@@ -782,45 +759,6 @@ test.describe('wait-web-next smoke', () => {
     await expect(page.getByText('Ubuntu 24.04')).toBeVisible();
   });
 
-  test('shows remote execution disabled state', async ({ page }) => {
-    await mockPublicInfo(page);
-    await mockSession(page, { logged_in: true, username: 'admin' });
-    await mockSiteSettings(page, { overrides: { allow_remote_exec: false } });
-    await mockRpc(page, { 'common:getNodes': rpcNodeDirectory });
-    await mockExecHistory(page);
-
-    await page.goto('/admin/exec');
-
-    await expect(page.getByText(/远程执行已在通用设置中关闭|Remote execution is disabled in general settings/i)).toBeVisible();
-    await page.getByRole('checkbox').first().check();
-    await expect(page.getByRole('button', { name: /执行命令|Execute/i })).toBeDisabled();
-  });
-
-  test('shows terminal disabled state', async ({ page }) => {
-    await mockPublicInfo(page);
-    await mockSession(page, { logged_in: true, username: 'admin' });
-    await mockSiteSettings(page, { overrides: { allow_terminal_access: false } });
-    await mockAdminClientList(page, [adminClients[0]]);
-    await mockAuditLogs(page);
-
-    await page.goto(`/terminal?uuid=${adminClients[0].uuid}`);
-
-    await expect(page.getByText(/网页终端已在通用设置中关闭|Web terminal access is disabled in general settings/i)).toBeVisible();
-    await expect(page.getByRole('button', { name: /连接终端|Connect Terminal/i })).toBeDisabled();
-    await expect(page.getByRole('button', { name: /粘贴并发送|Paste & Send/i })).toBeDisabled();
-  });
-
-  test('guards the terminal route for signed-out visitors', async ({ page }) => {
-    await mockPublicInfo(page);
-    await mockSession(page, { logged_in: false, username: 'Guest' });
-
-    await page.goto(`/terminal?uuid=${adminClients[0].uuid}`);
-
-    await expect(page.getByRole('heading', { name: /Admin 登录|Admin Login/i })).toBeVisible();
-    await expect(page.getByLabel(/用户名|Username/i)).toBeVisible();
-    await expect(page.getByText(/网页终端|Web Terminal/i)).toHaveCount(0);
-  });
-
   test('keeps the rotated token visible when every clipboard path fails', async ({ page }) => {
     await page.addInitScript(() => {
       Object.defineProperty(navigator, 'clipboard', {
@@ -869,7 +807,7 @@ test.describe('wait-web-next smoke', () => {
 
     await expect(page.getByRole('heading', { name: /节点管理|Node management/i })).toBeVisible();
     await expect(page.locator('table')).toBeHidden();
-    await expect(page.getByRole('button', { name: /终端|Terminal/i }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /安装脚本|Install script/i }).first()).toBeVisible();
 
     await page.getByText('Beta Node').first().click();
     await expect(page.getByText('Beta public detail note')).toBeVisible();

@@ -119,13 +119,6 @@ export async function removeAdminClient(uuid: string) {
   });
 }
 
-export async function forceRemoveAdminClient(uuid: string, reason: string, confirmPhrase: string) {
-  return requestJson<Record<string, unknown>>(
-    `/api/admin/client/${uuid}/force-remove`,
-    asJsonRequest({ reason, confirm_phrase: confirmPhrase }, { method: "POST" }),
-  );
-}
-
 /**
  * 重置该 client 的 agent token 并返回新的明文值（仅此一次）。
  *

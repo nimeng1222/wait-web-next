@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Database, Globe2, KeyRound, Radar, Shield } from "lucide-react";
+import { Database, Globe2, KeyRound } from "lucide-react";
 
 import { useLang } from "@/shared/i18n/LangProvider";
 import { ApiError } from "@/shared/utils/http";
@@ -112,7 +112,6 @@ export function GeneralSettingsPage() {
     sectionDesc: t("generalSettings.sectionDesc"),
     geoIpBadge: t("generalSettings.geoIpBadge"),
     recordBadge: t("generalSettings.recordBadge"),
-    nezhaBadge: t("generalSettings.nezhaBadge"),
     enabled: t("generalSettings.enabled"),
     disabled: t("generalSettings.disabled"),
     autoDiscoverySection: t("generalSettings.autoDiscoverySection"),
@@ -147,24 +146,12 @@ export function GeneralSettingsPage() {
     estimatedNote: t("generalSettings.estimatedNote"),
     saveRecord: t("generalSettings.saveRecord"),
     recordPreserveError: t("generalSettings.recordPreserveError"),
-    nezhaSection: t("generalSettings.nezhaSection"),
-    nezhaDesc: t("generalSettings.nezhaDesc"),
-    enableNezha: t("generalSettings.enableNezha"),
-    listenAddressLabel: t("generalSettings.listenAddressLabel"),
-    listenPlaceholder: t("generalSettings.listenPlaceholder"),
-    saveNezha: t("generalSettings.saveNezha"),
-    safetySection: t("generalSettings.safetySection"),
-    safetyDesc: t("generalSettings.safetyDesc"),
-    remoteExecLabel: t("generalSettings.remoteExecLabel"),
-    terminalAccessLabel: t("generalSettings.terminalAccessLabel"),
-    safetyHint: t("generalSettings.safetyHint"),
   };
   const { settings, loading, error, saving, save } = useSiteSettings();
   const [autoDiscoveryKey, setAutoDiscoveryKey] = useState("");
   const [geoIpProvider, setGeoIpProvider] = useState<GeoIpProvider>("empty");
   const [recordPreserveTime, setRecordPreserveTime] = useState("720");
   const [pingRecordPreserveTime, setPingRecordPreserveTime] = useState("24");
-  const [nezhaCompatListen, setNezhaCompatListen] = useState("");
   const [geoIpQuery, setGeoIpQuery] = useState("");
   const [geoIpResult, setGeoIpResult] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -178,7 +165,6 @@ export function GeneralSettingsPage() {
       setGeoIpProvider((settings.geo_ip_provider as GeoIpProvider) || "empty");
       setRecordPreserveTime(String(settings.record_preserve_time || 720));
       setPingRecordPreserveTime(String(settings.ping_record_preserve_time || 24));
-      setNezhaCompatListen(settings.nezha_compat_listen || "");
     });
   }, [settings]);
 
@@ -290,9 +276,6 @@ export function GeneralSettingsPage() {
           <StatCard label={copy.recordBadge}>
             <Badge variant={settings.record_enabled ? "default" : "outline"}>{settings.record_enabled ? copy.enabled : copy.disabled}</Badge>
           </StatCard>
-          <StatCard label={copy.nezhaBadge} className="sm:col-span-2 lg:col-span-1">
-            <Badge variant={settings.nezha_compat_enabled ? "default" : "outline"}>{settings.nezha_compat_enabled ? copy.enabled : copy.disabled}</Badge>
-          </StatCard>
         </CardContent>
       </Card>
 
@@ -385,45 +368,8 @@ export function GeneralSettingsPage() {
             </div>
           </CardContent>
         </Card>
-
-        <Card className="h-full border-border/60 bg-card/70 shadow-sm backdrop-blur flex flex-col">
-          <CardHeader>
-            <div className="flex items-center gap-2 text-sm font-medium text-primary">
-              <Radar className="h-4 w-4" />
-              {copy.nezhaSection}
-            </div>
-            <CardTitle className="text-xl">{copy.nezhaSection}</CardTitle>
-            <CardDescription>{copy.nezhaDesc}</CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-1 flex-col gap-4">
-            <ToggleRow checked={settings.nezha_compat_enabled} label={copy.enableNezha} onChange={(checked) => void handleSave({ nezha_compat_enabled: checked })} />
-            <Field label={copy.listenAddressLabel}>
-              <input className="h-11 rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" value={nezhaCompatListen} onChange={(event) => setNezhaCompatListen(event.target.value)} placeholder={copy.listenPlaceholder} />
-            </Field>
-            <div className="mt-auto grid gap-2 sm:flex sm:justify-end">
-              <Button type="button" disabled={saving} onClick={() => void handleSave({ nezha_compat_listen: nezhaCompatListen })}>{saving ? copy.saving : copy.saveNezha}</Button>
-            </div>
-          </CardContent>
-        </Card>
       </div>
 
-      <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
-        <CardHeader>
-          <div className="flex items-center gap-2 text-sm font-medium text-primary">
-            <Shield className="h-4 w-4" />
-            {copy.safetySection}
-          </div>
-          <CardTitle className="text-xl">{copy.safetySection}</CardTitle>
-          <CardDescription>{copy.safetyDesc}</CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-4">
-          <ToggleRow checked={settings.allow_remote_exec} label={copy.remoteExecLabel} onChange={(checked) => void handleSave({ allow_remote_exec: checked })} />
-          <ToggleRow checked={settings.allow_terminal_access} label={copy.terminalAccessLabel} onChange={(checked) => void handleSave({ allow_terminal_access: checked })} />
-          <div className="rounded-2xl border border-border/60 bg-background/70 p-4 text-sm text-muted-foreground">
-            {copy.safetyHint}
-          </div>
-        </CardContent>
-      </Card>
     </div>
   );
 }

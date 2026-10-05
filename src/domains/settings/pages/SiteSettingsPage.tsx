@@ -78,7 +78,6 @@ export function SiteSettingsPage() {
     accessControlTitle: t("siteSettings.accessControlTitle"),
     accessControlDesc: t("siteSettings.accessControlDesc"),
     enablePrivateSite: t("siteSettings.enablePrivateSite"),
-    showIpToGuest: t("siteSettings.showIpToGuest"),
     allowCorsRequest: t("siteSettings.allowCorsRequest"),
     tempShareSection: t("siteSettings.tempShareSection"),
     tempShareTitle: t("siteSettings.tempShareTitle"),
@@ -229,7 +228,6 @@ export function SiteSettingsPage() {
           </CardHeader>
           <CardContent className="grid gap-3">
             <ToggleRow checked={settings.private_site} label={copy.enablePrivateSite} onChange={(checked) => void handleSave({ private_site: checked })} />
-            <ToggleRow checked={settings.send_ip_addr_to_guest} label={copy.showIpToGuest} onChange={(checked) => void handleSave({ send_ip_addr_to_guest: checked })} />
             <ToggleRow checked={settings.allow_cors} label={copy.allowCorsRequest} onChange={(checked) => void handleSave({ allow_cors: checked })} />
           </CardContent>
         </Card>

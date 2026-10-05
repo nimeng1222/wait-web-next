@@ -15,7 +15,6 @@ This is the web frontend of the **Wait Monitor** system, which consists of three
 ## Features
 
 - **Real-time monitoring** -- live node status, traffic, ping latency, network quality charts
-- **Terminal access** -- WebSocket-based remote terminal with reconnection and clipboard support
 - **Subscription management** -- billing overview, renewal alerts, cost breakdown by currency
 - **Notification system** -- offline/load alerts, configurable message channels
 - **API model monitoring** -- OpenAI-compatible relay/model health, history, and signed-in status dialog
@@ -70,10 +69,9 @@ src/
     about/            About page
     account/          Account settings (profile, 2FA, SSO)
     admin-clients/    Node list management (billing, monitoring)
-    admin-nodes/      Node detail view
+    node-detail/      Node detail view
     compatibility/    Legacy URL compatibility redirect
     common/           404, placeholder pages
-    exec/             Batch command execution
     home/             Dashboard overview, node cards, status panel
     logs/             Audit log viewer
     monitoring/       Service checks, OpenAI-compatible model monitoring, maintenance windows
@@ -82,7 +80,6 @@ src/
     sessions/         Session management
     settings/         Site, general, theme, sign-on, notification, custom settings
     subscriptions/    Subscription billing and renewal alerts
-    terminal/         Remote terminal page
     theme-managed/    Theme-hosted configuration
   shared/
     i18n/             Language provider (zh/en)

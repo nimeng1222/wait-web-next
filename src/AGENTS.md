@@ -10,15 +10,13 @@ src/
 │   ├── home/      # Dashboard (HomePage, components/, hooks/, types.ts, api.ts)
 │   ├── settings/  # Site/theme/sign-on settings
 │   ├── admin-clients/  # Client management
-│   ├── terminal/  # WebSocket terminal (xterm)
-│   ├── exec/      # Remote exec
 │   ├── logs/      # Audit logs
 │   ├── sessions/  # Session management
 │   ├── notifications/  # Alert rules
 │   ├── ping-tasks/    # Network monitoring
 │   ├── subscriptions/  # Payment/plans
 │   ├── node-detail/   # Single node view
-│   └── ... (16 domains total)
+│   └── ... (15 domains total)
 ├── app/            # App shell (bootstrap, providers, layouts, router)
 ├── shared/         # Reusable (ui/ Radix components, utils/, i18n/)
 └── main.tsx        # Entry → ReactDOM.createRoot → AppBootstrap

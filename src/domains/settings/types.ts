@@ -6,7 +6,6 @@ export type SiteSettings = {
   private_site: boolean;
   script_domain: string;
   base_scripts_url: string;
-  send_ip_addr_to_guest: boolean;
   custom_head: string;
   custom_body: string;
   tempory_share_token?: string;
@@ -17,14 +16,10 @@ export type SiteSettings = {
   record_enabled: boolean;
   record_preserve_time: number;
   ping_record_preserve_time: number;
-  nezha_compat_enabled: boolean;
-  nezha_compat_listen: string;
   api_key: string;
   o_auth_enabled: boolean;
   o_auth_provider: string;
   disable_password_login: boolean;
-  allow_remote_exec: boolean;
-  allow_terminal_access: boolean;
   notification_enabled: boolean;
   notification_method: string;
   notification_template: string;

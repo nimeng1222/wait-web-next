@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { fetchExecHistory, parseExecTaskResponse, parseTaskResults } from "@/domains/exec/pages/adminExecShared";
 import { fetchPingTasks } from "@/domains/ping-tasks/api";
 import { fetchSessions } from "@/domains/sessions/api";
 import { fetchSubscriptionStats, fetchSubscriptions } from "@/domains/subscriptions/api";
@@ -81,49 +80,5 @@ describe("critical API response schemas", () => {
     }]));
 
     await expect(fetchPingTasks()).rejects.toThrow("Expected ping task clients");
-  });
-
-  it("rejects malformed exec history counters and task results", async () => {
-    const task = {
-      task_id: "task-a",
-      clients: ["node-a"],
-      command: "system_info",
-      reason: "",
-      risk_level: "normal",
-      requested_by: "admin-a",
-      request_ip: "127.0.0.1",
-      created_at: "2026-08-17T00:00:00Z",
-      status: "running",
-      requested_count: 1,
-      finished_count: 0,
-      success_count: 0,
-      failed_count: 0,
-      pending_count: 1,
-      results: [{
-        client: "node-a",
-        result: "pending",
-        exit_code: null,
-        finished_at: null,
-        created_at: "2026-08-17T00:00:00Z",
-      }],
-    };
-    vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(envelope([{ ...task, pending_count: "1" }]))
-      .mockResolvedValueOnce(envelope([task]));
-
-    await expect(fetchExecHistory("", "all")).rejects.toThrow("Expected history pending_count");
-    await expect(fetchExecHistory("", "all")).resolves.toEqual([{
-      ...task,
-      results: [{ ...task.results[0], task_id: "task-a" }],
-    }]);
-    expect(() => parseExecTaskResponse({ task_id: 7, clients: [] })).toThrow("Expected exec task_id");
-    expect(() => parseTaskResults([{
-      task_id: "task-a",
-      client: "node-a",
-      result: "ok",
-      exit_code: "0",
-      finished_at: null,
-      created_at: "2026-08-17T00:00:00Z",
-    }])).toThrow("Expected task result exit_code");
   });
 });

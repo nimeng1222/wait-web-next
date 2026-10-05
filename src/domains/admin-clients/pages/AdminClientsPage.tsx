@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
-import { Copy, Pencil, Plus, Power, Search, TerminalSquare, Trash2 } from "lucide-react";
+import { Copy, Pencil, Plus, Search, Trash2 } from "lucide-react";
 
 import { ApiError } from "@/shared/utils/http";
 import { formatBillingCycle } from "@/shared/utils/billing";
@@ -17,10 +17,8 @@ import { StatCard } from "@/shared/ui/StatCard";
 import { useLang } from "@/shared/i18n/LangProvider";
 import { deferEffectTask } from "@/shared/utils/deferredEffect";
 import type { Lang } from "@/shared/i18n/LangProvider";
-import { useSiteSettings } from "@/domains/settings/hooks/useSiteSettings";
 import { AdminClientCreateDialog } from "./AdminClientCreateDialog";
 import { AdminClientDetailPanel } from "./AdminClientDetailPanel";
-import { AdminClientUninstallDialog } from "./AdminClientUninstallDialog";
 import { useAdminClients } from "../hooks/useAdminClients";
 import type { AdminClient } from "../types";
 
@@ -242,12 +240,7 @@ function buildUninstallScript() {
 }
 
 function formatClientVersion(version?: string) {
-  if (!version) return "—";
-  return version.replace(/^v/i, "") || "—";
-}
-
-function normalizeConfirmPhrase(value: string) {
-  return value.trim().toUpperCase().split(/\s+/).filter(Boolean).join(" ");
+  return (version ?? "").replace(/^v/i, "") || "—";
 }
 
 function ClientRow({
@@ -256,33 +249,27 @@ function ClientRow({
   onSelect,
   onCopyInstallScript,
   onCopyUninstallScript,
-  onOpenUninstall,
   onRemoveRecord,
   onEdit,
   t,
   lang,
   copy,
-  uninstallDisabled,
 }: {
   client: AdminClient;
   active: boolean;
   onSelect: (client: AdminClient) => void;
   onCopyInstallScript: (client: AdminClient) => void;
   onCopyUninstallScript: () => void;
-  onOpenUninstall: (client: AdminClient) => void;
   onRemoveRecord: (client: AdminClient) => void;
   onEdit: (client: AdminClient) => void;
   t: (key: string) => string;
   lang: Lang;
   copy: {
     free: string;
-    terminal: string;
     installScript: string;
     uninstallScript: string;
-    uninstall: string;
     remove: string;
   };
-  uninstallDisabled: boolean;
 }) {
   return (
     <tr
@@ -312,18 +299,6 @@ function ClientRow({
             type="button"
             onClick={(event) => {
               event.stopPropagation();
-              window.open(`/terminal?uuid=${client.uuid}`, "_blank", "noopener,noreferrer");
-            }}
-          >
-            <TerminalSquare className="h-4 w-4" />
-            {copy.terminal}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation();
               onCopyInstallScript(client);
             }}
           >
@@ -341,19 +316,6 @@ function ClientRow({
           >
             <Copy className="h-4 w-4" />
             {copy.uninstallScript}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            type="button"
-            disabled={uninstallDisabled}
-            onClick={(event) => {
-              event.stopPropagation();
-              onOpenUninstall(client);
-            }}
-          >
-            <Power className="h-4 w-4" />
-            {copy.uninstall}
           </Button>
           <Button
             variant="outline"
@@ -386,7 +348,6 @@ function ClientRow({
 
 export function AdminClientsPage() {
   const { t, lang } = useLang();
-  const { settings } = useSiteSettings();
   const pageSize = 50;
   const [searchTerm, setSearchTerm] = useState("");
   const [page, setPage] = useState(1);
@@ -400,7 +361,7 @@ export function AdminClientsPage() {
     }, 300);
     return () => window.clearTimeout(timer);
   }, [searchTerm]);
-  const { clients, filteredTotal, total, loading, error, create, remove, forceRemove, edit, resetToken } = useAdminClients({
+  const { clients, filteredTotal, total, loading, error, create, remove, edit, resetToken } = useAdminClients({
     page,
     limit: pageSize,
     keyword: debouncedSearchTerm,
@@ -430,11 +391,6 @@ export function AdminClientsPage() {
   });
   const [editSubmitting, setEditSubmitting] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
-  const [uninstallTarget, setUninstallTarget] = useState<AdminClient | null>(null);
-  const [uninstallReason, setUninstallReason] = useState("");
-  const [uninstallConfirmPhrase, setUninstallConfirmPhrase] = useState("");
-  const [uninstallSubmitting, setUninstallSubmitting] = useState(false);
-  const [uninstallError, setUninstallError] = useState<string | null>(null);
   const [installTarget, setInstallTarget] = useState<AdminClient | null>(null);
   const [installSubmitting, setInstallSubmitting] = useState(false);
   const [generatedInstall, setGeneratedInstall] = useState<{ script: string; token: string } | null>(null);
@@ -472,7 +428,6 @@ export function AdminClientsPage() {
     { label: t("adminClients.trafficMax"), value: "max" },
     { label: t("adminClients.trafficMin"), value: "min" },
   ];
-  const uninstallRequiredPhrase = "EXECUTE HIGH RISK";
 
   const copy = {
     createFailed: t("adminClients.createFailed"),
@@ -490,18 +445,6 @@ export function AdminClientsPage() {
     copyInstallScript: t("adminClients.copyInstallScript"),
     uninstallScriptCopied: t("adminClients.uninstallScriptCopied"),
     uninstallScriptCopyFailed: t("adminClients.uninstallScriptCopyFailed"),
-    uninstallFailed: t("adminClients.uninstallFailed"),
-    uninstallDisabled: t("adminClients.uninstallDisabled"),
-    uninstallDialog: t("adminClients.uninstallDialog"),
-    uninstallDialogDesc: t("adminClients.uninstallDialogDesc"),
-    uninstallReasonLabel: t("adminClients.uninstallReasonLabel"),
-    uninstallReasonPlaceholder: t("adminClients.uninstallReasonPlaceholder"),
-    uninstallConfirmLabel: t("adminClients.uninstallConfirmLabel"),
-    uninstallConfirmPlaceholder: t("adminClients.uninstallConfirmPlaceholder"),
-    uninstallConfirmHint: t("adminClients.uninstallConfirmHint").replace("{phrase}", uninstallRequiredPhrase),
-    uninstallSubmit: t("adminClients.uninstallSubmit"),
-    uninstallSubmitting: t("adminClients.uninstallSubmitting"),
-    uninstallSuccess: t("adminClients.uninstallSuccess"),
     removeFailed: t("adminClients.removeFailed"),
     removeConfirm: (name: string) => t("adminClients.removeConfirm").replace("{name}", name),
     loadingTitle: t("adminClients.loadingTitle"),
@@ -581,10 +524,8 @@ export function AdminClientsPage() {
     editTrafficLimitInvalid: t("adminClients.editTrafficLimitInvalid"),
     editFailed: t("adminClients.editFailed"),
     save: t("adminClients.save"),
-    terminal: t("adminClients.terminal"),
     installScript: t("adminClients.installScript"),
     uninstallScript: t("adminClients.uninstallScript"),
-    uninstall: t("adminClients.uninstall"),
     remove: t("adminClients.remove"),
     clientDetail: t("adminClients.clientDetail"),
     resetMonthStart: t("adminClients.resetMonthStart"),
@@ -691,13 +632,6 @@ export function AdminClientsPage() {
     }
   }
 
-  function openUninstallDialog(client: AdminClient) {
-    setUninstallTarget(client);
-    setUninstallReason("");
-    setUninstallConfirmPhrase("");
-    setUninstallError(null);
-  }
-
   async function handleRemoveRecord(client: AdminClient) {
     if (!window.confirm(copy.removeConfirm(client.name || client.uuid))) return;
     try {
@@ -705,29 +639,6 @@ export function AdminClientsPage() {
       if (selected?.uuid === client.uuid) setSelected(null);
     } catch {
       window.alert(copy.removeFailed);
-    }
-  }
-
-  async function handleSubmitUninstall() {
-    if (!uninstallTarget) return;
-
-    setUninstallSubmitting(true);
-    setUninstallError(null);
-    try {
-      await forceRemove(
-        uninstallTarget.uuid,
-        uninstallReason.trim(),
-        normalizeConfirmPhrase(uninstallConfirmPhrase),
-      );
-      setUninstallTarget(null);
-      setUninstallReason("");
-      setUninstallConfirmPhrase("");
-      window.alert(copy.uninstallSuccess);
-    } catch (cause) {
-      setUninstallError(cause instanceof ApiError || cause instanceof Error ? cause.message : copy.uninstallFailed);
-    }
-    finally {
-      setUninstallSubmitting(false);
     }
   }
 
@@ -828,7 +739,6 @@ export function AdminClientsPage() {
     () => calculateDerivedExpiryDate(editForm.purchase_date, editForm.billing_cycle),
     [editForm.purchase_date, editForm.billing_cycle],
   );
-  const uninstallReady = uninstallReason.trim().length >= 8 && normalizeConfirmPhrase(uninstallConfirmPhrase) === uninstallRequiredPhrase;
 
   if (loading && clients.length === 0) {
     return <LoadingView title={copy.loadingTitle} description={copy.loadingDesc} />;
@@ -859,9 +769,6 @@ export function AdminClientsPage() {
       </Card>
 
       {error ? <AlertBanner variant="error">{error}</AlertBanner> : null}
-      {!settings.allow_remote_exec ? (
-        <AlertBanner variant="warning">{copy.uninstallDisabled}</AlertBanner>
-      ) : null}
 
       <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
         <CardContent className="p-6">
@@ -931,19 +838,6 @@ export function AdminClientsPage() {
                             type="button"
                             onClick={(event) => {
                               event.stopPropagation();
-                              window.open(`/terminal?uuid=${client.uuid}`, "_blank", "noopener,noreferrer");
-                            }}
-                          >
-                            <TerminalSquare className="h-4 w-4" />
-                            {copy.terminal}
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="w-full"
-                            type="button"
-                            onClick={(event) => {
-                              event.stopPropagation();
                               requestCopyInstallScript(client);
                             }}
                           >
@@ -962,20 +856,6 @@ export function AdminClientsPage() {
                           >
                             <Copy className="h-4 w-4" />
                             {copy.uninstallScript}
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="w-full"
-                            type="button"
-                            disabled={!settings.allow_remote_exec}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              openUninstallDialog(client);
-                            }}
-                          >
-                            <Power className="h-4 w-4" />
-                            {copy.uninstall}
                           </Button>
                           <div className="grid grid-cols-2 gap-2">
                             <Button
@@ -1035,13 +915,11 @@ export function AdminClientsPage() {
                           onSelect={setSelected}
                           onCopyInstallScript={(item) => requestCopyInstallScript(item)}
                           onCopyUninstallScript={() => void handleCopyUninstallScript()}
-                          onOpenUninstall={(item) => openUninstallDialog(item)}
                           onRemoveRecord={(item) => void handleRemoveRecord(item)}
                           onEdit={(item) => void openEditDialog(item)}
                           t={t}
                           lang={lang}
                           copy={copy}
-                          uninstallDisabled={!settings.allow_remote_exec}
                         />
                       ))}
                       {displayedClients.length === 0 ? (
@@ -1351,22 +1229,6 @@ export function AdminClientsPage() {
           </CardContent>
         </ResponsiveDialog>
       ) : null}
-
-      <AdminClientUninstallDialog
-        uninstallTarget={uninstallTarget}
-        uninstallSubmitting={uninstallSubmitting}
-        uninstallReason={uninstallReason}
-        setUninstallReason={setUninstallReason}
-        uninstallConfirmPhrase={uninstallConfirmPhrase}
-        setUninstallConfirmPhrase={setUninstallConfirmPhrase}
-        uninstallRequiredPhrase={uninstallRequiredPhrase}
-        uninstallError={uninstallError}
-        uninstallReady={uninstallReady}
-        allowRemoteExec={settings.allow_remote_exec}
-        onClose={() => setUninstallTarget(null)}
-        onSubmit={() => void handleSubmitUninstall()}
-        copy={copy}
-      />
     </div>
   );
 }

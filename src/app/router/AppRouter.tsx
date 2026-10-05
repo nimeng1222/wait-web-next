@@ -36,7 +36,7 @@ export function AppRouter() {
 
   // 公开路由（PublicLayout 下的首页和节点详情）只需 publicInfo 就绪即可开始渲染，
   // 不必等 /api/me；私密站点额外等 /api/me，避免已登录用户闪现登录框。
-  // 其余路由（/admin、/terminal 等）维持原门控：等 isBootstrapping（含 /api/me）完成，
+  // 其余路由（/admin 等）维持原门控：等 isBootstrapping（含 /api/me）完成，
   // 再由各自的 session guard 鉴权，不提前放出后台内容。
   const isPublicRoute = location.pathname === "/" || location.pathname.startsWith("/instance/");
   const publicRouteReady = !publicLoading && (!publicInfo?.private_site || !sessionLoading);

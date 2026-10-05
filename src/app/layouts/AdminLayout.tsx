@@ -1,4 +1,4 @@
-import { Activity, FolderCog, LayoutDashboard, LogOut, Logs, MonitorSmartphone, PackageOpen, Settings, TerminalSquare, UserCircle2, Waves, ChevronRight, Home, Menu, X, Globe, ArrowLeft, Moon, Sun, Radar, ShieldAlert } from "lucide-react";
+import { Activity, FolderCog, LayoutDashboard, LogOut, Logs, MonitorSmartphone, PackageOpen, Settings, UserCircle2, Waves, ChevronRight, Home, Menu, X, Globe, ArrowLeft, Moon, Sun, Radar, ShieldAlert } from "lucide-react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import { useAppState } from "@/app/providers/AppStateProvider";
 import { LoginCard } from "@/shared/ui/LoginCard";
@@ -32,7 +32,6 @@ const navItems = [
       { to: "/admin/settings/general", labelKey: "admin.nav.settings.general" },
     ],
   },
-  { to: "/admin/exec", labelKey: "admin.nav.exec", icon: TerminalSquare },
   { to: "/admin/logs", labelKey: "admin.nav.logs", icon: Logs },
   { to: "/admin/theme_managed", labelKey: "admin.nav.theme", icon: FolderCog },
   { to: "/admin/about", labelKey: "admin.nav.about", icon: LayoutDashboard },
@@ -58,7 +57,6 @@ function getBreadcrumb(path: string, t: (key: string) => string) {
     };
     return { main: t("admin.breadcrumb.settings"), sub: t(labelMap[sub || ""] || "admin.breadcrumb.settings") };
   }
-  if (path === "/admin/exec") return { main: t("admin.breadcrumb.admin"), sub: t("admin.breadcrumb.exec") };
   if (path === "/admin/logs") return { main: t("admin.breadcrumb.admin"), sub: t("admin.breadcrumb.logs") };
   if (path === "/admin/theme_managed") return { main: t("admin.breadcrumb.theme"), sub: t("admin.breadcrumb.theme") };
   if (path === "/admin/about") return { main: t("admin.breadcrumb.about"), sub: t("admin.breadcrumb.about") };

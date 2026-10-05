@@ -3,7 +3,6 @@ import { Navigate } from "react-router";
 import { PublicLayout } from "../layouts/PublicLayout";
 import { HomePage } from "@/domains/home/pages/HomePage";
 import { lazyPage, type PreloadableLazyComponent } from "./lazyPage";
-import { AuthenticatedRoute } from "./AuthenticatedRoute";
 
 const AdminLayout = lazyPage(() => import("../layouts/AdminLayout"), "AdminLayout");
 const NodeDetailPage = lazyPage(() => import("@/domains/node-detail/pages/NodeDetailPage"), "NodeDetailPage");
@@ -27,8 +26,6 @@ const NotificationOfflinePage = lazyPage(() => import("@/domains/notifications/p
 const NotificationLoadPage = lazyPage(() => import("@/domains/notifications/pages/NotificationLoadPage"), "NotificationLoadPage");
 const NotificationChannelsPage = lazyPage(() => import("@/domains/notifications/pages/NotificationChannelsPage"), "NotificationChannelsPage");
 const ThemeManagedPage = lazyPage(() => import("@/domains/theme-managed/pages/ThemeManagedPage"), "ThemeManagedPage");
-const AdminExecPage = lazyPage(() => import("@/domains/exec/pages/AdminExecPage"), "AdminExecPage");
-const TerminalPage = lazyPage(() => import("@/domains/terminal/pages/TerminalPage"), "TerminalPage");
 const ManageCompatibilityPage = lazyPage(() => import("@/domains/compatibility/pages/ManageCompatibilityPage"), "ManageCompatibilityPage");
 const NotFoundPage = lazyPage(() => import("@/domains/common/pages/NotFoundPage"), "NotFoundPage");
 
@@ -80,13 +77,6 @@ export const routes: RouteObject[] = [
       { path: "incidents", ...lazyRoute(IncidentsPage) },
       { path: "about", ...lazyRoute(AboutPage) },
       { path: "logs", ...lazyRoute(LogsPage) },
-      { path: "exec", ...lazyRoute(AdminExecPage) },
-    ],
-  },
-  {
-    element: <AuthenticatedRoute />,
-    children: [
-      { path: "/terminal", ...lazyRoute(TerminalPage) },
     ],
   },
   { path: "/manage/*", ...lazyRoute(ManageCompatibilityPage) },
