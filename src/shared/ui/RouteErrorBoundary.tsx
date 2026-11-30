@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { bumpLazyRetryEpoch } from "@/app/router/lazyPage";
 
 type RouteErrorBoundaryProps = {
   children: ReactNode;
@@ -31,6 +32,9 @@ export class RouteErrorBoundary extends Component<RouteErrorBoundaryProps, Route
     state: RouteErrorBoundaryState,
   ): Partial<RouteErrorBoundaryState> | null {
     if (state.prevResetKey !== props.resetKey) {
+      if (state.hasError) {
+        bumpLazyRetryEpoch();
+      }
       return { hasError: false, prevResetKey: props.resetKey };
     }
     return null;
@@ -50,7 +54,10 @@ export class RouteErrorBoundary extends Component<RouteErrorBoundaryProps, Route
           <button
             type="button"
             className="h-10 w-fit rounded-lg border border-input bg-background px-4 text-sm font-medium transition-colors hover:bg-secondary/40"
-            onClick={() => this.setState({ hasError: false })}
+            onClick={() => {
+              bumpLazyRetryEpoch();
+              this.setState({ hasError: false });
+            }}
           >
             {copy.retry ?? "Retry"}
           </button>
