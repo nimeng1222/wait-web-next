@@ -2,7 +2,10 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import "./app/styles/theme.css";
 import "./app/styles/global.css";
+import { initUITheme } from "./app/providers/uiTheme";
 import { AppBootstrap } from "./app/bootstrap/AppBootstrap";
+
+initUITheme();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

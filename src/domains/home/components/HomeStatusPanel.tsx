@@ -1,5 +1,5 @@
 import { memo, useEffect, useState } from "react";
-import { Activity, CheckCircle2, Clock3, Globe2, Upload } from "lucide-react";
+import { Activity, ArrowDownUp, CheckCircle2, Clock3, Globe2 } from "lucide-react";
 import { formatBytes, formatSpeed } from "@/shared/utils/format";
 import { cn } from "@/shared/utils/cn";
 import { useLang } from "@/shared/i18n/LangProvider";
@@ -14,39 +14,49 @@ type HomeStatusPanelProps = {
   speedDown: number;
 };
 
-function StatusMetricCard({ label, value, icon, accentClass }: { label: string; value: string; icon: React.ReactNode; accentClass: string }) {
+function StatusTile({
+  label,
+  value,
+  sub,
+  icon,
+  accentClass,
+  barPercent,
+  className,
+}: {
+  label: string;
+  value: React.ReactNode;
+  sub?: React.ReactNode;
+  icon: React.ReactNode;
+  accentClass: string;
+  barPercent?: number;
+  className?: string;
+}) {
   return (
-    <div className="flex items-center gap-2 rounded-xl border border-border/60 bg-card/70 px-3 py-2 shadow-sm backdrop-blur sm:gap-3 sm:px-3.5 sm:py-2.5">
-      <div className={cn("inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg sm:h-9 sm:w-9", accentClass)}>{icon}</div>
-      <div className="min-w-0">
-        <div className="text-[10px] leading-tight text-muted-foreground sm:text-xs">{label}</div>
-        <div className="mt-0.5 truncate text-sm font-semibold tracking-tight text-foreground sm:text-base">{value}</div>
+    <div className={cn("wm-card flex flex-col justify-between rounded-xl border border-border/85 bg-card px-3.5 py-2.5", className)}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="truncate text-[11px] font-medium tracking-wide text-muted-foreground">
+          {label}
+        </span>
+        <span className={cn("inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md", accentClass)}>
+          {icon}
+        </span>
       </div>
+      <div className="mt-1.5 flex items-baseline justify-between gap-2">
+        <div className="min-w-0 font-mono text-xs font-semibold tracking-tight tabular-nums text-foreground sm:truncate sm:text-[15px]">
+          {value}
+        </div>
+        {sub ? <div className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">{sub}</div> : null}
+      </div>
+      {barPercent !== undefined ? (
+        <div className="mt-2 h-1 overflow-hidden rounded-full bg-secondary">
+          <div
+            className="h-full rounded-full bg-emerald-500 transition-[width] duration-500 ease-out"
+            style={{ width: `${Math.max(0, Math.min(100, barPercent))}%` }}
+          />
+        </div>
+      ) : null}
     </div>
   );
-}
-
-const statusCards = [
-  { key: "currentTime", label: "当前时间", icon: <Clock3 className="h-4 w-4" />, accentClass: "bg-blue-500/10 text-blue-600 dark:text-blue-400" },
-  { key: "currentOnline", label: "在线节点", icon: <CheckCircle2 className="h-4 w-4" />, accentClass: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" },
-  { key: "regionOverview", label: "在线地区", icon: <Globe2 className="h-4 w-4" />, accentClass: "bg-violet-500/10 text-violet-600 dark:text-violet-400" },
-  { key: "trafficOverview", label: "总流量", icon: <Activity className="h-4 w-4" />, accentClass: "bg-amber-500/10 text-amber-600 dark:text-amber-400" },
-  { key: "networkSpeed", label: "实时网速", icon: <Upload className="h-4 w-4" />, accentClass: "bg-cyan-500/10 text-cyan-600 dark:text-cyan-400" },
-] as const;
-
-function getStatusValue(key: (typeof statusCards)[number]["key"], props: HomeStatusPanelProps) {
-  switch (key) {
-    case "currentOnline":
-      return `${props.online} / ${props.total}`;
-    case "regionOverview":
-      return String(props.onlineRegions);
-    case "trafficOverview":
-      return `↑ ${formatBytes(props.totalUp)} / ↓ ${formatBytes(props.totalDown)}`;
-    case "networkSpeed":
-      return `↑ ${formatSpeed(props.speedUp)} / ↓ ${formatSpeed(props.speedDown)}`;
-    default:
-      return "";
-  }
 }
 
 // 时钟独立成小组件：每秒只重渲这一张卡片，不再带动整个面板。
@@ -63,25 +73,68 @@ function CurrentTimeCard({ label }: { label: string }) {
     };
   }, []);
 
-  return <StatusMetricCard label={label} value={currentTime} icon={statusCards[0].icon} accentClass={statusCards[0].accentClass} />;
+  return (
+    <StatusTile
+      label={label}
+      value={currentTime}
+      icon={<Clock3 className="h-3.5 w-3.5" />}
+      accentClass="bg-primary/12 text-primary"
+      className="col-span-2 md:col-span-1"
+    />
+  );
 }
 
 export const HomeStatusPanel = memo(function HomeStatusPanel(props: HomeStatusPanelProps) {
   const { t } = useLang();
-
-  const cards = [
-    { ...statusCards[1], label: t("home.status.onlineNodes") },
-    { ...statusCards[2], label: t("home.status.onlineRegions") },
-    { ...statusCards[3], label: t("home.status.traffic") },
-    { ...statusCards[4], label: t("home.status.realtimeSpeed") },
-  ];
+  const onlineRatio = props.total > 0 ? Math.round((props.online / props.total) * 100) : 0;
 
   return (
-    <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-5">
+    <section className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-5">
+      <StatusTile
+        label={t("home.status.onlineNodes")}
+        value={
+          <span>
+            <span className="text-emerald-600 dark:text-emerald-400">{props.online}</span>
+            <span className="mx-1 text-muted-foreground/60">/</span>
+            <span>{props.total}</span>
+          </span>
+        }
+        sub={`${onlineRatio}%`}
+        barPercent={onlineRatio}
+        icon={<CheckCircle2 className="h-3.5 w-3.5" />}
+        accentClass="bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+      />
+      <StatusTile
+        label={t("home.status.onlineRegions")}
+        value={String(props.onlineRegions)}
+        icon={<Globe2 className="h-3.5 w-3.5" />}
+        accentClass="bg-violet-500/12 text-violet-600 dark:text-violet-400"
+      />
+      <StatusTile
+        label={t("home.status.realtimeSpeed")}
+        value={
+          <span className="flex flex-col gap-0.5 sm:inline-flex sm:flex-row sm:items-center sm:gap-1.5">
+            <span className="text-emerald-600 dark:text-emerald-400">↑{formatSpeed(props.speedUp)}</span>
+            <span className="hidden text-muted-foreground/45 sm:inline">/</span>
+            <span className="text-primary">↓{formatSpeed(props.speedDown)}</span>
+          </span>
+        }
+        icon={<ArrowDownUp className="h-3.5 w-3.5" />}
+        accentClass="bg-cyan-500/12 text-cyan-600 dark:text-cyan-400"
+      />
+      <StatusTile
+        label={t("home.status.traffic")}
+        value={
+          <span className="flex flex-col gap-0.5 sm:inline-flex sm:flex-row sm:items-center sm:gap-1.5">
+            <span>↑{formatBytes(props.totalUp)}</span>
+            <span className="hidden text-muted-foreground/45 sm:inline">/</span>
+            <span>↓{formatBytes(props.totalDown)}</span>
+          </span>
+        }
+        icon={<Activity className="h-3.5 w-3.5" />}
+        accentClass="bg-amber-500/12 text-amber-600 dark:text-amber-400"
+      />
       <CurrentTimeCard label={t("home.status.currentTime")} />
-      {cards.map((card) => (
-        <StatusMetricCard key={card.key} label={card.label} value={getStatusValue(card.key, props)} icon={card.icon} accentClass={card.accentClass} />
-      ))}
-    </div>
+    </section>
   );
 });

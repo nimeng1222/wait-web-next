@@ -371,16 +371,16 @@ export function NotificationChannelsPage() {
   const routes = inventory?.routes ?? [];
 
   return (
-    <div className="grid gap-6">
-      <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
+    <div className="grid gap-5">
+      <Card>
         <CardHeader className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div>
-            <div className="flex items-center gap-2 text-sm font-medium text-primary">
-              <Waypoints className="h-4 w-4" />
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+              <Waypoints className="h-3.5 w-3.5" />
               {copy.subtitle}
             </div>
-            <CardTitle className="mt-2 text-3xl">{copy.title}</CardTitle>
-            <CardDescription className="mt-2">{copy.description}</CardDescription>
+            <CardTitle className="mt-1 text-2xl">{copy.title}</CardTitle>
+            <CardDescription className="mt-1">{copy.description}</CardDescription>
           </div>
           <Button type="button" className="w-full sm:w-auto" onClick={openCreateDialog}>{copy.addRule}</Button>
         </CardHeader>

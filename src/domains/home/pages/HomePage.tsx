@@ -1,5 +1,5 @@
-import { memo, Suspense, useEffect, useMemo, useState } from "react";
-import { Search, Activity } from "lucide-react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { Search } from "lucide-react";
 import { useRpc } from "@/app/providers/RpcProvider";
 import { RPC2ConnectionState } from "@/shared/utils/rpc2";
 import { usePublicInfo } from "@/app/providers/AppStateProvider";
@@ -20,31 +20,6 @@ import { deferEffectTask } from "@/shared/utils/deferredEffect";
 const HomeNodeTable = lazyPage(() => import("../components/HomeNodeTable"), "HomeNodeTable");
 const RenewalAlerts = lazyPage(() => import("@/domains/subscriptions/components/RenewalAlerts"), "RenewalAlerts");
 
-const DashboardHero = memo(function DashboardHero({ connectionState, liveReady, t }: { connectionState: string; liveReady: boolean; t: (key: string, params?: Record<string, string>) => string }) {
-  const copy = {
-    title: t("home.hero.title"),
-    ready: t("home.hero.ready"),
-    pending: t("home.hero.pending"),
-  };
-
-  return (
-    <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/60 bg-card/70 px-3 py-2 shadow-sm backdrop-blur">
-      <div className="flex items-center gap-2">
-        <Activity className="h-3.5 w-3.5 text-primary" />
-        <span className="text-xs font-semibold tracking-tight">{copy.title}</span>
-      </div>
-      <div className="flex items-center gap-2 text-[11px]">
-        <span className="inline-flex items-center gap-1 rounded-full bg-blue-500/10 px-2 py-0.5 font-medium text-blue-600 dark:text-blue-400">
-          RPC2 · {connectionState}
-        </span>
-        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 font-medium text-emerald-600 dark:text-emerald-400">
-          {liveReady ? copy.ready : copy.pending}
-        </span>
-      </div>
-    </section>
-  );
-});
-
 function EmptyNodesState({ t }: { t: (key: string, params?: Record<string, string>) => string }) {
   const copy = {
     title: t("home.empty.title"),
@@ -52,20 +27,16 @@ function EmptyNodesState({ t }: { t: (key: string, params?: Record<string, strin
   };
 
   return (
-    <Card className="border-border/60 bg-card/80 shadow-sm">
-      <CardContent className="flex flex-col items-center justify-center py-20 text-center">
-        <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-secondary text-muted-foreground">
-          <Search className="h-6 w-6" />
+    <Card className="border-border/80 bg-card">
+      <CardContent className="flex flex-col items-center justify-center py-16 text-center">
+        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-border bg-secondary text-muted-foreground">
+          <Search className="h-5 w-5" />
         </div>
-        <CardTitle className="text-xl">{copy.title}</CardTitle>
-        <CardDescription className="mt-2">{copy.desc}</CardDescription>
+        <CardTitle className="text-lg">{copy.title}</CardTitle>
+        <CardDescription className="mt-1.5">{copy.desc}</CardDescription>
       </CardContent>
     </Card>
   );
-}
-
-function HomePageSectionWrapper({ children }: { children: React.ReactNode }) {
-  return <div className="grid gap-3">{children}</div>;
 }
 
 export function HomePage() {
@@ -154,9 +125,9 @@ export function HomePage() {
 
   if (error && nodes.length === 0) {
     return (
-      <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
+      <Card className="border-border/80 bg-card">
         <CardHeader>
-          <CardTitle className="text-3xl">{t("home.error.title")}</CardTitle>
+          <CardTitle className="text-2xl">{t("home.error.title")}</CardTitle>
           <CardDescription>{t("home.error.desc")}</CardDescription>
         </CardHeader>
         <CardContent>
@@ -167,9 +138,7 @@ export function HomePage() {
   }
 
   return (
-    <HomePageSectionWrapper>
-      <DashboardHero connectionState={connectionState} liveReady={liveReady} t={t} />
-
+    <div className="grid gap-3.5">
       <HomeIncidentSummary nodeNames={nodeNames} />
 
       {connectionError ? (
@@ -218,16 +187,20 @@ export function HomePage() {
       {filteredNodes.length === 0 ? (
         <EmptyNodesState t={t} />
       ) : effectiveViewMode === "grid" ? (
-        <HomeNodeGrid nodes={filteredNodes} liveData={liveData} allowExternalRates={publicInfo?.allow_external_exchange_rates === true} />
+        <HomeNodeGrid
+          nodes={filteredNodes}
+          liveData={liveData}
+          allowExternalRates={publicInfo?.allow_external_exchange_rates === true}
+        />
       ) : (
-        <Suspense fallback={<div className="h-64 animate-pulse rounded-xl border border-border/60 bg-card/50" aria-busy="true" />}>
+        <Suspense fallback={<div className="h-64 animate-pulse rounded-2xl border border-border bg-card/60" aria-busy="true" />}>
           <HomeNodeTable nodes={filteredNodes} liveData={liveData} />
         </Suspense>
       )}
-    </HomePageSectionWrapper>
+    </div>
   );
 }
 
 function RenewalAlertsPlaceholder() {
-  return <div className="h-[7.5rem] animate-pulse rounded-xl border border-border/60 bg-card/40" aria-hidden="true" />;
+  return <div className="h-12 animate-pulse rounded-xl border border-border/60 bg-card/50" aria-hidden="true" />;
 }

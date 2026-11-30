@@ -1,14 +1,13 @@
 import { memo, Suspense, useState } from "react";
 import { Link } from "react-router";
-import { Activity, ArrowUpRight, Cpu, HardDrive, Network, Thermometer } from "lucide-react";
+import { Activity, ArrowUpRight, Cpu, HardDrive, MemoryStick, Network, Thermometer } from "lucide-react";
 
 import type { LiveDataRecord, NodeBasicInfo } from "../types";
 import { formatHostTemp, hasHostTempReading, liveRecordsEqual } from "../utils/liveData";
 import { trafficQuotaUsage } from "../utils/traffic";
 import { normalizeCurrency, toCNY, type RateMap } from "@/shared/utils/fxRate";
-import { formatBytes, formatSpeed } from "@/shared/utils/format";
+import { formatBytes, formatSpeed, formatUptime } from "@/shared/utils/format";
 import { getOSImage } from "@/shared/utils/os";
-import { Card, CardContent } from "@/shared/ui/Card";
 import { cn } from "@/shared/utils/cn";
 import { useLang } from "@/shared/i18n/LangProvider";
 import { lazyPage } from "@/app/router/lazyPage";
@@ -65,9 +64,9 @@ function getBillingStatusLabel(status: BillingHealth, t: (key: string) => string
 }
 
 function getBillingStatusColor(status: BillingHealth): string {
-  if (status === "red") return "bg-red-500/10 text-red-600 dark:text-red-400";
-  if (status === "yellow") return "bg-amber-500/10 text-amber-600 dark:text-amber-400";
-  return "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400";
+  if (status === "red") return "bg-destructive/12 text-destructive";
+  if (status === "yellow") return "bg-amber-500/12 text-amber-600 dark:text-amber-400";
+  return "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400";
 }
 
 function formatCurrencyValue(value: number, currency: string): string {
@@ -84,12 +83,12 @@ function formatCNYValue(value: number | null): string {
 }
 
 function metricBarColor(value: number, fallback: string) {
-  if (value >= 80) return "bg-red-500";
-  if (value >= 60) return "bg-amber-500";
+  if (value >= 85) return "bg-destructive";
+  if (value >= 65) return "bg-amber-500";
   return fallback;
 }
 
-function MetricBlock({
+function TelemetryMetric({
   label,
   value,
   subValue,
@@ -105,21 +104,26 @@ function MetricBlock({
   barColor: string;
 }) {
   return (
-    <div className="space-y-1">
+    <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+        <div className="flex items-center gap-1.5 text-[11px] font-medium tracking-wide text-muted-foreground">
           {icon}
-          {label}
+          <span>{label}</span>
         </div>
-        <span className="font-mono text-xs font-semibold text-foreground">{value}</span>
+        <span className="font-mono text-xs font-semibold tabular-nums text-foreground">{value}</span>
       </div>
-      <div className="h-1 overflow-hidden rounded-full bg-secondary">
+      <div className="h-1.5 overflow-hidden rounded-full bg-secondary">
         <div
-          className={cn("h-full rounded-full transition-[width] duration-500 ease-out", metricBarColor(percentage, barColor))}
-          style={{ width: `${Math.min(percentage, 100)}%` }}
+          className={cn(
+            "h-full rounded-full transition-[width] duration-500 ease-out",
+            metricBarColor(percentage, barColor),
+          )}
+          style={{ width: `${Math.max(0, Math.min(percentage, 100))}%` }}
         />
       </div>
-      {subValue ? <div className="text-[10px] text-muted-foreground">{subValue}</div> : null}
+      {subValue ? (
+        <div className="truncate font-mono text-[10px] tabular-nums text-muted-foreground">{subValue}</div>
+      ) : null}
     </div>
   );
 }
@@ -174,6 +178,7 @@ function HomeNodeCardComponent({ basic, live, online, rates = defaultRates }: Ho
   const memoryUsagePercent = basic.mem_total ? (liveData.ram.used / basic.mem_total) * 100 : 0;
   const diskUsagePercent = basic.disk_total ? (liveData.disk.used / basic.disk_total) * 100 : 0;
   const cpuUsage = liveData.cpu.usage ?? 0;
+  const highLoad = online && (cpuUsage >= 85 || memoryUsagePercent >= 85);
   const billingCycle = basic.billing_cycle || 30;
   const billingLabel = getBillingCycleLabel(billingCycle, t);
   const daysLeft = getDaysUntilExpire(basic.expired_at);
@@ -189,114 +194,125 @@ function HomeNodeCardComponent({ basic, live, online, rates = defaultRates }: Ho
 
   return (
     <>
-      <Card className={cn("group overflow-hidden rounded-2xl border border-border/40 bg-card shadow-sm transition-all duration-300 hover:border-border/60 hover:shadow-md", !online && "relative")}>
-        {!online && <div className="absolute inset-0 z-10 flex items-center justify-center bg-background/40"><div className="rounded-lg bg-black/70 px-3 py-1.5 text-sm font-medium text-white backdrop-blur-sm">{t("home.table.offline")}</div></div>}
-        <CardContent className={cn("p-0 transition-all", !online && "opacity-60 pointer-events-none select-none")}>
-          <div className={cn("h-1", online ? "bg-gradient-to-r from-emerald-500 to-blue-500" : "bg-gradient-to-r from-slate-500 to-slate-700")} />
+      <article
+        className={cn(
+          "wm-card-interactive group relative flex flex-col overflow-hidden rounded-2xl border bg-card",
+          online
+            ? highLoad
+              ? "border-amber-500/45 hover:border-amber-500/70"
+              : "border-border/85 hover:border-primary/45"
+            : "border-border/60 opacity-85",
+        )}
+      >
+        {/* Top status signal bar */}
+        <div
+          className={cn(
+            "h-[2px] w-full",
+            !online
+              ? "bg-muted-foreground/30"
+              : highLoad
+                ? "bg-gradient-to-r from-amber-500 via-destructive to-amber-500/50"
+                : "bg-gradient-to-r from-emerald-500 via-primary to-primary/30",
+          )}
+        />
 
-          <div className="p-3">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-1.5">
-                <span className="text-base leading-none">{basic.region || "🌐"}</span>
-                <Link to={`/instance/${basic.uuid}`} className="truncate text-sm font-semibold text-foreground hover:text-primary">
-                  {basic.name || basic.uuid}
-                </Link>
-              </div>
-              <div className="flex shrink-0 items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setShowQualityModal(true)}
-                  onPointerEnter={() => void NetworkQualityModal.preload().catch(() => undefined)}
-                  onFocus={() => void NetworkQualityModal.preload().catch(() => undefined)}
-                  onTouchStart={() => void NetworkQualityModal.preload().catch(() => undefined)}
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-border/60 bg-background/80 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-                  aria-label={t("home.card.networkQualityBtn")}
-                  title={t("home.card.networkQualityBtn")}
-                >
-                  <Activity className="h-3.5 w-3.5" />
-                </button>
-                <Link
-                  to={`/instance/${basic.uuid}`}
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-border/60 bg-background/80 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-                  aria-label={t("home.card.detailBtn")}
-                  title={t("home.card.detailBtn")}
-                >
-                  <ArrowUpRight className="h-3.5 w-3.5" />
-                </Link>
-                <img src={osImage} alt={basic.os} className="h-4 w-4" loading="lazy" />
-                <span className={cn("h-2 w-2 rounded-full", online ? "bg-emerald-500" : "bg-red-500")} />
-              </div>
-            </div>
-
-            {live?.message ? <div className="mb-2 rounded-lg bg-destructive/10 px-2 py-1 text-[11px] text-destructive">{live.message}</div> : null}
-
-            <div className="mb-2 rounded-lg bg-secondary/50 p-2.5">
-              <div className="mb-1 flex items-center justify-between gap-2">
-                <span className="text-xs text-muted-foreground">{t("home.card.billing")}</span>
-                <span className="text-sm font-semibold text-foreground">{basic.price <= 0 ? t("home.card.free") : `${formatCurrencyValue(basic.price, basic.currency || "$")}/${billingLabel}`}</span>
-              </div>
-              <div className="mb-1 flex items-start justify-between gap-2">
-                <span className="text-xs text-muted-foreground">{t("home.card.remainingValue")}</span>
-                <div className="text-right">
-                  <div className="text-sm font-semibold text-red-500 dark:text-red-400">{basic.price <= 0 ? "--" : formatCNYValue(remainingValueCNY)}</div>
-                </div>
-              </div>
-              <div className="mb-1 h-1 overflow-hidden rounded-full bg-background">
-                <div
-                  className={cn(
-                    "h-full rounded-full",
-                    billingHealth === "green" ? "bg-emerald-500" : billingHealth === "yellow" ? "bg-amber-500" : "bg-red-500",
-                  )}
-                  style={{ width: `${Math.max(0, Math.min(100, periodProgressBase * 100))}%` }}
-                />
-              </div>
-              <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                <span>{daysLeft > 0 ? t("home.card.daysLeft", { d: String(daysLeft) }) : t("home.card.expired")}</span>
-                <span className="inline-flex items-center gap-1">
-                  {t("home.card.status")}
-                  <span className={cn("rounded-full px-1.5 py-0 font-medium", getBillingStatusColor(billingHealth))}>{getBillingStatusLabel(billingHealth, t)}</span>
+        <div className="flex flex-1 flex-col p-3.5">
+          {/* Header Row: Node Identity + Actions */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <span
+                className={cn(
+                  "h-2 w-2 shrink-0 rounded-full",
+                  online ? "bg-emerald-500 wm-pulse-dot text-emerald-500" : "bg-destructive/80",
+                )}
+                title={online ? t("home.table.online") : t("home.table.offline")}
+              />
+              <span className="text-base leading-none">{basic.region || "🌐"}</span>
+              <Link
+                to={`/instance/${basic.uuid}`}
+                className="truncate text-[14px] font-semibold tracking-tight text-foreground transition-colors hover:text-primary"
+              >
+                {basic.name || basic.uuid}
+              </Link>
+              {!online ? (
+                <span className="shrink-0 rounded-md border border-destructive/30 bg-destructive/12 px-1.5 py-0.5 text-[10px] font-semibold text-destructive">
+                  {t("home.table.offline")}
                 </span>
-              </div>
+              ) : null}
             </div>
 
-            <div className="grid grid-cols-2 gap-x-3 gap-y-2">
-              <MetricBlock
-                label="CPU"
-                value={`${cpuUsage.toFixed(1)}%`}
-                percentage={cpuUsage}
-                icon={<Cpu className="h-3 w-3 text-blue-500" />}
-                barColor="bg-blue-500"
-              />
-              <MetricBlock
-                label="MEM"
-                value={`${memoryUsagePercent.toFixed(1)}%`}
-                subValue={`${formatBytes(liveData.ram.used)} / ${formatBytes(basic.mem_total || 0)}`}
-                percentage={memoryUsagePercent}
-                icon={<Activity className="h-3 w-3 text-violet-500" />}
-                barColor="bg-violet-500"
-              />
-              <MetricBlock
-                label="DISK"
-                value={`${diskUsagePercent.toFixed(1)}%`}
-                subValue={`${formatBytes(liveData.disk.used)} / ${formatBytes(basic.disk_total || 0)}`}
-                percentage={diskUsagePercent}
-                icon={<HardDrive className="h-3 w-3 text-emerald-500" />}
-                barColor="bg-emerald-500"
-              />
-              <MetricBlock
-                label="TRAFFIC"
-                value={formatBytes(trafficUsed)}
-                subValue={
-                  basic.traffic_limit > 0
-                    ? `/ ${formatBytes(basic.traffic_limit)}`
-                    : t("home.card.trafficUnlimited")
-                }
-                percentage={trafficPercent}
-                icon={<Activity className="h-3 w-3 text-amber-500" />}
-                barColor="bg-amber-500"
-              />
-              {hasHostTempReading(liveData.temp, liveData.temp_status) ? (
-                <MetricBlock
+            <div className="flex shrink-0 items-center gap-1">
+              <img src={osImage} alt={basic.os} className="mr-0.5 h-3.5 w-3.5 opacity-85" loading="lazy" />
+              <button
+                type="button"
+                onClick={() => setShowQualityModal(true)}
+                onPointerEnter={() => void NetworkQualityModal.preload().catch(() => undefined)}
+                onFocus={() => void NetworkQualityModal.preload().catch(() => undefined)}
+                onTouchStart={() => void NetworkQualityModal.preload().catch(() => undefined)}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-border/80 bg-secondary/50 text-muted-foreground transition-colors hover:border-primary/40 hover:bg-accent hover:text-primary"
+                aria-label={t("home.card.networkQualityBtn")}
+                title={t("home.card.networkQualityBtn")}
+              >
+                <Activity className="h-3.5 w-3.5" />
+              </button>
+              <Link
+                to={`/instance/${basic.uuid}`}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-border/80 bg-secondary/50 text-muted-foreground transition-colors hover:border-primary/40 hover:bg-accent hover:text-primary"
+                aria-label={t("home.card.detailBtn")}
+                title={t("home.card.detailBtn")}
+              >
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          </div>
+
+          {live?.message ? (
+            <div className="mt-2 rounded-lg border border-destructive/30 bg-destructive/10 px-2.5 py-1 text-[11px] text-destructive">
+              {live.message}
+            </div>
+          ) : null}
+
+          {/* Primary Telemetry Grid */}
+          <div className={cn("mt-3 grid grid-cols-2 gap-x-3.5 gap-y-2.5", !online && "opacity-55")}>
+            <TelemetryMetric
+              label="CPU"
+              value={`${cpuUsage.toFixed(1)}%`}
+              subValue={basic.cpu_cores > 0 ? `${basic.cpu_cores}C · L ${Number(liveData.load.load1 ?? 0).toFixed(2)}` : undefined}
+              percentage={cpuUsage}
+              icon={<Cpu className="h-3 w-3 text-primary" />}
+              barColor="bg-primary"
+            />
+            <TelemetryMetric
+              label="MEM"
+              value={`${memoryUsagePercent.toFixed(1)}%`}
+              subValue={`${formatBytes(liveData.ram.used)} / ${formatBytes(basic.mem_total || 0)}`}
+              percentage={memoryUsagePercent}
+              icon={<MemoryStick className="h-3 w-3 text-violet-500" />}
+              barColor="bg-violet-500"
+            />
+            <TelemetryMetric
+              label="DISK"
+              value={`${diskUsagePercent.toFixed(1)}%`}
+              subValue={`${formatBytes(liveData.disk.used)} / ${formatBytes(basic.disk_total || 0)}`}
+              percentage={diskUsagePercent}
+              icon={<HardDrive className="h-3 w-3 text-emerald-500" />}
+              barColor="bg-emerald-500"
+            />
+            <TelemetryMetric
+              label="TRAFFIC"
+              value={formatBytes(trafficUsed)}
+              subValue={
+                basic.traffic_limit > 0
+                  ? `/ ${formatBytes(basic.traffic_limit)}`
+                  : t("home.card.trafficUnlimited")
+              }
+              percentage={trafficPercent}
+              icon={<Activity className="h-3 w-3 text-amber-500" />}
+              barColor="bg-amber-500"
+            />
+            {hasHostTempReading(liveData.temp, liveData.temp_status) ? (
+              <div className="col-span-2">
+                <TelemetryMetric
                   label={t("home.card.temp")}
                   value={formatHostTemp(liveData.temp, liveData.temp_status, {
                     missing: t("temp.status.missing"),
@@ -305,32 +321,78 @@ function HomeNodeCardComponent({ basic, live, online, rates = defaultRates }: Ho
                     error: t("temp.status.error"),
                   })}
                   subValue={liveData.temp_status === "ok" ? undefined : t("temp.status.hint")}
-                  percentage={liveData.temp_status === "ok" && typeof liveData.temp === "number" ? Math.min(Math.max(liveData.temp, 0), 100) : 0}
+                  percentage={
+                    liveData.temp_status === "ok" && typeof liveData.temp === "number"
+                      ? Math.min(Math.max(liveData.temp, 0), 100)
+                      : 0
+                  }
                   icon={<Thermometer className="h-3 w-3 text-rose-500" />}
                   barColor="bg-rose-500"
                 />
-              ) : null}
-            </div>
-
-            <div className="mt-2 flex items-center justify-between border-t border-border/30 pt-2 text-[11px] text-muted-foreground">
-              <span className="inline-flex items-center gap-1">
-                <Network className="h-3 w-3" />
-                {t("home.card.network")}
-              </span>
-              <span className="font-mono">
-                <span className="text-emerald-600 dark:text-emerald-400">↑ {formatSpeed(liveData.network.up)}</span>
-                <span className="mx-1.5">·</span>
-                <span className="text-blue-600 dark:text-blue-400">↓ {formatSpeed(liveData.network.down)}</span>
-              </span>
-            </div>
-
+              </div>
+            ) : null}
           </div>
-        </CardContent>
-      </Card>
+
+          {/* Realtime Network Throughput Strip */}
+          <div className={cn("mt-auto pt-3", !online && "opacity-55")}>
+          <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2.5 text-[11px]">
+            <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
+              <Network className="h-3 w-3 text-muted-foreground" />
+              <span className="text-emerald-600 dark:text-emerald-400">↑ {formatSpeed(liveData.network.up)}</span>
+              <span className="text-muted-foreground/45">·</span>
+              <span className="text-primary">↓ {formatSpeed(liveData.network.down)}</span>
+            </span>
+            {liveData.uptime > 0 ? (
+              <span className="truncate font-mono text-[10px] tabular-nums text-muted-foreground">
+                {formatUptime(liveData.uptime)}
+              </span>
+            ) : null}
+          </div>
+          </div>
+
+          {/* Compact Recessed Billing Footer */}
+          <div className="wm-surface-subtle mt-2.5 rounded-xl border border-border/60 px-2.5 py-2">
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <span className="font-semibold tabular-nums text-foreground">
+                  {basic.price <= 0
+                    ? t("home.card.free")
+                    : `${formatCurrencyValue(basic.price, basic.currency || "$")}/${billingLabel}`}
+                </span>
+                {basic.price > 0 ? (
+                  <span className="font-mono text-[10px] font-medium tabular-nums text-muted-foreground">
+                    · {t("home.card.remainingValue")} {formatCNYValue(remainingValueCNY)}
+                  </span>
+                ) : null}
+              </div>
+              <span className={cn("shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold", getBillingStatusColor(billingHealth))}>
+                {daysLeft > 0 ? t("home.card.daysLeft", { d: String(daysLeft) }) : getBillingStatusLabel(billingHealth, t)}
+              </span>
+            </div>
+            <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-secondary">
+              <div
+                className={cn(
+                  "h-full rounded-full transition-[width] duration-500",
+                  billingHealth === "green"
+                    ? "bg-emerald-500"
+                    : billingHealth === "yellow"
+                      ? "bg-amber-500"
+                      : "bg-destructive",
+                )}
+                style={{ width: `${Math.max(0, Math.min(100, periodProgressBase * 100))}%` }}
+              />
+            </div>
+          </div>
+        </div>
+      </article>
 
       {showQualityModal ? (
         <Suspense fallback={<div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm" aria-busy="true" />}>
-          <NetworkQualityModal nodeUuid={basic.uuid} nodeName={basic.name || basic.uuid} onClose={() => setShowQualityModal(false)} />
+          <NetworkQualityModal
+            nodeUuid={basic.uuid}
+            nodeName={basic.name || basic.uuid}
+            onClose={() => setShowQualityModal(false)}
+          />
         </Suspense>
       ) : null}
     </>

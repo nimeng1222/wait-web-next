@@ -1,22 +1,21 @@
 import type { PropsWithChildren } from "react";
 import { useEffect } from "react";
 import { BrowserRouter } from "react-router";
-import { useTheme } from "next-themes";
-import { AppStateProvider } from "./AppStateProvider";
+import { AppStateProvider, useAppState } from "./AppStateProvider";
 import { RpcProvider } from "./RpcProvider";
-import { ThemeProvider } from "./ThemeProvider";
+import { ThemeProvider, useUITheme } from "./ThemeProvider";
 import { LangProvider } from "@/shared/i18n/LangProvider";
 
-function ThemeSync() {
-  const { resolvedTheme } = useTheme();
+function SiteThemeSync() {
+  const { publicInfo } = useAppState();
+  const { applySiteDefault } = useUITheme();
+  const siteDefaultTheme = publicInfo?.theme_settings?.defaultColorTheme;
 
   useEffect(() => {
-    const isDark = resolvedTheme === "dark";
-    document.documentElement.classList.toggle("dark", isDark);
-    document.body.classList.toggle("dark", isDark);
-    document.documentElement.style.colorScheme = isDark ? "dark" : "light";
-    document.body.style.colorScheme = isDark ? "dark" : "light";
-  }, [resolvedTheme]);
+    if (siteDefaultTheme !== undefined) {
+      applySiteDefault(siteDefaultTheme);
+    }
+  }, [applySiteDefault, siteDefaultTheme]);
 
   return null;
 }
@@ -26,8 +25,8 @@ export function AppProviders({ children }: PropsWithChildren) {
     <BrowserRouter>
       <LangProvider>
         <ThemeProvider>
-          <ThemeSync />
           <AppStateProvider>
+            <SiteThemeSync />
             <RpcProvider>
               {children}
             </RpcProvider>

@@ -766,24 +766,24 @@ export function AdminClientsPage() {
   }
 
   return (
-    <div className="grid gap-6">
-      <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
+    <div className="grid gap-5">
+      <Card>
         <CardHeader className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div>
-            <div className="text-sm font-medium text-primary">Clients</div>
-            <CardTitle className="mt-2 text-3xl">{copy.pageTitle}</CardTitle>
-            <CardDescription className="mt-2">{copy.pageDesc}</CardDescription>
+            <div className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Clients</div>
+            <CardTitle className="mt-1 text-2xl">{copy.pageTitle}</CardTitle>
+            <CardDescription className="mt-1">{copy.pageDesc}</CardDescription>
           </div>
           <Button type="button" className="w-full sm:w-auto" onClick={() => setDialogOpen(true)}>
             <Plus className="h-4 w-4" />
             {copy.addNode}
           </Button>
         </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard label={copy.totalNodes}>{total}</StatCard>
           <StatCard label={copy.filtered}>{filteredTotal}</StatCard>
-          <StatCard label={copy.pageLabel} valueClassName="text-sm">{copy.pageSummary(page, totalPages, displayedClients.length, filteredTotal)}</StatCard>
-          <StatCard label={copy.currentPanel} className="sm:col-span-2 lg:col-span-3" valueClassName="text-sm">
+          <StatCard label={copy.pageLabel} valueClassName="text-sm font-mono">{copy.pageSummary(page, totalPages, displayedClients.length, filteredTotal)}</StatCard>
+          <StatCard label={copy.currentPanel} valueClassName="text-sm truncate">
             {activeClient?.name || activeClient?.uuid || copy.noNodes}
           </StatCard>
         </CardContent>

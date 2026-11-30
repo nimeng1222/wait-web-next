@@ -9,20 +9,11 @@ type StatCardProps = {
   valueClassName?: string;
 };
 
-/**
- * A reusable stat/metric card used across dashboard pages.
- *
- * Renders a small uppercase label above a prominent value in a rounded card.
- *
- * @example
- * <StatCard label="Total Nodes">42</StatCard>
- * <StatCard label="CPU" valueClassName="text-emerald-500">12%</StatCard>
- */
 export function StatCard({ label, children, className, valueClassName }: StatCardProps) {
   return (
-    <div className={cn("rounded-2xl border border-border/60 bg-background/70 p-4", className)}>
-      <div className="text-xs uppercase tracking-wide text-muted-foreground">{label}</div>
-      <div className={cn("mt-2 text-2xl font-semibold text-foreground", valueClassName)}>{children}</div>
+    <div className={cn("wm-surface-subtle rounded-xl border border-border/80 px-4 py-3.5", className)}>
+      <div className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">{label}</div>
+      <div className={cn("mt-1.5 text-2xl font-semibold tracking-tight tabular-nums text-foreground", valueClassName)}>{children}</div>
     </div>
   );
 }
@@ -33,15 +24,11 @@ type StatCardSmallProps = {
   className?: string;
 };
 
-/**
- * A compact variant of StatCard for detail panels.
- * Renders a small label with a text-sm value.
- */
 export function StatCardSmall({ label, value, className }: StatCardSmallProps) {
   return (
-    <div className={cn("rounded-2xl border border-border/60 bg-background/70 p-4", className)}>
-      <div className="text-[11px] uppercase tracking-[0.2em] text-muted-foreground">{label}</div>
-      <div className="mt-2 break-all text-sm font-semibold text-foreground">{value}</div>
+    <div className={cn("wm-surface-subtle rounded-xl border border-border/80 px-3.5 py-3", className)}>
+      <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">{label}</div>
+      <div className="mt-1.5 break-all font-mono text-xs font-medium text-foreground sm:text-sm">{value}</div>
     </div>
   );
 }

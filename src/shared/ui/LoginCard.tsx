@@ -3,6 +3,7 @@ import { LogIn, ShieldCheck } from "lucide-react";
 
 import { useAppState } from "@/app/providers/AppStateProvider";
 import { ApiError, asJsonRequest, requestEnvelope } from "@/shared/utils/http";
+import { BrandMark } from "@/shared/ui/BrandMark";
 import { Button } from "@/shared/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
 import { useLang } from "@/shared/i18n/LangProvider";
@@ -177,13 +178,17 @@ export function LoginCard({
   const oauthTwoFactorInputId = "login-oauth-two-factor";
 
   return (
-    <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
-      <CardHeader>
-        <div className="flex items-center gap-2 text-sm font-medium text-primary">
-          <LogIn className="h-4 w-4" />
-          {copy.authentication}
+    <Card className="mx-auto max-w-md overflow-hidden border-border/85 bg-card">
+      <div className="h-1 bg-gradient-to-r from-primary via-chart-2 to-primary/40" />
+      <CardHeader className="pb-4">
+        <div className="flex items-center gap-3">
+          <BrandMark size="md" />
+          <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+            <LogIn className="h-3.5 w-3.5" />
+            {copy.authentication}
+          </div>
         </div>
-        <CardTitle className="text-3xl">{displayTitle}</CardTitle>
+        <CardTitle className="pt-2 text-2xl">{displayTitle}</CardTitle>
         <CardDescription>{displayDesc}</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-5">

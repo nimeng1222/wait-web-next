@@ -111,23 +111,47 @@ export function HomeIncidentSummary({ nodeNames }: { nodeNames?: Record<string, 
     <>
       <button
         type="button"
-        className="group flex w-full flex-wrap items-center justify-between gap-3 rounded-xl border border-border/60 bg-card/70 px-4 py-3 text-left shadow-sm backdrop-blur transition-colors hover:border-primary/40 hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        className="wm-card group flex w-full flex-wrap items-center justify-between gap-2.5 rounded-xl border border-border/85 bg-card px-3.5 py-2.5 text-left transition-colors hover:border-primary/45 hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         onClick={() => setDetailsOpen(true)}
         aria-label={t("home.incidents.openDetails")}
       >
         <span className="flex min-w-0 items-center gap-2">
-          {healthy ? <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" /> : <ShieldAlert className="h-4 w-4 shrink-0 text-amber-500" />}
-          <span className="truncate text-sm font-semibold">{t("home.incidents.title")}</span>
-          <span className={healthy ? "rounded-full border px-2.5 py-0.5 text-xs font-semibold" : "rounded-full bg-destructive px-2.5 py-0.5 text-xs font-semibold text-destructive-foreground"}>
+          {healthy ? (
+            <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-emerald-500/12 text-emerald-500">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+            </span>
+          ) : (
+            <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-destructive/12 text-destructive">
+              <ShieldAlert className="h-3.5 w-3.5" />
+            </span>
+          )}
+          <span className="truncate text-xs font-semibold tracking-tight sm:text-sm">{t("home.incidents.title")}</span>
+          <span
+            className={
+              healthy
+                ? "rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400"
+                : "rounded-full border border-destructive/30 bg-destructive px-2 py-0.5 text-[11px] font-semibold text-destructive-foreground"
+            }
+          >
             {healthy ? t("home.incidents.healthy") : t("home.incidents.openCount", { count: String(summary.open) })}
           </span>
         </span>
         <span className="flex min-w-0 flex-1 items-center justify-end gap-3">
-          <span className="hidden flex-wrap items-center justify-end gap-x-4 gap-y-1 text-xs text-muted-foreground sm:flex">
-          <span className="inline-flex items-center gap-1"><AlertTriangle className="h-3.5 w-3.5 text-destructive" />{t("home.incidents.critical", { count: String(summary.critical) })}</span>
-          <span>{t("home.incidents.warning", { count: String(summary.warning) })}</span>
-          <span className="inline-flex items-center gap-1"><Clock3 className="h-3.5 w-3.5" />{t("home.incidents.lastRecovery", { time: lastResolved })}</span>
-          {stale ? <span className="font-semibold text-amber-600 dark:text-amber-400">{t("home.incidents.stale")}</span> : <span>{updatedLabel}</span>}
+          <span className="hidden flex-wrap items-center justify-end gap-x-4 gap-y-1 font-mono text-[11px] tabular-nums text-muted-foreground sm:flex">
+            <span className="inline-flex items-center gap-1">
+              <AlertTriangle className="h-3 w-3 text-destructive" />
+              {t("home.incidents.critical", { count: String(summary.critical) })}
+            </span>
+            <span>{t("home.incidents.warning", { count: String(summary.warning) })}</span>
+            <span className="inline-flex items-center gap-1">
+              <Clock3 className="h-3 w-3" />
+              {t("home.incidents.lastRecovery", { time: lastResolved })}
+            </span>
+            {stale ? (
+              <span className="font-semibold text-amber-600 dark:text-amber-400">{t("home.incidents.stale")}</span>
+            ) : (
+              <span>{updatedLabel}</span>
+            )}
           </span>
           <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" />
         </span>

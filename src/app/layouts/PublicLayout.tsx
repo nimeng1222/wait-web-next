@@ -1,122 +1,151 @@
-import { Activity, Gauge, Globe, Moon, Shield, Sun } from "lucide-react";
+import { Gauge, Globe, Shield, SlidersHorizontal } from "lucide-react";
 import { Suspense, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router";
-import { useTheme } from "next-themes";
 import { useAppState } from "@/app/providers/AppStateProvider";
+import { useRpc } from "@/app/providers/RpcProvider";
+import { RPC2ConnectionState } from "@/shared/utils/rpc2";
+import { BrandMark } from "@/shared/ui/BrandMark";
 import { LoginCard } from "@/shared/ui/LoginCard";
 import { RouteErrorBoundary } from "@/shared/ui/RouteErrorBoundary";
 import { LoadingView } from "@/shared/ui/LoadingView";
 import { Badge } from "@/shared/ui/Badge";
+import { ThemeSwitcher } from "@/shared/ui/ThemeSwitcher";
 import { cn } from "@/shared/utils/cn";
 import { useLang } from "@/shared/i18n/LangProvider";
 import { lazyPage } from "@/app/router/lazyPage";
 
-const OpenAIModelStatusDialog = lazyPage(() => import("@/domains/monitoring/components/OpenAIModelStatusDialog"), "OpenAIModelStatusDialog");
+const OpenAIModelStatusDialog = lazyPage(
+  () => import("@/domains/monitoring/components/OpenAIModelStatusDialog"),
+  "OpenAIModelStatusDialog",
+);
 
 export function PublicLayout() {
   const { publicInfo, publicLoading, session, sessionLoading } = useAppState();
-  const { resolvedTheme, setTheme } = useTheme();
+  const { connectionState } = useRpc();
   const { t, lang, setLang } = useLang();
   const location = useLocation();
   const [apiStatusOpen, setAPIStatusOpen] = useState(false);
-  const sitename = typeof publicInfo?.sitename === "string" && publicInfo.sitename.trim() ? publicInfo.sitename : "wait-web-next";
+
+  const sitename =
+    typeof publicInfo?.sitename === "string" && publicInfo.sitename.trim()
+      ? publicInfo.sitename
+      : "wait-monitor";
   const isPrivateSite = !!publicInfo?.private_site;
-  const isDark = resolvedTheme === "dark";
-  // review M7：私有站守卫加载窗口。首帧场景 AppRouter 已有门控；这里覆盖的是
-  // 挂载后的刷新窗口（私有站 401 → refreshSession、登录成功后的 refreshSession），
-  // 此时 publicInfo/session 悬而未决，直接按旧值渲染会闪现错误内容。
-  // 仅在守卫决策真正"悬而未决"时 gate（避免公开站首次渲染也要白等 session）。
+  // review M7：私有站守卫加载窗口。仅在守卫决策真正"悬而未决"时 gate。
   const guardUnsettled = publicLoading || (sessionLoading && publicInfo?.private_site === true);
+
   const copy = {
     brandSubtitle: t("publicLayout.brandSubtitle"),
     admin: t("publicLayout.admin"),
     apiStatus: t("publicLayout.apiStatus"),
     privateSite: t("publicLayout.privateSite"),
-    light: t("publicLayout.light"),
-    dark: t("publicLayout.dark"),
-    toggleTheme: t("publicLayout.toggleTheme"),
     privateTitle: t("publicLayout.privateTitle"),
     privateDesc: t("publicLayout.privateDesc"),
+    liveConnected: t("publicLayout.liveConnected"),
+    liveReconnecting: t("publicLayout.liveReconnecting"),
+    liveOffline: t("publicLayout.liveOffline"),
   };
 
-  const toggleTheme = () => {
-    setTheme(isDark ? "light" : "dark");
-  };
+  const isConnected = connectionState === RPC2ConnectionState.CONNECTED;
+  const isReconnecting =
+    connectionState === RPC2ConnectionState.RECONNECTING ||
+    connectionState === RPC2ConnectionState.CONNECTING;
+  const liveToneClass = isConnected
+    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+    : isReconnecting
+      ? "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+      : "border-destructive/30 bg-destructive/10 text-destructive";
+  const liveLabel = isConnected
+    ? copy.liveConnected
+    : isReconnecting
+      ? copy.liveReconnecting
+      : copy.liveOffline;
 
-  const themeLabel = isDark ? copy.dark : copy.light;
-  const ThemeIcon = isDark ? Sun : Moon;
-
-  const themeButtonClass = cn(
-    "inline-flex items-center gap-2 rounded-lg border px-2.5 py-2 text-sm font-medium transition-colors sm:px-3",
-    isDark
-      ? "border-border bg-secondary text-foreground hover:bg-secondary/80"
-      : "border-border bg-background text-foreground hover:bg-secondary"
-  );
+  const navBtnClass =
+    "inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:border-foreground/20 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <div className="pointer-events-none fixed inset-0 -z-10">
-        <div
-          className="absolute inset-0"
-          style={{
-            backgroundImage:
-              "linear-gradient(hsl(var(--color-border) / 0.18) 1px, transparent 1px), linear-gradient(90deg, hsl(var(--color-border) / 0.18) 1px, transparent 1px)",
-            backgroundSize: "40px 40px",
-          }}
-        />
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,hsl(221_83%_53%/.12),transparent_32%),linear-gradient(180deg,hsl(220_14%_96%)_0%,transparent_45%,hsl(220_14%_96%)_100%)] dark:bg-[radial-gradient(circle_at_top,hsl(217_91%_60%/.12),transparent_32%),linear-gradient(180deg,hsl(224_71%_4%)_0%,transparent_45%,hsl(224_71%_4%)_100%)]" />
+    <div className="relative min-h-screen bg-background text-foreground">
+      <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+        <div className="wm-backdrop-grid absolute inset-0" />
+        <div className="wm-backdrop-glow absolute inset-0" />
       </div>
 
-      <header className="sticky top-0 z-50 border-b border-border/50 bg-background/80 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-[1400px] flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary shadow-lg shadow-primary/20">
-              <Activity className="h-5 w-5 text-primary-foreground" />
-            </div>
-            <div className="min-w-0">
-              <Link to="/" className="block truncate text-lg font-bold tracking-tight text-foreground">
-                {sitename}
-              </Link>
-              <div className="text-[10px] font-medium uppercase tracking-[0.22em] text-muted-foreground">{copy.brandSubtitle}</div>
-            </div>
+      <header className="sticky top-0 z-50 border-b border-border/80 bg-background/85 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Link
+              to="/"
+              className="group flex min-w-0 items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
+            >
+              <BrandMark size="md" className="transition-transform duration-200 group-hover:scale-[1.03]" />
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="truncate text-[15px] font-semibold tracking-tight text-foreground">
+                    {sitename}
+                  </span>
+                </div>
+                <div className="hidden text-[10px] font-medium uppercase tracking-[0.18em] text-muted-foreground sm:block">
+                  {copy.brandSubtitle}
+                </div>
+              </div>
+            </Link>
+
+            <span
+              className={cn(
+                "hidden items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium md:inline-flex",
+                liveToneClass,
+              )}
+              title={`RPC2 · ${connectionState}`}
+            >
+              <span
+                className={cn(
+                  "h-1.5 w-1.5 rounded-full bg-current",
+                  isConnected && "wm-pulse-dot",
+                )}
+              />
+              <span>{liveLabel}</span>
+            </span>
+
+            {isPrivateSite ? (
+              <Badge variant="outline" className="hidden sm:inline-flex">
+                <Shield className="h-3 w-3 text-primary" />
+                {copy.privateSite}
+              </Badge>
+            ) : null}
           </div>
 
-          <nav className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
+          <nav className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
             {!sessionLoading && session.logged_in ? (
               <button
                 type="button"
-                className={themeButtonClass}
+                className={navBtnClass}
                 onClick={() => setAPIStatusOpen(true)}
                 onPointerEnter={() => void OpenAIModelStatusDialog.preload().catch(() => undefined)}
                 onFocus={() => void OpenAIModelStatusDialog.preload().catch(() => undefined)}
                 onTouchStart={() => void OpenAIModelStatusDialog.preload().catch(() => undefined)}
               >
-                <Gauge className="h-4 w-4" />
+                <Gauge className="h-3.5 w-3.5 text-primary" />
                 <span>{copy.apiStatus}</span>
               </button>
             ) : null}
-            <Link to="/admin" className={themeButtonClass}>
-              {copy.admin}
+
+            <Link to="/admin" className={navBtnClass}>
+              <SlidersHorizontal className="h-3.5 w-3.5 text-muted-foreground" />
+              <span>{copy.admin}</span>
             </Link>
+
             <button
               type="button"
-              className={themeButtonClass}
+              className={navBtnClass}
               onClick={() => setLang(lang === "zh" ? "en" : "zh")}
               aria-label={lang === "zh" ? "切换语言" : "Switch language"}
             >
-              <Globe className="h-4 w-4" />
+              <Globe className="h-3.5 w-3.5 text-muted-foreground" />
               <span>{lang === "zh" ? "中文" : "EN"}</span>
             </button>
-            {isPrivateSite ? (
-              <Badge variant="outline" className="inline-flex">
-                <Shield className="mr-1 h-3.5 w-3.5" />
-                {copy.privateSite}
-              </Badge>
-            ) : null}
-            <button type="button" className={themeButtonClass} onClick={toggleTheme} aria-label={copy.toggleTheme}>
-              <ThemeIcon className="h-4 w-4" />
-              <span>{themeLabel}</span>
-            </button>
+
+            <ThemeSwitcher />
           </nav>
         </div>
       </header>
@@ -127,14 +156,18 @@ export function PublicLayout() {
         </Suspense>
       ) : null}
 
-      <main className="mx-auto max-w-[1400px] px-4 py-6 pb-[calc(env(safe-area-inset-bottom)+2rem)] sm:px-6 sm:py-8">
+      <main className="mx-auto max-w-[1440px] px-3 py-4 pb-[calc(env(safe-area-inset-bottom)+2rem)] sm:px-6 sm:py-5">
         {guardUnsettled ? (
-          <div className="mx-auto max-w-2xl">
+          <div className="mx-auto max-w-2xl py-8">
             <LoadingView />
           </div>
         ) : isPrivateSite && !session.logged_in ? (
-          <div className="mx-auto max-w-2xl">
-            <LoginCard title={copy.privateTitle} description={copy.privateDesc} redirectTo={window.location.pathname + window.location.search} />
+          <div className="mx-auto max-w-2xl py-8">
+            <LoginCard
+              title={copy.privateTitle}
+              description={copy.privateDesc}
+              redirectTo={window.location.pathname + window.location.search}
+            />
           </div>
         ) : (
           <RouteErrorBoundary

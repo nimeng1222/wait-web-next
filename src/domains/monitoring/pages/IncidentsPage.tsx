@@ -127,12 +127,12 @@ export function IncidentsPage() {
 
   return (
     <div className="grid gap-4">
-      <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
+      <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <div className="text-sm font-medium text-primary">{t("incidents.section")}</div>
-            <CardTitle className="mt-2 text-3xl">{t("incidents.title")}</CardTitle>
-            <CardDescription className="mt-2">{t("incidents.description")}</CardDescription>
+            <div className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">{t("incidents.section")}</div>
+            <CardTitle className="mt-1 text-2xl">{t("incidents.title")}</CardTitle>
+            <CardDescription className="mt-1">{t("incidents.description")}</CardDescription>
           </div>
           <div className="flex items-center gap-2">
             <Badge variant={summaryOpen > 0 ? "destructive" : "outline"}>{t("incidents.activeCount", { count: String(summaryOpen) })}</Badge>
@@ -141,8 +141,8 @@ export function IncidentsPage() {
             </Button>
           </div>
         </CardHeader>
-        <CardContent className="flex flex-wrap gap-2">
-          {filterOptions.map((value) => <Button key={value} type="button" size="sm" variant={filter === value ? "default" : "outline"} onClick={() => setFilter(value)}>{t(`incidents.filter.${value}`)}</Button>)}
+        <CardContent className="flex flex-wrap gap-1.5">
+          {filterOptions.map((value) => <Button key={value} type="button" size="xs" variant={filter === value ? "default" : "outline"} onClick={() => setFilter(value)}>{t(`incidents.filter.${value}`)}</Button>)}
         </CardContent>
       </Card>
 

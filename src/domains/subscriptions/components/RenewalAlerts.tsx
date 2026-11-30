@@ -359,50 +359,65 @@ export const RenewalAlerts = memo(function RenewalAlerts({ nodes }: RenewalAlert
   const summaryValue = hasCostSummary && totalMonthlyCNY !== null ? `¥${formatCNY(totalMonthlyCNY)}` : "--";
 
   return (
-    <div className="grid gap-3">
+    <div className="grid gap-2.5">
       {hasCostSummary && totalMonthlyCNY === null ? <p className="text-xs text-muted-foreground">{t("renewalAlerts.ratesUnavailable")}</p> : null}
-      <div className="flex items-center justify-between">
-        <span className="text-sm font-semibold tracking-tight text-foreground">{copy.title}</span>
-        {!hasAnyContent ? <span className="text-xs text-muted-foreground">{copy.noData}</span> : null}
-        {hasAnyContent && !loggedIn ? <span className="text-xs text-muted-foreground">{copy.loginRequired}</span> : null}
-      </div>
 
-      <div className="grid grid-cols-3 gap-2 sm:gap-3">
-        <button className="text-left" type="button" onClick={() => expiredCount > 0 && setOpenPanel(openPanel === "expired" ? null : "expired")} disabled={expiredCount === 0}>
-          <Card className={cn("shadow-sm transition-colors", expiredCount > 0 ? "border-red-500/20 bg-red-500/5 cursor-pointer" : "border-border/60 bg-card/50 opacity-60 cursor-default")}>
-            <CardContent className="flex flex-col justify-center gap-0.5 p-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2 sm:p-3">
-              <div className="flex items-center gap-1 sm:gap-2">
-                <AlertTriangle className={cn("h-3.5 w-3.5 sm:h-4 sm:w-4", expiredCount > 0 ? "text-red-500" : "text-muted-foreground")} />
-                <span className={cn("whitespace-nowrap text-[10px] font-medium sm:text-xs", expiredCount > 0 ? "text-red-500" : "text-muted-foreground")}>{copy.expired}</span>
-              </div>
-              <span className="text-sm font-bold text-foreground sm:text-lg">{expiredCount}</span>
-            </CardContent>
-          </Card>
-        </button>
+      <div className="wm-card flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/85 bg-card px-3.5 py-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="text-xs font-semibold tracking-tight text-foreground">{copy.title}</span>
+          {!hasAnyContent ? <span className="text-xs text-muted-foreground">{copy.noData}</span> : null}
+          {hasAnyContent && !loggedIn ? <span className="text-xs text-muted-foreground">{copy.loginRequired}</span> : null}
+        </div>
 
-        <button className="text-left" type="button" onClick={() => expiringCount > 0 && setOpenPanel(openPanel === "expiring" ? null : "expiring")} disabled={expiringCount === 0}>
-          <Card className={cn("shadow-sm transition-colors", expiringCount > 0 ? "border-amber-500/20 bg-amber-500/5 cursor-pointer" : "border-border/60 bg-card/50 opacity-60 cursor-default")}>
-            <CardContent className="flex flex-col justify-center gap-0.5 p-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2 sm:p-3">
-              <div className="flex items-center gap-1 sm:gap-2">
-                <CalendarClock className={cn("h-3.5 w-3.5 sm:h-4 sm:w-4", expiringCount > 0 ? "text-amber-500" : "text-muted-foreground")} />
-                <span className={cn("whitespace-nowrap text-[10px] font-medium sm:text-xs", expiringCount > 0 ? "text-amber-500" : "text-muted-foreground")}>{copy.expiring}</span>
-              </div>
-              <span className="text-sm font-bold text-foreground sm:text-lg">{expiringCount}</span>
-            </CardContent>
-          </Card>
-        </button>
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <button
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors",
+              expiredCount > 0
+                ? "cursor-pointer border-destructive/30 bg-destructive/10 text-destructive hover:bg-destructive/15"
+                : "cursor-default border-border/70 bg-secondary/50 text-muted-foreground opacity-70",
+            )}
+            type="button"
+            onClick={() => expiredCount > 0 && setOpenPanel(openPanel === "expired" ? null : "expired")}
+            disabled={expiredCount === 0}
+          >
+            <AlertTriangle className="h-3.5 w-3.5" />
+            <span>{copy.expired}</span>
+            <span className="font-mono font-semibold tabular-nums">{expiredCount}</span>
+          </button>
 
-        <button className="text-left" type="button" onClick={() => hasCostSummary && loggedIn && setOpenPanel(openPanel === "cost" ? null : "cost")} disabled={!hasCostSummary || !loggedIn}>
-          <Card className={cn("shadow-sm transition-colors", hasCostSummary && loggedIn ? "border-border/60 bg-card/70 backdrop-blur cursor-pointer" : "border-border/60 bg-card/50 opacity-60 cursor-default")}>
-            <CardContent className="flex flex-col justify-center gap-0.5 p-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2 sm:p-3">
-              <div className="flex items-center gap-1 sm:gap-2">
-                <Coins className={cn("h-3.5 w-3.5 sm:h-4 sm:w-4", hasCostSummary ? "text-primary" : "text-muted-foreground")} />
-                <span className={cn("whitespace-nowrap text-[10px] font-medium sm:text-xs", hasCostSummary ? "text-primary" : "text-muted-foreground")}>{copy.monthlyCost}</span>
-              </div>
-              <span className="text-sm font-bold text-foreground sm:text-lg">{summaryValue}</span>
-            </CardContent>
-          </Card>
-        </button>
+          <button
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors",
+              expiringCount > 0
+                ? "cursor-pointer border-amber-500/30 bg-amber-500/10 text-amber-600 hover:bg-amber-500/15 dark:text-amber-400"
+                : "cursor-default border-border/70 bg-secondary/50 text-muted-foreground opacity-70",
+            )}
+            type="button"
+            onClick={() => expiringCount > 0 && setOpenPanel(openPanel === "expiring" ? null : "expiring")}
+            disabled={expiringCount === 0}
+          >
+            <CalendarClock className="h-3.5 w-3.5" />
+            <span>{copy.expiring}</span>
+            <span className="font-mono font-semibold tabular-nums">{expiringCount}</span>
+          </button>
+
+          <button
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors",
+              hasCostSummary && loggedIn
+                ? "cursor-pointer border-primary/30 bg-primary/10 text-primary hover:bg-primary/15"
+                : "cursor-default border-border/70 bg-secondary/50 text-muted-foreground opacity-70",
+            )}
+            type="button"
+            onClick={() => hasCostSummary && loggedIn && setOpenPanel(openPanel === "cost" ? null : "cost")}
+            disabled={!hasCostSummary || !loggedIn}
+          >
+            <Coins className="h-3.5 w-3.5" />
+            <span>{copy.monthlyCost}</span>
+            <span className="font-mono font-semibold tabular-nums">{summaryValue}</span>
+          </button>
+        </div>
       </div>
 
       {openPanel === "expired" ? <RenewalList title={copy.expiredPanel} items={expiredItems} onClose={() => setOpenPanel(null)} /> : null}

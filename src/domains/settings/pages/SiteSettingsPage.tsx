@@ -202,14 +202,14 @@ export function SiteSettingsPage() {
   }
 
   return (
-    <div className="grid gap-6">
-      <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
+    <div className="grid gap-5">
+      <Card>
         <CardHeader>
-          <div className="text-sm font-medium text-primary">{copy.pageSubtitle}</div>
-          <CardTitle className="mt-2 text-3xl">{copy.pageTitle}</CardTitle>
-          <CardDescription className="mt-2">{copy.pageDesc}</CardDescription>
+          <div className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">{copy.pageSubtitle}</div>
+          <CardTitle className="mt-1 text-2xl">{copy.pageTitle}</CardTitle>
+          <CardDescription className="mt-1">{copy.pageDesc}</CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <StatCard label={copy.privateSite}>
             <Badge variant={settings.private_site ? "default" : "outline"}>{settings.private_site ? copy.privateOn : copy.privateOff}</Badge>
           </StatCard>

@@ -274,13 +274,13 @@ function TrafficOverviewCard({
   };
 }) {
   return (
-    <Card className="h-full border-border/60 bg-card/70 shadow-sm backdrop-blur">
+    <Card className="h-full border-border/85 bg-card">
       <CardContent className="flex h-full flex-col p-4">
         <div className="flex items-center gap-2">
-          <div className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-500">
+          <div className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/12 text-emerald-500">
             <Network className="h-4 w-4" />
           </div>
-          <div className="text-lg font-semibold text-foreground">{copy.networkTraffic}</div>
+          <div className="text-sm font-semibold text-foreground">{copy.networkTraffic}</div>
         </div>
 
         <div className="mt-3 grid gap-2">
@@ -288,23 +288,23 @@ function TrafficOverviewCard({
             direction={copy.trafficDown}
             total={downTotal}
             icon={<ArrowDown className="h-3.5 w-3.5 text-emerald-500" />}
-            className="bg-emerald-500/10"
+            className="border border-emerald-500/20 bg-emerald-500/8 font-mono tabular-nums"
           />
           <TrafficTotalItem
             direction={copy.trafficUp}
             total={upTotal}
-            icon={<ArrowUp className="h-3.5 w-3.5 text-blue-500" />}
-            className="bg-blue-500/10"
+            icon={<ArrowUp className="h-3.5 w-3.5 text-primary" />}
+            className="border border-primary/20 bg-primary/8 font-mono tabular-nums"
           />
         </div>
 
         <div className="mt-auto pt-3">
           <div className="flex items-center justify-between text-xs">
             <span className="text-muted-foreground">{copy.trafficMonthly}</span>
-            <span className="font-semibold text-foreground">{trafficUsageLabel(total, limit, copy.trafficUnlimited)}</span>
+            <span className="font-mono font-semibold tabular-nums text-foreground">{trafficUsageLabel(total, limit, copy.trafficUnlimited)}</span>
           </div>
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-border/60">
-            <div className="h-full rounded-full bg-emerald-500" style={{ width: `${trafficBarPercent(total, limit)}%` }} />
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary">
+            <div className="h-full rounded-full bg-emerald-500 transition-[width] duration-500" style={{ width: `${trafficBarPercent(total, limit)}%` }} />
           </div>
         </div>
       </CardContent>
@@ -330,17 +330,17 @@ function OverviewCard({
   ring?: React.ReactNode;
 }) {
   return (
-    <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
-      <CardContent className="flex h-full flex-col items-start gap-4 p-4 sm:flex-row sm:justify-between">
+    <Card className="border-border/85 bg-card">
+      <CardContent className="flex h-full flex-col items-start gap-3 p-4 sm:flex-row sm:justify-between">
         <div className="min-w-0 flex-1">
-          <div className="flex items-center justify-between gap-3">
-            <div className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">{icon}</div>
-            {extra ? <div className="text-sm text-muted-foreground">{extra}</div> : null}
+          <div className="flex items-center justify-between gap-2">
+            <div className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-primary/12 text-primary">{icon}</div>
+            {extra ? <div className="font-mono text-xs tabular-nums text-muted-foreground">{extra}</div> : null}
           </div>
-          <div className="mt-3 text-lg font-semibold text-foreground">{title}</div>
-          <div className="mt-4 text-3xl font-semibold leading-none text-foreground">{metric}</div>
-          {subMetric ? <div className="mt-2 text-sm text-muted-foreground">{subMetric}</div> : null}
-          {details ? <div className="mt-3">{details}</div> : null}
+          <div className="mt-2.5 text-sm font-semibold text-foreground">{title}</div>
+          <div className="mt-2 font-mono text-2xl font-semibold leading-none tracking-tight tabular-nums text-foreground">{metric}</div>
+          {subMetric ? <div className="mt-1.5 font-mono text-xs tabular-nums text-muted-foreground">{subMetric}</div> : null}
+          {details ? <div className="mt-2.5">{details}</div> : null}
         </div>
         {ring}
       </CardContent>
@@ -394,9 +394,9 @@ export function TemperatureOverviewCard({
 
 function DetailStat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-2xl border border-border/60 bg-background/80 p-4">
-      <div className="text-xs uppercase tracking-wide text-muted-foreground">{label}</div>
-      <div className="mt-2 text-sm font-semibold text-foreground">{value}</div>
+    <div className="wm-surface-subtle rounded-xl border border-border/80 px-3.5 py-3">
+      <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">{label}</div>
+      <div className="mt-1.5 truncate font-mono text-xs font-medium text-foreground sm:text-sm" title={value}>{value}</div>
     </div>
   );
 }
@@ -546,47 +546,51 @@ export function ChartPanel({
   }
 
   return (
-    <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
-      <CardHeader className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+    <Card className="border-border/85 bg-card">
+      <CardHeader className="flex flex-col gap-3 pb-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <CardTitle className="text-xl">{title}</CardTitle>
-          <CardDescription className="mt-2">{description}</CardDescription>
+          <CardTitle className="text-base font-semibold sm:text-lg">{title}</CardTitle>
+          <CardDescription className="mt-0.5 text-xs sm:text-sm">{description}</CardDescription>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="inline-flex w-fit items-center rounded-lg border border-border bg-secondary/70 p-0.5">
           {[
             { value: 1 as HistoryHours, label: hoursLabels.h1 },
             { value: 6 as HistoryHours, label: hoursLabels.h6 },
             { value: 24 as HistoryHours, label: hoursLabels.h24 },
           ].map((item) => (
-            <Button
+            <button
               key={item.value}
-              variant={hours === item.value ? "secondary" : "outline"}
-              size="sm"
+              type="button"
               onClick={() => {
                 setHoverTime(null);
                 setLockedTime(null);
                 onHoursChange(item.value);
               }}
+              className={`rounded-md px-3 py-1 font-mono text-xs font-medium transition-all ${
+                hours === item.value
+                  ? "bg-card text-foreground shadow-xs ring-1 ring-border/80"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
             >
               {item.label}
-            </Button>
+            </button>
           ))}
         </div>
       </CardHeader>
       <CardContent>
-        {loading ? <div className="rounded-2xl border border-border/60 bg-background/80 px-4 py-16 text-center text-sm text-muted-foreground">{loadingText}</div> : null}
-        {!loading && !meta ? <div className="rounded-2xl border border-border/60 bg-background/80 px-4 py-16 text-center text-sm text-muted-foreground">{emptyText}</div> : null}
+        {loading ? <div className="wm-surface-subtle rounded-xl border border-border/80 px-4 py-14 text-center text-sm text-muted-foreground">{loadingText}</div> : null}
+        {!loading && !meta ? <div className="wm-surface-subtle rounded-xl border border-border/80 px-4 py-14 text-center text-sm text-muted-foreground">{emptyText}</div> : null}
         {!loading && meta ? (
-          <div className="grid gap-4">
-            <div className="flex flex-wrap items-center justify-center gap-4 text-sm text-muted-foreground">
+          <div className="grid gap-3">
+            <div className="flex flex-wrap items-center justify-end gap-4 text-xs font-medium text-muted-foreground">
               {visibleSeries.map((item) => (
-                <div key={item.name} className="inline-flex items-center gap-2">
-                  <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: item.color }} />
+                <div key={item.name} className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: item.color }} />
                   <span>{item.name}</span>
                 </div>
               ))}
             </div>
-            <div ref={chartRootRef} className="overflow-x-auto rounded-2xl border border-border/60 bg-background/80 p-4 md:p-6">
+            <div ref={chartRootRef} className="wm-surface-subtle overflow-x-auto rounded-xl border border-border/80 p-3 md:p-5">
               <div className="relative w-[920px] min-w-[720px]">
               <svg
                 viewBox="0 0 920 300"
@@ -612,8 +616,8 @@ export function ChartPanel({
                   const y = makeYScaler(meta.yMin, meta.maxValue, 12, 300 - 12 - 28)(tick);
                   return (
                     <g key={tick}>
-                      <line x1="60" x2="900" y1={y} y2={y} stroke="currentColor" strokeOpacity="0.12" />
-                      <text x="0" y={y + 4} fontSize="12" fill="currentColor">
+                      <line x1="60" x2="900" y1={y} y2={y} stroke="currentColor" strokeOpacity="0.14" strokeDasharray="3 4" />
+                      <text x="0" y={y + 4} fontSize="11" fontFamily="ui-monospace, monospace" fill="currentColor">
                         {tick.toFixed(tick < 10 ? 1 : 0)}{ySuffix}
                       </text>
                     </g>
@@ -622,7 +626,7 @@ export function ChartPanel({
                 {timeTicks.map((tick) => {
                   const x = meta.maxTime === meta.minTime ? 60 + (920 - 60 - 20) / 2 : 60 + ((tick.value - meta.minTime) / (meta.maxTime - meta.minTime)) * (920 - 60 - 20);
                   return (
-                    <text key={tick.value} x={x} y="292" textAnchor="middle" fontSize="12" fill="currentColor">
+                    <text key={tick.value} x={x} y="292" textAnchor="middle" fontSize="11" fontFamily="ui-monospace, monospace" fill="currentColor">
                       {tick.label}
                     </text>
                   );
@@ -642,23 +646,23 @@ export function ChartPanel({
                   if (!item.point || typeof item.point.value !== "number") return null;
                   const plotHeight = plot.height - plot.top - plot.bottom;
                   const y = makeYScaler(meta.yMin, meta.maxValue, plot.top, plotHeight)(item.point.value);
-                  return <circle key={item.name} cx={xForTime(item.point.time)} cy={y} r="4" fill={item.color} stroke="var(--card)" strokeWidth="2" />;
+                  return <circle key={item.name} cx={xForTime(item.point.time)} cy={y} r="4.5" fill={item.color} stroke="var(--color-card)" strokeWidth="2" />;
                 })}
                 {tooltip ? <line x1={xForTime(tooltip.time)} x2={xForTime(tooltip.time)} y1={plot.top} y2={plot.height - plot.bottom} stroke="currentColor" strokeOpacity="0.45" strokeDasharray="4 4" /> : null}
                 <rect x={plot.left} y={plot.top} width={plot.width - plot.left - plot.right} height={plot.height - plot.top - plot.bottom} fill="transparent" />
               </svg>
               {tooltip ? (
                 <div
-                  className="pointer-events-none absolute top-3 z-10 w-52 -translate-x-1/2 rounded-xl border border-border/70 bg-card/95 p-3 text-xs shadow-xl backdrop-blur"
+                  className="pointer-events-none absolute top-3 z-10 w-52 -translate-x-1/2 rounded-xl border border-border bg-popover/95 p-3 text-xs shadow-xl backdrop-blur"
                   style={{ left: `${Math.max(112, Math.min(808, xForTime(tooltip.time)))}px` }}
                 >
-                  <div className="font-medium text-foreground">{formatTooltipTime(tooltip.time)}</div>
+                  <div className="font-mono text-[11px] font-medium text-foreground">{formatTooltipTime(tooltip.time)}</div>
                   <div className="mt-2 grid gap-1.5">
                     {tooltip.points.map((item) => (
                       <div key={item.name} className="grid gap-0.5">
                         <div className="flex items-center justify-between gap-3">
                           <span className="inline-flex min-w-0 items-center gap-1.5 text-muted-foreground"><span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />{item.name}</span>
-                          <span className="font-mono font-semibold text-foreground">
+                          <span className="font-mono font-semibold tabular-nums text-foreground">
                             {item.point && typeof item.point.value === "number"
                               ? ySuffix === HOST_TEMP_UNIT
                                 ? formatTempPointValue(item.point.value)
@@ -907,35 +911,35 @@ export function NodeDetailPage() {
   const currentNode: NodeBasicInfo = node;
 
   return (
-    <div className="grid gap-6">
-      <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur lg:hidden">
-        <CardHeader>
-          <CardTitle className="text-lg">{copy.serverList}</CardTitle>
-          <CardDescription>{copy.clickSwitchNode}</CardDescription>
+    <div className="grid gap-5">
+      <Card className="lg:hidden">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">{copy.serverList}</CardTitle>
+          <CardDescription className="text-xs">{copy.clickSwitchNode}</CardDescription>
         </CardHeader>
         <CardContent>
           <details className="group">
-            <summary className="flex cursor-pointer list-none items-center justify-between rounded-2xl border border-border/60 bg-background/80 px-4 py-3 text-sm font-medium text-foreground">
+            <summary className="wm-surface-subtle flex cursor-pointer list-none items-center justify-between rounded-xl border border-border px-3.5 py-2.5 text-sm font-medium text-foreground">
               <span className="truncate">{currentNode.name || currentNode.uuid}</span>
               <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" />
             </summary>
-            <div className="mt-4 max-h-[50vh] overflow-y-auto">
-              <div className="grid gap-4">
+            <div className="mt-3 max-h-[50vh] overflow-y-auto">
+              <div className="grid gap-3">
                 {groupedNodes.map((group) => (
-                  <div key={group.group} className="grid gap-2">
-                    <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{group.group}</div>
-                    <div className="grid gap-1">
+                  <div key={group.group} className="grid gap-1.5">
+                    <div className="px-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">{group.group}</div>
+                    <div className="grid gap-0.5">
                       {group.nodes.map((entry) => {
                         const isCurrent = entry.uuid === uuid;
                         const entryStatus = getNodeStatus(entry.uuid, statusReady, liveData);
                         return (
                           <button
                             key={entry.uuid}
-                            className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors ${isCurrent ? "bg-primary/10 text-primary" : "hover:bg-accent hover:text-accent-foreground"}`}
+                            className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors ${isCurrent ? "bg-primary/12 text-primary" : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"}`}
                             type="button"
                             onClick={() => navigate(`/instance/${entry.uuid}`)}
                           >
-                            <span className={`h-2.5 w-2.5 rounded-full ${nodeStatusDotClass(entryStatus)}`} title={copy[entryStatus]} />
+                            <span className={`h-2 w-2 shrink-0 rounded-full ${nodeStatusDotClass(entryStatus)}`} title={copy[entryStatus]} />
                             <span className="truncate">{entry.name || entry.uuid}</span>
                           </button>
                         );
@@ -949,70 +953,74 @@ export function NodeDetailPage() {
         </CardContent>
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
-        <Card className="hidden border-border/60 bg-card/70 shadow-sm backdrop-blur lg:sticky lg:top-24 lg:block lg:h-fit">
-        <CardHeader>
-          <CardTitle className="text-lg">{copy.serverList}</CardTitle>
-          <CardDescription>{copy.clickSwitchNode}</CardDescription>
-        </CardHeader>
-        <CardContent className="max-h-[70vh] overflow-y-auto">
-          <div className="grid gap-4">
-            {groupedNodes.map((group) => (
-              <div key={group.group} className="grid gap-2">
-                <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{group.group}</div>
-                <div className="grid gap-1">
-                  {group.nodes.map((entry) => {
-                    const isCurrent = entry.uuid === uuid;
-                    const entryStatus = getNodeStatus(entry.uuid, statusReady, liveData);
-                    return (
-                      <button
-                        key={entry.uuid}
-                        className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors ${isCurrent ? "bg-primary/10 text-primary" : "hover:bg-accent hover:text-accent-foreground"}`}
-                        type="button"
-                        onClick={() => navigate(`/instance/${entry.uuid}`)}
-                      >
-                        <span className={`h-2.5 w-2.5 rounded-full ${nodeStatusDotClass(entryStatus)}`} title={copy[entryStatus]} />
-                        <span className="truncate">{entry.name || entry.uuid}</span>
-                      </button>
-                    );
-                  })}
+      <div className="grid gap-5 lg:grid-cols-[248px_minmax(0,1fr)]">
+        <Card className="hidden lg:sticky lg:top-20 lg:block lg:h-fit">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-semibold uppercase tracking-[0.14em] text-muted-foreground">{copy.serverList}</CardTitle>
+            <CardDescription className="text-xs">{copy.clickSwitchNode}</CardDescription>
+          </CardHeader>
+          <CardContent className="max-h-[72vh] overflow-y-auto px-3 pb-3">
+            <div className="grid gap-3.5">
+              {groupedNodes.map((group) => (
+                <div key={group.group} className="grid gap-1">
+                  <div className="px-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/80">{group.group}</div>
+                  <div className="grid gap-0.5">
+                    {group.nodes.map((entry) => {
+                      const isCurrent = entry.uuid === uuid;
+                      const entryStatus = getNodeStatus(entry.uuid, statusReady, liveData);
+                      return (
+                        <button
+                          key={entry.uuid}
+                          className={`relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors ${isCurrent ? "bg-primary/12 text-primary" : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"}`}
+                          type="button"
+                          onClick={() => navigate(`/instance/${entry.uuid}`)}
+                        >
+                          {isCurrent ? <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-primary" /> : null}
+                          <span className={`h-2 w-2 shrink-0 rounded-full ${nodeStatusDotClass(entryStatus)}`} title={copy[entryStatus]} />
+                          <span className="truncate">{entry.name || entry.uuid}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
-        </CardContent>
-        </Card>
-
-        <div className="grid gap-6">
-        <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
-          <CardContent className="p-6">
-            <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-              <div>
-                <div className="flex flex-wrap items-center gap-3">
-                  <Button variant="outline" size="sm" onClick={() => navigate("/")}>
-                    <ArrowLeft className="h-4 w-4" />
-                    {copy.backHome}
-                  </Button>
-                  <Badge
-                    variant={currentStatus === "offline" ? "destructive" : "secondary"}
-                    className={currentStatus === "online" ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" : currentStatus === "unknown" ? "bg-muted text-muted-foreground" : ""}
-                  >
-                    {copy[currentStatus]}
-                  </Badge>
-                  <Badge variant="outline">{currentNode.region || "🌐"}</Badge>
-                </div>
-                <div className="mt-4 text-3xl font-semibold tracking-tight text-foreground">{currentNode.name || currentNode.uuid}</div>
-                <div className="mt-2 text-sm text-muted-foreground">{currentNode.public_remark?.trim() || currentNode.uuid}</div>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2 lg:min-w-[320px] xl:min-w-[380px]">
-                <DetailStat label={copy.billing} value={currentNode.price > 0 ? `${currentNode.currency || "$"}${currentNode.price.toFixed(2)} / ${formatBillingCycle(currentNode.billing_cycle, t)}` : copy.free} />
-                <DetailStat label={copy.expiry} value={expiryDays === null ? copy.notSet : expiryDays < 0 ? copy.expiredAgo.replace("{d}", String(Math.abs(expiryDays))) : copy.expireIn.replace("{d}", String(expiryDays))} />
-              </div>
+              ))}
             </div>
-            {error ? <div className="mt-4 rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div> : null}
-            {historyError ? <div className="mt-4 rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{historyError}</div> : null}
           </CardContent>
         </Card>
+
+        <div className="grid gap-5">
+          <Card className="overflow-hidden">
+            <div className={`h-[2px] w-full ${currentStatus === "online" ? "bg-gradient-to-r from-emerald-500 via-primary to-primary/30" : "bg-muted-foreground/30"}`} />
+            <CardContent className="p-5">
+              <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button variant="outline" size="xs" onClick={() => navigate("/")}>
+                      <ArrowLeft className="h-3.5 w-3.5" />
+                      {copy.backHome}
+                    </Button>
+                    <Badge
+                      variant={currentStatus === "offline" ? "destructive" : "secondary"}
+                      className={currentStatus === "online" ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" : currentStatus === "unknown" ? "bg-muted text-muted-foreground" : ""}
+                    >
+                      <span className={`h-1.5 w-1.5 rounded-full ${nodeStatusDotClass(currentStatus)}`} />
+                      {copy[currentStatus]}
+                    </Badge>
+                    <Badge variant="outline">{currentNode.region || "🌐"}</Badge>
+                    {currentNode.group ? <Badge variant="outline">{currentNode.group}</Badge> : null}
+                  </div>
+                  <div className="mt-3 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">{currentNode.name || currentNode.uuid}</div>
+                  <div className="mt-1 font-mono text-xs text-muted-foreground">{currentNode.public_remark?.trim() || currentNode.uuid}</div>
+                </div>
+                <div className="grid gap-2.5 sm:grid-cols-2 lg:min-w-[300px] xl:min-w-[360px]">
+                  <DetailStat label={copy.billing} value={currentNode.price > 0 ? `${currentNode.currency || "$"}${currentNode.price.toFixed(2)} / ${formatBillingCycle(currentNode.billing_cycle, t)}` : copy.free} />
+                  <DetailStat label={copy.expiry} value={expiryDays === null ? copy.notSet : expiryDays < 0 ? copy.expiredAgo.replace("{d}", String(Math.abs(expiryDays))) : copy.expireIn.replace("{d}", String(expiryDays))} />
+                </div>
+              </div>
+              {error ? <div className="mt-4 rounded-xl border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div> : null}
+              {historyError ? <div className="mt-4 rounded-xl border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-destructive">{historyError}</div> : null}
+            </CardContent>
+          </Card>
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           <OverviewCard

@@ -143,7 +143,7 @@ export function ResponsiveDialog({
   return (
     <div
       className={cn(
-        "fixed inset-0 z-50 flex items-end justify-center bg-background/80 p-0 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm overscroll-contain sm:items-center sm:p-4",
+        "fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-0 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm overscroll-contain sm:items-center sm:p-4",
         overlayClassName,
       )}
       role="presentation"
@@ -153,7 +153,7 @@ export function ResponsiveDialog({
         ref={dialogRef}
         tabIndex={-1}
         className={cn(
-          "w-full max-h-[96vh] overflow-hidden rounded-t-3xl border-border/60 bg-card/95 shadow-2xl sm:max-h-[92vh] sm:max-w-3xl sm:rounded-3xl",
+          "w-full max-h-[96vh] overflow-hidden rounded-t-2xl border-border bg-card shadow-[var(--wm-shadow-dialog)] sm:max-h-[92vh] sm:max-w-3xl sm:rounded-2xl",
           className,
         )}
         role="dialog"
