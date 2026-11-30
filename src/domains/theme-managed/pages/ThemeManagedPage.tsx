@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Palette, Save } from "lucide-react";
 
 import { ApiError, asJsonRequest, expectRecord, requestEnvelope, requestJson } from "@/shared/utils/http";
@@ -99,14 +99,20 @@ export function ThemeManagedPage() {
   const [actionState, setActionState] = useState<string | null>(null);
   const [fields, setFields] = useState<ThemeField[]>([]);
   const [values, setValues] = useState<Record<string, unknown>>({});
+  // review-2026-11-30 P3: track the last loaded theme so post-save refreshPublicInfo updates
+  // do not flash full-page loading or wipe actionState.
+  const loadedThemeRef = useRef<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
+    const isSameThemeRefresh = loadedThemeRef.current === theme;
 
     async function loadThemeConfig() {
-      setLoading(true);
+      if (!isSameThemeRefresh) {
+        setLoading(true);
+        setActionState(null);
+      }
       setError(null);
-      setActionState(null);
 
       try {
         // review M3：原实现用裸 fetch 绕过统一 401 兜底。/themes/.../wait-theme.json
@@ -146,6 +152,7 @@ export function ThemeManagedPage() {
         }
 
         if (!cancelled) {
+          loadedThemeRef.current = theme;
           setFields(normalizedFields);
           setValues(initialValues);
         }
@@ -160,8 +167,10 @@ export function ThemeManagedPage() {
                 ? cause.message
                 : copy.loadErrorFallback,
           );
-          setFields([]);
-          setValues({});
+          if (!isSameThemeRefresh) {
+            setFields([]);
+            setValues({});
+          }
         }
       } finally {
         if (!cancelled) {

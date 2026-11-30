@@ -28,6 +28,19 @@ function makeRawRecord(overrides: Record<string, unknown> = {}): Record<string, 
   };
 }
 
+describe("realtime connection mapping (review-2026-10-23 R10)", () => {
+  it("keeps TCP and UDP separate when the RPC field is a total", () => {
+    const live = mapLiveRecord(makeRawRecord({ connections: 13, connections_udp: 3 }));
+    expect(live.connections).toEqual({ tcp: 10, udp: 3 });
+    expect(live.connections.tcp + live.connections.udp).toBe(13);
+  });
+
+  it("supports TCP-only responses without a UDP field", () => {
+    const live = mapLiveRecord(makeRawRecord({ connections: 10, connections_udp: undefined }));
+    expect(live.connections).toEqual({ tcp: 10, udp: 0 });
+  });
+});
+
 describe("liveRecordsEqual", () => {
   const base = mapLiveRecord(makeRawRecord());
 

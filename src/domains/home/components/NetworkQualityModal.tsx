@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
 
 import { useLatestRequest } from "@/shared/hooks/useLatestRequest";
@@ -56,9 +56,16 @@ export function NetworkQualityModal({ nodeUuid, nodeName, onClose }: { nodeUuid:
   const { run: runQualityRequest, cancel: cancelQualityRequest } = useLatestRequest();
   const chartMode = isLatencyChartMode(storedChartMode) ? storedChartMode : "tracks";
 
+  // review-2026-11-30 P3: stabilize onClose in a ref so HomeNodeCard live pushes
+  // do not churn keydown listeners or reset body.style.overflow.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") onCloseRef.current();
     };
     window.addEventListener("keydown", handler);
     document.body.style.overflow = "hidden";
@@ -66,7 +73,7 @@ export function NetworkQualityModal({ nodeUuid, nodeName, onClose }: { nodeUuid:
       window.removeEventListener("keydown", handler);
       document.body.style.overflow = "";
     };
-  }, [onClose]);
+  }, []);
 
   useEffect(() => deferEffectTask(() => {
     const load = async () => {

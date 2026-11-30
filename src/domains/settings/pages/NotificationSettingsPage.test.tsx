@@ -120,7 +120,7 @@ describe("NotificationSettingsPage masked credentials", () => {
     });
   });
 
-  it("sends the edited credential instead of the sentinel", async () => {
+  it("sends the edited credential instead of the sentinel and clears plaintext after save", async () => {
     render(<NotificationSettingsPage />, { wrapper: MemoryRouter });
 
     const token = await screen.findByLabelText("bot_token *");
@@ -132,6 +132,19 @@ describe("NotificationSettingsPage masked credentials", () => {
       expect(mocks.saveMessageSenderConfig).toHaveBeenCalledWith({
         name: "telegram",
         addition: JSON.stringify({ bot_token: "new-token", chat_id: "-100" }),
+      });
+    });
+
+    // review-2026-11-30 P1-13: plaintext must be cleared from DOM after successful save,
+    // and a follow-up save must re-inject __masked__.
+    await waitFor(() => expect(token).toHaveValue(""));
+    expect(token).toHaveAttribute("placeholder", "notificationSettings.secretUnchanged");
+
+    fireEvent.click(screen.getByRole("button", { name: "notificationSettings.saveChannelConfig" }));
+    await waitFor(() => {
+      expect(mocks.saveMessageSenderConfig).toHaveBeenNthCalledWith(2, {
+        name: "telegram",
+        addition: JSON.stringify({ bot_token: "__masked__", chat_id: "-100" }),
       });
     });
   });
@@ -166,9 +179,11 @@ describe("NotificationSettingsPage masked credentials", () => {
     });
   });
 
-  it("links to the notification channels page", async () => {
+  it("links to the notification channels, offline, and load rule pages", async () => {
     render(<NotificationSettingsPage />, { wrapper: MemoryRouter });
-    const link = await screen.findByRole("link", { name: "notificationSettings.channelsLink" });
-    expect(link).toHaveAttribute("href", "/admin/notification/channels");
+    const channelsLink = await screen.findByRole("link", { name: "notificationSettings.channelsLink" });
+    expect(channelsLink).toHaveAttribute("href", "/admin/notification/channels");
+    expect(screen.getByRole("link", { name: "notificationSettings.offlineLink" })).toHaveAttribute("href", "/admin/notification/offline");
+    expect(screen.getByRole("link", { name: "notificationSettings.loadLink" })).toHaveAttribute("href", "/admin/notification/load");
   });
 });

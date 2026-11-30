@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import zhMessages from "./messages.zh";
 
 export type Lang = "zh" | "en";
@@ -49,7 +49,8 @@ function resolveMessage(messages: Messages | undefined, key: string, params?: Re
     return key;
   }
   if (!params) return value;
-  return value.replace(/\{(\w+)\}/g, (_, k: string) => params[k] || `{${k}}`);
+  // review-2026-11-30 P3: check Object.hasOwn so empty string "" params are interpolated properly.
+  return value.replace(/\{(\w+)\}/g, (_, k: string) => (Object.hasOwn(params, k) ? String(params[k]) : `{${k}}`));
 }
 
 // 已告警过的缺失 key，避免同一 key 在 dev 期反复刷屏。
@@ -75,6 +76,8 @@ export function useLang() {
 export function LangProvider({ children }: { children: React.ReactNode }) {
   const [lang, setLangState] = useState<Lang>(readSavedLang);
   const [messagesByLang, setMessagesByLang] = useState<Partial<Record<Lang, Messages>>>({ zh: zhMessages });
+  // review-2026-11-30 P3: sequence guard prevents out-of-order setLang completions.
+  const langSeqRef = useRef(0);
 
   const messages = messagesByLang[lang];
 
@@ -83,10 +86,17 @@ export function LangProvider({ children }: { children: React.ReactNode }) {
     if (messages) return;
 
     let cancelled = false;
-    void loaders[lang]().then((loaded) => {
-      if (cancelled) return;
-      setMessagesByLang((prev) => (prev[lang] ? prev : { ...prev, [lang]: loaded }));
-    });
+    const seq = ++langSeqRef.current;
+    // review-2026-11-30 P3: catch dynamic import failure and fall back to zhMessages so the app never stays blank.
+    void loaders[lang]()
+      .then((loaded) => {
+        if (cancelled || seq !== langSeqRef.current) return;
+        setMessagesByLang((prev) => (prev[lang] ? prev : { ...prev, [lang]: loaded }));
+      })
+      .catch(() => {
+        if (cancelled || seq !== langSeqRef.current) return;
+        setLangState("zh");
+      });
 
     return () => {
       cancelled = true;
@@ -100,10 +110,18 @@ export function LangProvider({ children }: { children: React.ReactNode }) {
 
   // 切换语言时 await 对应 chunk 加载完成再更新 lang，避免渲染出 key 原文。
   const setLang = useCallback((l: Lang) => {
-    void loaders[l]().then((loaded) => {
-      setMessagesByLang((prev) => (prev[l] ? prev : { ...prev, [l]: loaded }));
-      setLangState(l);
-    });
+    const seq = ++langSeqRef.current;
+    void loaders[l]()
+      .then((loaded) => {
+        if (seq !== langSeqRef.current) return;
+        setMessagesByLang((prev) => (prev[l] ? prev : { ...prev, [l]: loaded }));
+        setLangState(l);
+      })
+      .catch(() => {
+        if (seq !== langSeqRef.current) return;
+        setMessagesByLang((prev) => (prev.zh ? prev : { ...prev, zh: zhMessages }));
+        setLangState("zh");
+      });
   }, []);
 
   const t = useCallback(

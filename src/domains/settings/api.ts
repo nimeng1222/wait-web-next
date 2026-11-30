@@ -156,11 +156,13 @@ function parseSiteSettings(value: unknown): SiteSettings {
     base_scripts_url: expectString(record.base_scripts_url, "Expected settings.base_scripts_url"),
     custom_head: expectString(record.custom_head, "Expected settings.custom_head"),
     custom_body: expectString(record.custom_body, "Expected settings.custom_body"),
-    tempory_share_token: optionalString(record.tempory_share_token),
+    tempory_share_token_active: record.tempory_share_token_active === undefined ? false : expectBoolean(record.tempory_share_token_active, "Expected settings.tempory_share_token_active"),
     tempory_share_token_expire_at: record.tempory_share_token_expire_at === undefined ? 0 : expectNumber(record.tempory_share_token_expire_at, "Expected settings.tempory_share_token_expire_at"),
     auto_discovery_key: expectString(record.auto_discovery_key, "Expected settings.auto_discovery_key"),
     geo_ip_enabled: expectBoolean(record.geo_ip_enabled, "Expected settings.geo_ip_enabled"),
     geo_ip_provider: expectString(record.geo_ip_provider, "Expected settings.geo_ip_provider"),
+    geo_ip_allow_external: record.geo_ip_allow_external === undefined ? false : expectBoolean(record.geo_ip_allow_external, "Expected settings.geo_ip_allow_external"),
+    allow_external_exchange_rates: record.allow_external_exchange_rates === undefined ? false : expectBoolean(record.allow_external_exchange_rates, "Expected settings.allow_external_exchange_rates"),
     record_enabled: expectBoolean(record.record_enabled, "Expected settings.record_enabled"),
     record_preserve_time: expectNumber(record.record_preserve_time, "Expected settings.record_preserve_time"),
     ping_record_preserve_time: expectNumber(record.ping_record_preserve_time, "Expected settings.ping_record_preserve_time"),
@@ -410,7 +412,8 @@ export async function saveMessageSenderConfig(input: MessageSenderConfig) {
 }
 
 export async function fetchNotificationChannels() {
-  const response = await requestEnvelope<NotificationChannelInventory>("/api/admin/notification/channels", {}, parseNotificationChannelInventory);
+  // review-2026-11-30 P3: include trailing slash to match Gin route group and avoid 301 redirect.
+  const response = await requestEnvelope<NotificationChannelInventory>("/api/admin/notification/channels/", {}, parseNotificationChannelInventory);
   return response.data;
 }
 

@@ -92,10 +92,11 @@ export function CustomSettingsPage() {
           <CardDescription className="mt-2">{copy.description}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <StatCard label={copy.scriptsBadge}>
+          {/* review-2026-11-30 P3: match StatCard labels to Custom Head, Custom Body, and Base Scripts URL */}
+          <StatCard label={copy.fieldHead}>
             <Badge variant={customHead.trim() ? "default" : "outline"}>{customHead.trim() ? copy.configured : copy.notConfigured}</Badge>
           </StatCard>
-          <StatCard label={copy.injectionBadge}>
+          <StatCard label={copy.fieldBody}>
             <Badge variant={customBody.trim() ? "default" : "outline"}>{customBody.trim() ? copy.configured : copy.notConfigured}</Badge>
           </StatCard>
           <StatCard label={copy.scriptsBadge} className="sm:col-span-2 lg:col-span-1">

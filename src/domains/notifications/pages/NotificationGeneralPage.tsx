@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLang } from "@/shared/i18n/LangProvider";
 import { ApiError } from "@/shared/utils/http";
 import { debounce } from "@/shared/utils/debounce";
+import { deferEffectTask } from "@/shared/utils/deferredEffect";
 import { Badge } from "@/shared/ui/Badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
 import { AlertBanner } from "@/shared/ui/AlertBanner";
@@ -19,17 +20,57 @@ function ToggleRow({ checked, label, onChange }: { checked: boolean; label: stri
   );
 }
 
-function NumberField({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) {
+// review-2026-11-30 P2-22: use local string draft state (matching NotificationSettingsPage)
+// so clearing or typing multi-digit numbers does not snap back to the server value mid-edit.
+function NumberField({
+  label,
+  value,
+  min,
+  max,
+  step,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min?: number;
+  max?: number;
+  step?: string;
+  onChange: (value: number) => void;
+}) {
+  const [draft, setDraft] = useState(() => String(value));
+  const prevValueRef = useRef(value);
+
+  useEffect(() => {
+    if (prevValueRef.current !== value) {
+      prevValueRef.current = value;
+      return deferEffectTask(() => setDraft(String(value)));
+    }
+    return undefined;
+  }, [value]);
+
   return (
     <label className="grid gap-2 text-sm">
       <span className="font-medium text-muted-foreground">{label}</span>
       <input
         className="h-11 rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         type="number"
-        value={value}
+        min={min}
+        max={max}
+        step={step}
+        value={draft}
         onChange={(event) => {
-          const next = Number.parseFloat(event.target.value);
-          if (!Number.isNaN(next)) {
+          const raw = event.target.value;
+          setDraft(raw);
+          const trimmed = raw.trim();
+          if (!trimmed) {
+            return;
+          }
+          const next = Number(trimmed);
+          if (
+            Number.isFinite(next) &&
+            (min === undefined || next >= min) &&
+            (max === undefined || next <= max)
+          ) {
             onChange(next);
           }
         }}
@@ -79,6 +120,13 @@ export function NotificationGeneralPage() {
     [save, copy.saveFallback],
   );
 
+  // review-2026-11-30 P2-22: cancel pending debounced saves on unmount or dependency change.
+  useEffect(() => {
+    return () => {
+      debouncedSave.cancel();
+    };
+  }, [debouncedSave]);
+
   async function handleSave(input: Partial<SiteSettings>, fallback?: string) {
     setLocalError(null);
     try {
@@ -125,7 +173,7 @@ export function NotificationGeneralPage() {
           </CardHeader>
           <CardContent className="grid gap-4">
             <ToggleRow checked={settings.expire_notification_enabled} label={copy.enableExpire} onChange={(checked) => void handleSave({ expire_notification_enabled: checked })} />
-            <NumberField label={copy.leadDaysLabel} value={settings.expire_notification_lead_days} onChange={(value) => debouncedSave({ expire_notification_lead_days: value })} />
+            <NumberField label={copy.leadDaysLabel} value={settings.expire_notification_lead_days} min={0} step="1" onChange={(value) => debouncedSave({ expire_notification_lead_days: Math.trunc(value) })} />
           </CardContent>
         </Card>
 
@@ -136,7 +184,7 @@ export function NotificationGeneralPage() {
           </CardHeader>
           <CardContent className="grid gap-4">
             <ToggleRow checked={settings.login_notification} label={copy.enableLogin} onChange={(checked) => void handleSave({ login_notification: checked })} />
-            <NumberField label={copy.trafficThresholdLabel} value={settings.traffic_limit_percentage} onChange={(value) => debouncedSave({ traffic_limit_percentage: value })} />
+            <NumberField label={copy.trafficThresholdLabel} value={settings.traffic_limit_percentage} min={0} max={100} step="0.1" onChange={(value) => debouncedSave({ traffic_limit_percentage: value })} />
             <div className="text-sm text-muted-foreground">{saving ? copy.saving : copy.idle}</div>
           </CardContent>
         </Card>

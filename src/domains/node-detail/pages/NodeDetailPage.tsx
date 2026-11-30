@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router";
 import { Activity, ArrowDown, ArrowLeft, ArrowUp, ChevronDown, Cpu, HardDrive, Network, Thermometer } from "lucide-react";
 
 import { useRpc } from "@/app/providers/RpcProvider";
+import { RPC2ConnectionState } from "@/shared/utils/rpc2";
 import { useHomeNodes } from "@/domains/home/hooks/useHomeNodes";
 import type { NodeBasicInfo } from "@/domains/home/types";
 import { Badge } from "@/shared/ui/Badge";
@@ -11,6 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/sha
 import { LoadingView } from "@/shared/ui/LoadingView";
 import { formatBytes, formatUptime } from "@/shared/utils/format";
 import { formatHostTemp, hasHostTempReading } from "@/domains/home/utils/liveData";
+import { trafficQuotaUsage } from "@/domains/home/utils/traffic";
 import { useLang } from "@/shared/i18n/LangProvider";
 import { deferEffectTask } from "@/shared/utils/deferredEffect";
 import { buildLinePathWithGaps, getNodeStatus, nearestPoint, pointTolerance, makeYScaler, HOST_TEMP_Y_MIN, HOST_TEMP_Y_MAX, HOST_TEMP_UNIT, type ChartPoint, type ChartSeries, type NodeStatus } from "../utils/chart";
@@ -150,10 +152,11 @@ function roundChartMax(value: number) {
   return Math.ceil(value / 50) * 50;
 }
 
-function formatTimeLabel(value: number) {
+// review-2026-11-30 P3: respect active locale instead of hardcoding zh-CN.
+function formatTimeLabel(value: number, locale: "zh-CN" | "en-US") {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleTimeString("zh-CN", {
+  return date.toLocaleTimeString(locale, {
     hour: "2-digit",
     minute: "2-digit",
   });
@@ -215,12 +218,14 @@ function DualMemoryRing({ ramPercent, swapPercent }: { ramPercent: number; swapP
   );
 }
 
-function trafficUsageLabel(total: number, limit: number, unlimitedLabel: string) {
+function trafficUsageLabel(total: number | null, limit: number, unlimitedLabel: string) {
+  if (total === null) return "—";
   if (!limit || limit <= 0) return `${formatBytes(total)} ${unlimitedLabel}`;
   return `${formatBytes(total)} / ${formatBytes(limit)}`;
 }
 
-function trafficBarPercent(total: number, limit: number) {
+function trafficBarPercent(total: number | null, limit: number) {
+  if (total === null) return 0;
   if (!limit || limit <= 0) {
     return total > 0 ? 18 : 0;
   }
@@ -256,7 +261,7 @@ function TrafficOverviewCard({
   upTotal,
   copy,
 }: {
-  total: number;
+  total: number | null;
   limit: number;
   downTotal: number;
   upTotal: number;
@@ -463,16 +468,16 @@ export function ChartPanel({
   const timeTicks = useMemo(() => {
     if (!meta) return [] as Array<{ value: number; label: string }>;
     if (meta.maxTime === meta.minTime) {
-      return [{ value: meta.minTime, label: formatTimeLabel(meta.minTime) }];
+      return [{ value: meta.minTime, label: formatTimeLabel(meta.minTime, locale) }];
     }
     return Array.from({ length: 6 }, (_, index) => {
       const value = meta.minTime + ((meta.maxTime - meta.minTime) * index) / 5;
       return {
         value,
-        label: formatTimeLabel(value),
+        label: formatTimeLabel(value, locale),
       };
     });
-  }, [meta]);
+  }, [locale, meta]);
 
   const plot = { width: 920, height: 300, left: 60, right: 20, top: 12, bottom: 28 };
   const xForTime = (value: number) => {
@@ -680,7 +685,7 @@ export function NodeDetailPage() {
   const { t } = useLang();
   const navigate = useNavigate();
   const { uuid } = useParams();
-  const { call } = useRpc();
+  const { call, connectionState } = useRpc();
   // review-2026-08-12: 侧边服务器列表必须基于全量快照，不能用当前节点的单机快照
   // 推断其他节点离线。
   const { nodes, liveData, loading, error, liveReady, liveFresh } = useHomeNodes();
@@ -762,7 +767,11 @@ export function NodeDetailPage() {
   // Push and HTTP fallback snapshots have the same authority. Connection state
   // selects the transport; freshness decides whether status is displayable.
   // review-2026-08-16 P2-16
-  const statusReady = liveReady && liveFresh;
+  // review-2026-11-30 P2-22: when WS is connected and 0 nodes are online, no agent pushes are
+  // expected, so keep offline nodes as "offline" instead of flipping them to "unknown".
+  const statusReady =
+    liveReady &&
+    (liveFresh || (connectionState === RPC2ConnectionState.CONNECTED && liveData.online.length === 0));
   const currentStatus = uuid ? getNodeStatus(uuid, statusReady, liveData) : "unknown";
   const groupedNodes = useMemo(() => getGroupedNodes(nodes, liveData.online, t), [t, liveData.online, nodes]);
 
@@ -778,12 +787,16 @@ export function NodeDetailPage() {
       setHistoryLoading(true);
       setHistoryError(null);
 
-      void call<{ uuid: string; type: string; hours: number; maxCount: number }, HistoryResponse>("common:getRecords", {
-        uuid,
-        type: "load",
-        hours: historyHours,
-        maxCount: 180,
-      })
+      void call<{ uuid: string; type: string; hours: number; maxCount: number }, HistoryResponse>(
+        "common:getRecords",
+        {
+          uuid,
+          type: "load",
+          hours: historyHours,
+          maxCount: 180,
+        },
+        { idempotent: true },
+      )
         .then((result) => {
           if (cancelled) return;
           const entries = result?.records?.[uuid] ?? Object.values(result?.records ?? {})[0] ?? [];
@@ -810,7 +823,13 @@ export function NodeDetailPage() {
   const latestHistory = historyRecords[historyRecords.length - 1];
   const totalTrafficUp = live?.network.totalUp ?? latestHistory?.net_total_up ?? 0;
   const totalTrafficDown = live?.network.totalDown ?? latestHistory?.net_total_down ?? 0;
-  const totalTraffic = totalTrafficUp + totalTrafficDown;
+  // review-2026-10-23 R08/R09: raw history cannot establish monthly usage
+  // without a cycle baseline. Keep totals visible while awaiting a snapshot.
+  const quotaTraffic = live
+    ? trafficQuotaUsage(live.network, node?.traffic_limit_type)
+    : node?.traffic_reset_type && node.traffic_reset_type !== "none"
+      ? null
+      : trafficQuotaUsage({ totalUp: totalTrafficUp, totalDown: totalTrafficDown }, node?.traffic_limit_type);
   const trafficLimit = node?.traffic_limit ?? 0;
   const totalConnections = (live?.connections.tcp ?? latestHistory?.connections ?? 0) + (live?.connections.udp ?? latestHistory?.connections_udp ?? 0);
 
@@ -1032,7 +1051,7 @@ export function NodeDetailPage() {
           />
           <TemperatureOverviewCard live={live} copy={copy} />
           <TrafficOverviewCard
-            total={totalTraffic}
+            total={quotaTraffic}
             limit={trafficLimit}
             downTotal={totalTrafficDown}
             upTotal={totalTrafficUp}

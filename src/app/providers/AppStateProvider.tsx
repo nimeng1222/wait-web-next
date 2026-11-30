@@ -4,6 +4,7 @@ import { deferEffectTask } from "@/shared/utils/deferredEffect";
 
 export interface PublicInfo {
   allow_cors: boolean;
+  allow_external_exchange_rates?: boolean;
   custom_body: string;
   custom_head: string;
   description: string;
@@ -60,6 +61,7 @@ function parsePublicInfo(value: unknown): PublicInfo {
   return {
     ...record,
     allow_cors: expectBoolean(record.allow_cors, "Expected publicInfo.allow_cors"),
+    allow_external_exchange_rates: record.allow_external_exchange_rates === undefined ? false : expectBoolean(record.allow_external_exchange_rates, "Expected publicInfo.allow_external_exchange_rates"),
     custom_body: expectString(record.custom_body, "Expected publicInfo.custom_body"),
     custom_head: expectString(record.custom_head, "Expected publicInfo.custom_head"),
     description: expectString(record.description, "Expected publicInfo.description"),

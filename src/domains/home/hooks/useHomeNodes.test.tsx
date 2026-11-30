@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RPC2ConnectionState } from "@/shared/utils/rpc2";
+import { emitRpcAlive } from "@/shared/utils/dashboardEvents";
 import { isLiveSnapshotFresh, LIVE_SNAPSHOT_STALE_AFTER_MS, useHomeNodes } from "./useHomeNodes";
 
 const mocks = vi.hoisted(() => ({
@@ -58,11 +59,11 @@ describe("useHomeNodes live snapshots", () => {
     );
 
     await waitFor(() => {
-      expect(mocks.call).toHaveBeenCalledWith("common:getNodesLatestStatus", { uuid: "node-a" });
+      expect(mocks.call).toHaveBeenCalledWith("common:getNodesLatestStatus", { uuid: "node-a" }, { idempotent: true });
     });
     rerender({ uuid: "node-b" });
     await waitFor(() => {
-      expect(mocks.call).toHaveBeenCalledWith("common:getNodesLatestStatus", { uuid: "node-b" });
+      expect(mocks.call).toHaveBeenCalledWith("common:getNodesLatestStatus", { uuid: "node-b" }, { idempotent: true });
     });
 
     await act(async () => {
@@ -91,6 +92,37 @@ describe("useHomeNodes live snapshots", () => {
     await waitFor(() => expect(result.current.liveReady).toBe(true));
     expect(result.current.liveFresh).toBe(true);
     expect(result.current.liveData.online).toContain("node-a");
+  });
+
+  // review-2026-11-30 P2-22: WS heartbeat / inbound frames refresh liveFresh.
+  it("refreshes liveFresh when emitRpcAlive signals link health", async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.call.mockImplementation((method: string) => {
+        if (method === "common:getNodes") return Promise.resolve({});
+        if (method === "common:getNodesLatestStatus") return Promise.resolve({});
+        throw new Error(`Unexpected method: ${method}`);
+      });
+
+      const { result } = renderHook(() => useHomeNodes({ pollLiveData: true, pollNodes: false }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10);
+      });
+      expect(result.current.liveReady).toBe(true);
+      expect(result.current.liveFresh).toBe(true);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(LIVE_SNAPSHOT_STALE_AFTER_MS + 100);
+      });
+      expect(result.current.liveFresh).toBe(false);
+
+      act(() => {
+        emitRpcAlive();
+      });
+      expect(result.current.liveFresh).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

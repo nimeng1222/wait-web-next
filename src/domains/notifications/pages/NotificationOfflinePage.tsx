@@ -107,10 +107,12 @@ export function NotificationOfflinePage() {
       .filter((node) => !keyword || node.name.toLowerCase().includes(keyword) || node.uuid.toLowerCase().includes(keyword));
   }, [nodes, search]);
 
-  const selectedRecords = useMemo(() => selected.map((uuid) => normalizeRecord(uuid, records)), [selected, records]);
+  // review-2026-11-30 P2-22: scope select-all and batch actions to currently filteredNodes.
+  const filteredIds = useMemo(() => new Set(filteredNodes.map((node) => node.uuid)), [filteredNodes]);
+  const visibleSelected = useMemo(() => selected.filter((uuid) => filteredIds.has(uuid)), [filteredIds, selected]);
 
-  async function applyBatch(input: { enable: boolean; grace_period: number }) {
-    if (!selected.length) {
+  async function applyBatch(enable: boolean) {
+    if (!visibleSelected.length) {
       return;
     }
 
@@ -118,12 +120,16 @@ export function NotificationOfflinePage() {
     setSubmitError(null);
 
     try {
+      // review-2026-11-30 P2-22: preserve each node's own record.grace_period during batch enable/disable.
       await editOfflineNotifications(
-        selected.map((uuid) => ({
-          client: uuid,
-          enable: input.enable,
-          grace_period: input.grace_period,
-        })),
+        visibleSelected.map((uuid) => {
+          const record = normalizeRecord(uuid, records);
+          return {
+            client: uuid,
+            enable,
+            grace_period: record.grace_period,
+          };
+        }),
       );
       await reload();
     } catch (cause) {
@@ -216,8 +222,8 @@ export function NotificationOfflinePage() {
               placeholder={copy.searchPlaceholder}
             />
           </label>
-          <Button variant="outline" type="button" className="w-full sm:w-auto lg:justify-self-end" disabled={busy || selected.length === 0} onClick={() => void applyBatch({ enable: true, grace_period: selectedRecords[0]?.grace_period ?? 180 })}>{copy.batchEnable}</Button>
-          <Button variant="outline" type="button" className="w-full sm:w-auto lg:justify-self-start" disabled={busy || selected.length === 0} onClick={() => void applyBatch({ enable: false, grace_period: selectedRecords[0]?.grace_period ?? 180 })}>{copy.batchDisable}</Button>
+          <Button variant="outline" type="button" className="w-full sm:w-auto lg:justify-self-end" disabled={busy || visibleSelected.length === 0} onClick={() => void applyBatch(true)}>{copy.batchEnable}</Button>
+          <Button variant="outline" type="button" className="w-full sm:w-auto lg:justify-self-start" disabled={busy || visibleSelected.length === 0} onClick={() => void applyBatch(false)}>{copy.batchDisable}</Button>
         </CardContent>
       </Card>
 
@@ -227,7 +233,7 @@ export function NotificationOfflinePage() {
       <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
         <CardHeader>
           <CardTitle className="text-xl">{copy.nodeListTitle}</CardTitle>
-          <CardDescription>{copy.selectedCount(selected.length)}</CardDescription>
+          <CardDescription>{copy.selectedCount(visibleSelected.length)}</CardDescription>
         </CardHeader>
         <CardContent>
           <ResponsiveDataView
@@ -308,8 +314,15 @@ export function NotificationOfflinePage() {
                       <th className="px-4 py-3">
                         <input
                           type="checkbox"
-                          checked={filteredNodes.length > 0 && selected.length === filteredNodes.length}
-                          onChange={(event) => setSelected(event.target.checked ? filteredNodes.map((node) => node.uuid) : [])}
+                          checked={filteredNodes.length > 0 && visibleSelected.length === filteredNodes.length}
+                          onChange={(event) => {
+                            setSelected((current) => {
+                              if (event.target.checked) {
+                                return Array.from(new Set([...current, ...filteredNodes.map((node) => node.uuid)]));
+                              }
+                              return current.filter((uuid) => !filteredIds.has(uuid));
+                            });
+                          }}
                         />
                       </th>
                       <th className="px-4 py-3">{copy.nodeLabel}</th>

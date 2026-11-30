@@ -190,6 +190,9 @@ export function NotificationSettingsPage() {
     secretUnchanged: t("notificationSettings.secretUnchanged"),
     channelsLink: t("notificationSettings.channelsLink"),
     channelsDescription: t("notificationSettings.channelsDescription"),
+    offlineLink: t("notificationSettings.offlineLink"),
+    loadLink: t("notificationSettings.loadLink"),
+    rulesLinksLabel: t("notificationSettings.rulesLinksLabel"),
   };
   const { settings, loading, error, saving, save } = useSiteSettings();
   const [template, setTemplate] = useState("");
@@ -347,6 +350,25 @@ export function NotificationSettingsPage() {
         name: currentMessageSender,
         addition: JSON.stringify(addition),
       });
+      // review-2026-11-30 P1-13: clear saved plaintext secrets from DOM/React state and mark originals as masked.
+      const nextOriginals: Record<string, unknown> = { ...messageOriginals };
+      const nextValues: Record<string, string> = { ...messageValues };
+      for (const field of currentFields) {
+        const isSecret =
+          maskedFields.includes(field.name) ||
+          messageOriginals[field.name] === MASKED_SECRET_VALUE ||
+          /secret|token|key|password/i.test(field.name);
+        const savedValue = addition[field.name] ?? "";
+        if (isSecret && savedValue !== "") {
+          nextOriginals[field.name] = MASKED_SECRET_VALUE;
+          nextValues[field.name] = "";
+        } else {
+          nextOriginals[field.name] = savedValue;
+          nextValues[field.name] = savedValue;
+        }
+      }
+      setMessageOriginals(nextOriginals);
+      setMessageValues(nextValues);
       setActionState(copy.savedAs(currentMessageSender));
     } catch (cause) {
       setSubmitError(cause instanceof ApiError || cause instanceof Error ? cause.message : copy.saveChannelFailed);
@@ -488,20 +510,21 @@ export function NotificationSettingsPage() {
                     );
                   }
 
+                  const masked = messageOriginals[field.name] === MASKED_SECRET_VALUE;
+                  const isSecret = maskedFields.includes(field.name) || masked || /secret|token|key|password/i.test(field.name);
+
                   if (field.type === "richtext") {
                     return (
                       <Field key={field.name} label={label} help={field.help}>
                         <textarea
                           className="min-h-36 rounded-xl border border-input bg-background px-3 py-3 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                           value={value}
+                          placeholder={masked ? copy.secretUnchanged : undefined}
                           onChange={(event) => setMessageValues((current) => ({ ...current, [field.name]: event.target.value }))}
                         />
                       </Field>
                     );
                   }
-
-                  const isSecret = maskedFields.includes(field.name) || /secret|token|key|password/i.test(field.name);
-                  const masked = messageOriginals[field.name] === MASKED_SECRET_VALUE;
 
                   return (
                     <Field key={field.name} label={label} help={field.help}>
@@ -525,6 +548,12 @@ export function NotificationSettingsPage() {
 
             <div className="text-sm text-muted-foreground">
               {copy.channelsDescription} <Link to="/admin/notification/channels" className="text-primary underline-offset-4 hover:underline">{copy.channelsLink}</Link>
+            </div>
+            {/* review-2026-11-30 P2-22: direct links to offline & load notification rules */}
+            <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+              <span>{copy.rulesLinksLabel}</span>
+              <Link to="/admin/notification/offline" className="text-primary underline-offset-4 hover:underline">{copy.offlineLink}</Link>
+              <Link to="/admin/notification/load" className="text-primary underline-offset-4 hover:underline">{copy.loadLink}</Link>
             </div>
           </CardContent>
         </Card>

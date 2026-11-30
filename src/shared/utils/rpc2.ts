@@ -69,6 +69,14 @@ export interface RPC2ConnectionOptions {
 export interface RPC2CallOptions {
   timeout?: number;
   notification?: boolean;
+  /**
+   * 幂等请求（只读方法）允许在 WS 超时/网络错误时回退到 HTTP 重试。
+   *
+   * 默认 false：非幂等请求只在"连接本来就不可用"时走 HTTP，绝不重放
+   * 可能已被服务端执行的请求（超时的写操作重放 = 重复执行）。
+   * review-2026-10-25 N11
+   */
+  idempotent?: boolean;
 }
 
 export interface RPC2EventListeners {
@@ -186,6 +194,10 @@ export class RPC2Client {
   private reconnectAttempts = 0;
   private reconnectTimeout?: ReturnType<typeof setTimeout>;
   private heartbeatInterval?: ReturnType<typeof setInterval>;
+  // 最近一次收到任意入站帧的时刻（含推送、应答、心跳回帧）。
+  // 心跳 tick 用它判定半开连接：TCP 层不报错时，静默丢包会让
+  // connectionState 永远是 connected，降级轮询永远不触发（review-2026-10-25 N10）。
+  private lastInboundAt = 0;
   // 运行时重连开关（review-P1 #33）。
   // 区别于 options.autoReconnect（用户配置，不应被 disconnect 改写）：
   // disconnect() 置 false 阻止正在关闭的连接触发重连；connect() 重置回 true。
@@ -196,6 +208,8 @@ export class RPC2Client {
 
   private readonly baseUrl: string;
   private readonly options: Required<RPC2ConnectionOptions>;
+  // review-2026-11-30 P1-12: cap exponential reconnect backoff at 30s.
+  private static readonly MAX_RECONNECT_DELAY_MS = 30000;
 
   constructor(baseUrl = "/api/rpc2", options: RPC2ConnectionOptions = {}) {
     this.baseUrl = baseUrl;
@@ -439,8 +453,11 @@ export class RPC2Client {
     params?: TParams,
     options: RPC2CallOptions = {},
   ): Promise<TResult> {
+    // review-2026-11-30 P1-12: respect shouldReconnect (cleared on disconnect or retrySuppressed close)
+    // so call() does not keep auto-reconnecting against a policy-rejected endpoint.
     if (
       this.options.autoConnect &&
+      this.shouldReconnect &&
       (this.connectionState === RPC2ConnectionState.DISCONNECTED ||
         this.connectionState === RPC2ConnectionState.ERROR)
     ) {
@@ -454,21 +471,25 @@ export class RPC2Client {
         // 业务错误（权限不足、参数错误等）绝不回退到 HTTP：
         // 1) 写操作回退会导致重复执行（如重复扣费、重复创建）；
         // 2) 读操作回退会拿到「错误被吞掉后的重试结果」，掩盖真实错误。
-        // 只有网络/超时/连接类错误才回退（review-P1 #26）。
-        if (error instanceof RPC2BusinessError) {
+        // 只有网络/超时/连接类错误才考虑回退，且仅限显式声明幂等的请求：
+        // 超时意味着服务端可能已经执行，重放非幂等写操作会重复执行。
+        // review-P1 #26、review-2026-10-25 N11
+        if (error instanceof RPC2BusinessError || !options.idempotent) {
           throw error;
         }
         return this.callViaHTTP(method, params, options);
       }
     }
 
+    // 连接本来就不可用：请求从未在 WS 上发出，走 HTTP 不构成重放。
     return this.callViaHTTP(method, params, options);
   }
 
   private autoConnect() {
     if (
-      this.connectionState !== RPC2ConnectionState.DISCONNECTED &&
-      this.connectionState !== RPC2ConnectionState.ERROR
+      !this.shouldReconnect ||
+      (this.connectionState !== RPC2ConnectionState.DISCONNECTED &&
+        this.connectionState !== RPC2ConnectionState.ERROR)
     ) {
       return;
     }
@@ -498,6 +519,8 @@ export class RPC2Client {
       if (!this.isCurrentWebSocket(ws, generation)) {
         return;
       }
+      // 任何入站帧都说明链路仍然通畅（推送、应答、心跳回帧均算）。
+      this.lastInboundAt = Date.now();
       try {
         const parsed: unknown = JSON.parse(event.data);
         // 服务端推送的 notification（{jsonrpc:"2.0", method:"...", params:{...}}，无 id）
@@ -521,6 +544,11 @@ export class RPC2Client {
       }
       const message = buildDisconnectMessage(event.code, event.reason);
       const retrySuppressed = shouldSuppressReconnectForCloseCode(event.code);
+      // review-2026-11-30 P1-12: enforce retrySuppressed by disabling shouldReconnect
+      // until an explicit connect() is invoked.
+      if (retrySuppressed) {
+        this.shouldReconnect = false;
+      }
       this.cancelConnectAttempt?.(new Error(message));
       this.releaseWebSocket(ws, generation);
       this.setConnectionState(RPC2ConnectionState.DISCONNECTED);
@@ -583,13 +611,21 @@ export class RPC2Client {
     return true;
   }
 
-  private retireWebSocket(ws: WebSocket, generation: number) {
+  private retireWebSocket(ws: WebSocket, generation: number, code?: number, reason?: string) {
     if (!this.releaseWebSocket(ws, generation)) {
       return;
     }
 
     if (ws.readyState === WebSocket.CONNECTING || ws.readyState === WebSocket.OPEN) {
-      ws.close();
+      try {
+        if (code !== undefined) {
+          ws.close(code, reason);
+        } else {
+          ws.close();
+        }
+      } catch {
+        // ignore close errors on an already dead socket
+      }
     }
   }
 
@@ -665,15 +701,52 @@ export class RPC2Client {
       return;
     }
 
+    this.lastInboundAt = Date.now();
     this.heartbeatInterval = setInterval(() => {
       if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
         return;
       }
 
+      // review-2026-11-30 P1-11: half-open timeout must retire the blackholed socket
+      // immediately and drive disconnect/reconnect instead of waiting for ws.close(4000)'s
+      // onclose event (which may never fire on a blackholed TCP link).
+      const silentFor = Date.now() - this.lastInboundAt;
+      if (silentFor > this.options.heartbeatInterval * 3) {
+        const deadSocket = this.ws;
+        const generation = this.connectionGeneration;
+        const message = buildDisconnectMessage(4000, "heartbeat timeout");
+        this.stopHeartbeat();
+        this.retireWebSocket(deadSocket, generation, 4000, "heartbeat timeout");
+        this.setConnectionState(RPC2ConnectionState.DISCONNECTED);
+        this.clearPendingRequests(new Error(message));
+        this.eventListeners.onDisconnect?.({
+          code: 4000,
+          reason: "heartbeat timeout",
+          wasClean: false,
+          message,
+          retrySuppressed: false,
+        });
+
+        if (
+          this.options.autoReconnect &&
+          this.shouldReconnect &&
+          this.reconnectAttempts < this.options.maxReconnectAttempts
+        ) {
+          this.attemptReconnect();
+        } else {
+          this.eventListeners.onError?.(new Error(message));
+        }
+        return;
+      }
+
+      // review-2026-11-30 P1-11: include an id field so backend responds with
+      // {"jsonrpc":"2.0","result":"pong","id":"hb-..."}, refreshing lastInboundAt.
+      // handleMessage safely ignores unknown hb-* ids.
       this.ws.send(
         JSON.stringify({
           jsonrpc: "2.0",
           method: "rpc.ping",
+          id: `hb-${this.generateRequestId()}`,
         }),
       );
     }, this.options.heartbeatInterval);
@@ -688,16 +761,41 @@ export class RPC2Client {
     this.heartbeatInterval = undefined;
   }
 
+  // review-2026-11-30 P1-12: capped exponential backoff + retry loop without duplicate onError.
   private attemptReconnect() {
+    if (this.reconnectTimeout) {
+      clearTimeout(this.reconnectTimeout);
+      this.reconnectTimeout = undefined;
+    }
+
     this.reconnectAttempts += 1;
     this.setConnectionState(RPC2ConnectionState.RECONNECTING);
     this.eventListeners.onReconnecting?.(this.reconnectAttempts);
 
+    const delay = Math.min(
+      this.options.reconnectInterval * 2 ** (this.reconnectAttempts - 1),
+      RPC2Client.MAX_RECONNECT_DELAY_MS,
+    );
+
     this.reconnectTimeout = setTimeout(() => {
       this.reconnectTimeout = undefined;
-      this.connect().catch((error) => {
-        this.eventListeners.onError?.(error as Error);
+      if (!this.options.autoReconnect || !this.shouldReconnect) {
+        return;
+      }
+      this.connect().catch(() => {
+        // connect() already reports failures through onError once.
+        if (
+          !this.reconnectTimeout &&
+          this.connectionState !== RPC2ConnectionState.CONNECTED &&
+          this.connectionState !== RPC2ConnectionState.CONNECTING &&
+          this.connectionState !== RPC2ConnectionState.RECONNECTING &&
+          this.options.autoReconnect &&
+          this.shouldReconnect &&
+          this.reconnectAttempts < this.options.maxReconnectAttempts
+        ) {
+          this.attemptReconnect();
+        }
       });
-    }, this.options.reconnectInterval);
+    }, delay);
   }
 }

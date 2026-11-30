@@ -1,7 +1,8 @@
 import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ArrowUpDown } from "lucide-react";
-import type { LiveData, NodeBasicInfo } from "../types";
+import type { LiveData, LiveDataRecord, NodeBasicInfo } from "../types";
+import { trafficQuotaUsage } from "../utils/traffic";
 import { formatBytes, formatSpeed, formatUptime } from "@/shared/utils/format";
 import { Card, CardContent } from "@/shared/ui/Card";
 import { Badge } from "@/shared/ui/Badge";
@@ -79,6 +80,128 @@ function MetricBar({ percent, tone, left, right, className }: { percent: number;
   );
 }
 
+// review-2026-11-30 N16: extract a memoized row component so a single node's live update
+// does not rebuild every row in the table.
+type HomeNodeTableRowCopy = {
+  online: string;
+  offline: string;
+  day: string;
+  free: string;
+  expired: string;
+};
+
+type HomeNodeTableRowProps = {
+  node: NodeBasicInfo;
+  record: LiveDataRecord | undefined;
+  online: boolean;
+  renderedAt: number;
+  copy: HomeNodeTableRowCopy;
+};
+
+const HomeNodeTableRow = memo(function HomeNodeTableRow({
+  node,
+  record,
+  online,
+  renderedAt,
+  copy,
+}: HomeNodeTableRowProps) {
+  const trafficUsed = record ? trafficQuotaUsage(record.network, node.traffic_limit_type) : 0;
+  const trafficPercent = node.traffic_limit > 0 ? (trafficUsed / Math.max(node.traffic_limit, 1)) * 100 : 0;
+  const memPercent = record && node.mem_total > 0 ? (record.ram.used / node.mem_total) * 100 : 0;
+  const diskPercent = record && node.disk_total > 0 ? (record.disk.used / node.disk_total) * 100 : 0;
+  const cpuUsage = record?.cpu.usage ?? 0;
+  const billingCycle = node.billing_cycle || 30;
+  const daysLeft = node.expired_at ? Math.ceil((new Date(node.expired_at).getTime() - renderedAt) / (1000 * 60 * 60 * 24)) : 0;
+  const remainingPercent = billingCycle === -1 ? 100 : Math.max(0, Math.min(100, (daysLeft / Math.max(billingCycle, 1)) * 100));
+  const billingHealth = getBillingHealth(daysLeft, billingCycle);
+
+  return (
+    <tr className="border-b border-border/40 transition-colors hover:bg-secondary/20">
+      <td className="px-4 py-2">
+        <div className="flex items-center gap-2">
+          <span>{node.region || "🌐"}</span>
+          <Link className="font-medium text-foreground hover:text-primary" to={`/instance/${node.uuid}`}>
+            {node.name || node.uuid.slice(0, 8)}
+          </Link>
+        </div>
+      </td>
+      <td className="px-4 py-2 text-muted-foreground">{node.group || node.region || "-"}</td>
+      <td className="px-4 py-2">
+        <Badge variant={online ? "secondary" : "destructive"} className={online ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" : ""}>
+          {online ? copy.online : copy.offline}
+        </Badge>
+      </td>
+      <td className="px-4 py-2">
+        {record ? (
+          <MetricBar className="min-w-[96px]" percent={cpuUsage} tone={usageTone(cpuUsage, "blue")} left="CPU" right={`${cpuUsage.toFixed(1)}%`} />
+        ) : (
+          "-"
+        )}
+      </td>
+      <td className="px-4 py-2">
+        {record ? (
+          <MetricBar
+            className="min-w-[180px]"
+            percent={memPercent}
+            tone={usageTone(memPercent, "violet")}
+            left={`${formatBytes(record.ram.used)} / ${formatBytes(node.mem_total)}`}
+            right={`${memPercent.toFixed(0)}%`}
+          />
+        ) : (
+          formatBytes(node.mem_total)
+        )}
+      </td>
+      <td className="px-4 py-2">
+        {record ? (
+          <MetricBar
+            className="min-w-[180px]"
+            percent={diskPercent}
+            tone={usageTone(diskPercent, "emerald")}
+            left={`${formatBytes(record.disk.used)} / ${formatBytes(node.disk_total)}`}
+            right={`${diskPercent.toFixed(0)}%`}
+          />
+        ) : (
+          formatBytes(node.disk_total)
+        )}
+      </td>
+      <td className="px-4 py-2">{record ? `↑ ${formatSpeed(record.network.up)} · ↓ ${formatSpeed(record.network.down)}` : "-"}</td>
+      <td className="px-4 py-2">
+        {record ? (
+          node.traffic_limit > 0 ? (
+            <MetricBar
+              className="min-w-[150px]"
+              percent={trafficPercent}
+              tone={usageTone(trafficPercent, "amber")}
+              left={`${formatBytes(trafficUsed)} / ${formatBytes(node.traffic_limit)}`}
+              right={`${trafficPercent.toFixed(0)}%`}
+            />
+          ) : (
+            formatBytes(trafficUsed)
+          )
+        ) : (
+          "-"
+        )}
+      </td>
+      <td className="px-4 py-2">{node.price > 0 ? `${node.currency || "$"}${node.price}` : copy.free}</td>
+      <td className="px-4 py-2">
+        {node.expired_at ? (
+          <MetricBar
+            className="min-w-[130px]"
+            percent={remainingPercent}
+            tone={healthTone[billingHealth]}
+            left={daysLeft > 0 ? `${Math.round(remainingPercent)}%` : undefined}
+            right={daysLeft > 0 ? `${daysLeft} ${copy.day}` : copy.expired}
+          />
+        ) : (
+          "-"
+        )}
+      </td>
+      <td className="px-4 py-2">{record ? formatUptime(record.uptime) : "-"}</td>
+    </tr>
+  );
+});
+HomeNodeTableRow.displayName = "HomeNodeTableRow";
+
 // 用 memo + onlineSet useMemo（review-P2 #46）：原实现每次 render 都 new Set，
 // 且整个函数未 memo，高频推送时表格视图每帧都重算 formatBytes 等。
 function HomeNodeTableComponent({ nodes, liveData }: HomeNodeTableProps) {
@@ -89,7 +212,7 @@ function HomeNodeTableComponent({ nodes, liveData }: HomeNodeTableProps) {
     const timer = window.setInterval(() => setRenderedAt(Date.now()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
-  const copy = {
+  const copy = useMemo(() => ({
     tableView: t("home.table.title"),
     node: t("home.table.node"),
     region: t("home.table.region"),
@@ -101,12 +224,14 @@ function HomeNodeTableComponent({ nodes, liveData }: HomeNodeTableProps) {
     billing: t("home.table.billing"),
     expiry: t("home.table.expiry"),
     uptime: t("home.table.uptime"),
+  }), [t]);
+  const rowCopy = useMemo<HomeNodeTableRowCopy>(() => ({
     online: t("home.table.online"),
     offline: t("home.table.offline"),
     day: t("home.table.day"),
     free: t("home.card.free"),
     expired: t("home.card.expired"),
-  };
+  }), [t]);
 
   return (
     <Card className="border-border/60 bg-card/80 shadow-sm">
@@ -135,104 +260,16 @@ function HomeNodeTableComponent({ nodes, liveData }: HomeNodeTableProps) {
               </tr>
             </thead>
             <tbody>
-              {nodes.map((node) => {
-                const record = liveData.data[node.uuid];
-                const online = onlineSet.has(node.uuid);
-                const trafficUsed = (record?.network.totalUp ?? 0) + (record?.network.totalDown ?? 0);
-                const trafficPercent = node.traffic_limit > 0 ? (trafficUsed / Math.max(node.traffic_limit, 1)) * 100 : 0;
-                const memPercent = record && node.mem_total > 0 ? (record.ram.used / node.mem_total) * 100 : 0;
-                const diskPercent = record && node.disk_total > 0 ? (record.disk.used / node.disk_total) * 100 : 0;
-                const cpuUsage = record?.cpu.usage ?? 0;
-                const billingCycle = node.billing_cycle || 30;
-                const daysLeft = node.expired_at ? Math.ceil((new Date(node.expired_at).getTime() - renderedAt) / (1000 * 60 * 60 * 24)) : 0;
-                const remainingPercent = billingCycle === -1 ? 100 : Math.max(0, Math.min(100, (daysLeft / Math.max(billingCycle, 1)) * 100));
-                const billingHealth = getBillingHealth(daysLeft, billingCycle);
-
-                return (
-                  <tr key={node.uuid} className="border-b border-border/40 transition-colors hover:bg-secondary/20">
-                    <td className="px-4 py-2">
-                      <div className="flex items-center gap-2">
-                        <span>{node.region || "🌐"}</span>
-                        <Link className="font-medium text-foreground hover:text-primary" to={`/instance/${node.uuid}`}>
-                          {node.name || node.uuid.slice(0, 8)}
-                        </Link>
-                      </div>
-                    </td>
-                    <td className="px-4 py-2 text-muted-foreground">{node.group || node.region || "-"}</td>
-                    <td className="px-4 py-2">
-                      <Badge variant={online ? "secondary" : "destructive"} className={online ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" : ""}>
-                        {online ? copy.online : copy.offline}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-2">
-                      {record ? (
-                        <MetricBar className="min-w-[96px]" percent={cpuUsage} tone={usageTone(cpuUsage, "blue")} left="CPU" right={`${cpuUsage.toFixed(1)}%`} />
-                      ) : (
-                        "-"
-                      )}
-                    </td>
-                    <td className="px-4 py-2">
-                      {record ? (
-                        <MetricBar
-                          className="min-w-[180px]"
-                          percent={memPercent}
-                          tone={usageTone(memPercent, "violet")}
-                          left={`${formatBytes(record.ram.used)} / ${formatBytes(node.mem_total)}`}
-                          right={`${memPercent.toFixed(0)}%`}
-                        />
-                      ) : (
-                        formatBytes(node.mem_total)
-                      )}
-                    </td>
-                    <td className="px-4 py-2">
-                      {record ? (
-                        <MetricBar
-                          className="min-w-[180px]"
-                          percent={diskPercent}
-                          tone={usageTone(diskPercent, "emerald")}
-                          left={`${formatBytes(record.disk.used)} / ${formatBytes(node.disk_total)}`}
-                          right={`${diskPercent.toFixed(0)}%`}
-                        />
-                      ) : (
-                        formatBytes(node.disk_total)
-                      )}
-                    </td>
-                    <td className="px-4 py-2">{record ? `↑ ${formatSpeed(record.network.up)} · ↓ ${formatSpeed(record.network.down)}` : "-"}</td>
-                    <td className="px-4 py-2">
-                      {record ? (
-                        node.traffic_limit > 0 ? (
-                          <MetricBar
-                            className="min-w-[150px]"
-                            percent={trafficPercent}
-                            tone={usageTone(trafficPercent, "amber")}
-                            left={`${formatBytes(trafficUsed)} / ${formatBytes(node.traffic_limit)}`}
-                            right={`${trafficPercent.toFixed(0)}%`}
-                          />
-                        ) : (
-                          formatBytes(trafficUsed)
-                        )
-                      ) : (
-                        "-"
-                      )}
-                    </td>
-                    <td className="px-4 py-2">{node.price > 0 ? `${node.currency || "$"}${node.price}` : copy.free}</td>
-                    <td className="px-4 py-2">
-                      {node.expired_at ? (
-                        <MetricBar
-                          className="min-w-[130px]"
-                          percent={remainingPercent}
-                          tone={healthTone[billingHealth]}
-                          left={daysLeft > 0 ? `${Math.round(remainingPercent)}%` : undefined}
-                          right={daysLeft > 0 ? `${daysLeft} ${copy.day}` : copy.expired}
-                        />
-                      ) : (
-                        "-"
-                      )}
-                    </td>
-                    <td className="px-4 py-2">{record ? formatUptime(record.uptime) : "-"}</td>
-                  </tr>
-                );
-              })}
+              {nodes.map((node) => (
+                <HomeNodeTableRow
+                  key={node.uuid}
+                  node={node}
+                  record={liveData.data[node.uuid]}
+                  online={onlineSet.has(node.uuid)}
+                  renderedAt={renderedAt}
+                  copy={rowCopy}
+                />
+              ))}
             </tbody>
           </table>
         </div>

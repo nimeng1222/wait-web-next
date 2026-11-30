@@ -17,6 +17,9 @@ type DashboardUpdateListener = (snapshot?: DashboardSnapshot) => void;
 
 const listeners = new Set<DashboardUpdateListener>();
 const incidentListeners = new Set<() => void>();
+// review-2026-11-30 P2-22: notify live-freshness subscribers whenever any inbound WS message
+// (including rpc.ping pong) proves the RPC2 link is alive.
+const rpcAliveListeners = new Set<() => void>();
 
 /** 订阅仪表盘刷新事件。返回取消订阅的函数。 */
 export function subscribeDashboardUpdate(listener: DashboardUpdateListener): () => void {
@@ -50,6 +53,25 @@ export function isDashboardUpdateNotification(data: unknown): boolean {
 /** 仅测试用：清空所有订阅者，保证测试间隔离。 */
 export function __clearDashboardSubscribersForTest(): void {
   listeners.clear();
+  incidentListeners.clear();
+  rpcAliveListeners.clear();
+}
+
+export function subscribeRpcAlive(listener: () => void): () => void {
+  rpcAliveListeners.add(listener);
+  return () => {
+    rpcAliveListeners.delete(listener);
+  };
+}
+
+export function emitRpcAlive(): void {
+  for (const listener of [...rpcAliveListeners]) {
+    try {
+      listener();
+    } catch {
+      /* isolate page listeners */
+    }
+  }
 }
 
 export function subscribeIncidentChanged(listener: () => void): () => void {

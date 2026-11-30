@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { BrainCircuit, CalendarClock, Pencil, Play, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import {
   createCheck, createMaintenanceWindow, deleteCheck, deleteMaintenanceWindow, fetchCheckResults, fetchChecks,
@@ -81,24 +81,45 @@ export function MonitoringPage() {
   const [checkDialog, setCheckDialog] = useState(false);
   const [editingCheck, setEditingCheck] = useState<SyntheticCheck | null>(null);
   const [checkForm, setCheckForm] = useState<SyntheticCheckInput>(emptyCheck);
+  // review-2026-11-30 P2-22: render modal-scoped errors inside each ResponsiveDialog.
+  const [checkDialogError, setCheckDialogError] = useState<string | null>(null);
   const [windowDialog, setWindowDialog] = useState(false);
   const [editingWindow, setEditingWindow] = useState<MaintenanceWindow | null>(null);
   const [windowForm, setWindowForm] = useState<MaintenanceWindowInput>(newWindow);
+  const [windowDialogError, setWindowDialogError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  // review-2026-11-30 P3: guard overlapping reloads and post-unmount updates.
+  const reloadSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      reloadSeqRef.current += 1;
+    };
+  }, []);
 
   const reload = useCallback(async () => {
+    const seq = ++reloadSeqRef.current;
     setLoading(true);
     setError(null);
     try {
       const [nextChecks, nextWindows, nextRelays] = await Promise.all([fetchChecks(), fetchMaintenanceWindows(), fetchOpenAIRelays()]);
+      if (!mountedRef.current || seq !== reloadSeqRef.current) return;
       setChecks(nextChecks);
       setWindows(nextWindows);
       setOpenAITargets(buildOpenAITargets(nextRelays));
-      setCertificates(await loadCertificates(nextChecks));
+      const nextCertificates = await loadCertificates(nextChecks);
+      if (!mountedRef.current || seq !== reloadSeqRef.current) return;
+      setCertificates(nextCertificates);
     } catch (cause) {
+      if (!mountedRef.current || seq !== reloadSeqRef.current) return;
       setError(cause instanceof Error ? cause.message : t("monitoring.loadError"));
     } finally {
-      setLoading(false);
+      if (mountedRef.current && seq === reloadSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [t]);
 
@@ -122,7 +143,13 @@ export function MonitoringPage() {
       failure_threshold: check.failure_threshold, recovery_threshold: check.recovery_threshold,
       cooldown_seconds: check.cooldown_seconds, notification_enabled: check.notification_enabled, recovery_notification_enabled: check.recovery_notification_enabled, enabled: check.enabled,
     } : { ...emptyCheck });
+    setCheckDialogError(null);
     setCheckDialog(true);
+  }
+
+  function closeCheckDialog() {
+    setCheckDialog(false);
+    setCheckDialogError(null);
   }
 
   function openWindow(window?: MaintenanceWindow) {
@@ -131,18 +158,24 @@ export function MonitoringPage() {
       name: window.name, starts_at: localDateValue(new Date(window.starts_at)), ends_at: localDateValue(new Date(window.ends_at)),
       check_ids: [...window.check_ids], node_uuids: [...window.node_uuids], enabled: window.enabled,
     } : newWindow());
+    setWindowDialogError(null);
     setWindowDialog(true);
+  }
+
+  function closeWindowDialog() {
+    setWindowDialog(false);
+    setWindowDialogError(null);
   }
 
   async function saveCheck() {
     setBusyID(editingCheck?.id ?? 0);
-    setError(null);
+    setCheckDialogError(null);
     try {
       if (editingCheck) await updateCheck(editingCheck.id, checkForm); else await createCheck(checkForm);
       setCheckDialog(false);
       await reload();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("monitoring.saveError"));
+      setCheckDialogError(cause instanceof Error ? cause.message : t("monitoring.saveError"));
     } finally { setBusyID(null); }
   }
 
@@ -164,11 +197,11 @@ export function MonitoringPage() {
 
   async function saveWindow() {
     setBusyID(editingWindow?.id ?? 0);
-    setError(null);
+    setWindowDialogError(null);
     const start = new Date(windowForm.starts_at);
     const end = new Date(windowForm.ends_at);
     if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start) {
-      setError(t("monitoring.windowTimeError"));
+      setWindowDialogError(t("monitoring.windowTimeError"));
       setBusyID(null);
       return;
     }
@@ -177,7 +210,7 @@ export function MonitoringPage() {
       if (editingWindow) await updateMaintenanceWindow(editingWindow.id, payload); else await createMaintenanceWindow(payload);
       setWindowDialog(false);
       await reload();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : t("monitoring.windowSaveError")); }
+    } catch (cause) { setWindowDialogError(cause instanceof Error ? cause.message : t("monitoring.windowSaveError")); }
     finally { setBusyID(null); }
   }
 
@@ -252,9 +285,10 @@ export function MonitoringPage() {
         </div>
       )}
 
-      <ResponsiveDialog open={checkDialog} onClose={() => setCheckDialog(false)} aria-labelledby="check-dialog-title" className="sm:max-w-4xl">
+      <ResponsiveDialog open={checkDialog} onClose={closeCheckDialog} aria-labelledby="check-dialog-title" className="sm:max-w-4xl">
         <div className="max-h-[92vh] overflow-y-auto p-5 sm:p-6">
-          <div className="flex items-start justify-between gap-4"><div><h2 id="check-dialog-title" className="text-xl font-semibold">{editingCheck ? t("monitoring.editCheck") : t("monitoring.newCheck")}</h2><p className="mt-1 text-sm text-muted-foreground">{t("monitoring.checkDialogDesc")}</p></div><Button type="button" size="icon" variant="ghost" aria-label={t("monitoring.close")} onClick={() => setCheckDialog(false)}><X /></Button></div>
+          <div className="flex items-start justify-between gap-4"><div><h2 id="check-dialog-title" className="text-xl font-semibold">{editingCheck ? t("monitoring.editCheck") : t("monitoring.newCheck")}</h2><p className="mt-1 text-sm text-muted-foreground">{t("monitoring.checkDialogDesc")}</p></div><Button type="button" size="icon" variant="ghost" aria-label={t("monitoring.close")} onClick={closeCheckDialog}><X /></Button></div>
+          {checkDialogError ? <AlertBanner variant="error" className="mt-4">{checkDialogError}</AlertBanner> : null}
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
             <Field label={t("monitoring.fieldName")}><input className={fieldClass} value={checkForm.name} onChange={(e) => setCheckForm({ ...checkForm, name: e.target.value })} /></Field>
             <Field label={t("monitoring.fieldType")}><select className={fieldClass} value={checkForm.type} onChange={(e) => setCheckForm({ ...checkForm, type: e.target.value as SyntheticCheckInput["type"] })}><option value="http">HTTP</option><option value="tcp">TCP</option><option value="dns">DNS</option><option value="tls">TLS</option></select></Field>
@@ -271,16 +305,17 @@ export function MonitoringPage() {
             <label className="flex items-center gap-3 self-end py-2 text-sm font-medium"><input type="checkbox" className="h-4 w-4" checked={checkForm.notification_enabled} onChange={(e) => setCheckForm({ ...checkForm, notification_enabled: e.target.checked })} />{t("monitoring.fieldNotificationEnabled")}</label>
             <label className="flex items-center gap-3 self-end py-2 text-sm font-medium"><input type="checkbox" className="h-4 w-4" checked={checkForm.recovery_notification_enabled} onChange={(e) => setCheckForm({ ...checkForm, recovery_notification_enabled: e.target.checked })} />{t("monitoring.fieldRecoveryNotificationEnabled")}</label>
           </div>
-          <div className="mt-6 flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setCheckDialog(false)}>{t("monitoring.cancel")}</Button><Button type="button" disabled={busyID !== null || !checkForm.name.trim() || !checkForm.target.trim()} onClick={() => void saveCheck()}>{t("monitoring.save")}</Button></div>
+          <div className="mt-6 flex justify-end gap-2"><Button type="button" variant="outline" onClick={closeCheckDialog}>{t("monitoring.cancel")}</Button><Button type="button" disabled={busyID !== null || !checkForm.name.trim() || !checkForm.target.trim()} onClick={() => void saveCheck()}>{t("monitoring.save")}</Button></div>
         </div>
       </ResponsiveDialog>
 
-      <ResponsiveDialog open={windowDialog} onClose={() => setWindowDialog(false)} aria-labelledby="window-dialog-title">
+      <ResponsiveDialog open={windowDialog} onClose={closeWindowDialog} aria-labelledby="window-dialog-title">
         <div className="max-h-[92vh] overflow-y-auto p-5 sm:p-6">
-          <div className="flex items-start justify-between gap-4"><div><h2 id="window-dialog-title" className="text-xl font-semibold">{editingWindow ? t("monitoring.editWindow") : t("monitoring.newWindow")}</h2><p className="mt-1 text-sm text-muted-foreground">{t("monitoring.windowDialogDesc")}</p></div><Button type="button" size="icon" variant="ghost" aria-label={t("monitoring.close")} onClick={() => setWindowDialog(false)}><X /></Button></div>
+          <div className="flex items-start justify-between gap-4"><div><h2 id="window-dialog-title" className="text-xl font-semibold">{editingWindow ? t("monitoring.editWindow") : t("monitoring.newWindow")}</h2><p className="mt-1 text-sm text-muted-foreground">{t("monitoring.windowDialogDesc")}</p></div><Button type="button" size="icon" variant="ghost" aria-label={t("monitoring.close")} onClick={closeWindowDialog}><X /></Button></div>
+          {windowDialogError ? <AlertBanner variant="error" className="mt-4">{windowDialogError}</AlertBanner> : null}
           <div className="mt-5 grid gap-4 sm:grid-cols-2"><Field label={t("monitoring.fieldName")}><input className={fieldClass} value={windowForm.name} onChange={(e) => setWindowForm({ ...windowForm, name: e.target.value })} /></Field><label className="flex items-center gap-3 self-end py-2 text-sm font-medium"><input type="checkbox" className="h-4 w-4" checked={windowForm.enabled} onChange={(e) => setWindowForm({ ...windowForm, enabled: e.target.checked })} />{t("monitoring.enabled")}</label><Field label={t("monitoring.windowStart")}><input className={fieldClass} type="datetime-local" value={windowForm.starts_at} onChange={(e) => setWindowForm({ ...windowForm, starts_at: e.target.value })} /></Field><Field label={t("monitoring.windowEnd")}><input className={fieldClass} type="datetime-local" value={windowForm.ends_at} onChange={(e) => setWindowForm({ ...windowForm, ends_at: e.target.value })} /></Field></div>
           <div className="mt-5"><div className="text-sm font-medium">{t("monitoring.windowScope")}</div><p className="mt-1 text-xs text-muted-foreground">{t("monitoring.windowScopeDesc")}</p><div className="mt-4 text-xs font-semibold uppercase text-muted-foreground">{t("monitoring.windowCheckScope")}</div><div className="mt-2 grid max-h-44 gap-2 overflow-y-auto sm:grid-cols-2">{maintenanceTargets.map((check) => <label key={check.id} className="flex items-center gap-3 rounded-md border border-border/60 px-3 py-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={windowForm.check_ids.includes(String(check.id))} onChange={(e) => setWindowForm({ ...windowForm, check_ids: e.target.checked ? [...windowForm.check_ids, String(check.id)] : windowForm.check_ids.filter((id) => id !== String(check.id)) })} /><span className="min-w-0 truncate">{check.name}</span></label>)}</div><div className="mt-4 text-xs font-semibold uppercase text-muted-foreground">{t("monitoring.windowNodeScope")}</div><div className="mt-2 grid max-h-44 gap-2 overflow-y-auto sm:grid-cols-2">{nodes.map((node) => <label key={node.uuid} className="flex items-center gap-3 rounded-md border border-border/60 px-3 py-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={windowForm.node_uuids.includes(node.uuid)} onChange={(e) => setWindowForm({ ...windowForm, node_uuids: e.target.checked ? [...windowForm.node_uuids, node.uuid] : windowForm.node_uuids.filter((uuid) => uuid !== node.uuid) })} /><span className="min-w-0 truncate">{node.name || node.uuid}</span></label>)}</div></div>
-          <div className="mt-6 flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setWindowDialog(false)}>{t("monitoring.cancel")}</Button><Button type="button" disabled={busyID !== null || !windowForm.name.trim() || !windowForm.starts_at || !windowForm.ends_at} onClick={() => void saveWindow()}>{t("monitoring.save")}</Button></div>
+          <div className="mt-6 flex justify-end gap-2"><Button type="button" variant="outline" onClick={closeWindowDialog}>{t("monitoring.cancel")}</Button><Button type="button" disabled={busyID !== null || !windowForm.name.trim() || !windowForm.starts_at || !windowForm.ends_at} onClick={() => void saveWindow()}>{t("monitoring.save")}</Button></div>
         </div>
       </ResponsiveDialog>
     </div>

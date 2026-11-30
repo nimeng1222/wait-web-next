@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRpc } from "@/app/providers/RpcProvider";
 import { RPC2ConnectionState } from "@/shared/utils/rpc2";
-import { subscribeDashboardUpdate, type DashboardSnapshot } from "@/shared/utils/dashboardEvents";
+import { subscribeDashboardUpdate, subscribeRpcAlive, type DashboardSnapshot } from "@/shared/utils/dashboardEvents";
 import type { LiveData, NodeBasicInfo } from "../types";
 import { mergeLiveData } from "../utils/liveData";
 import { mergeNodeList } from "../utils/nodeList";
@@ -69,10 +69,16 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
   const nodeListSeqRef = useRef(0);
   // 上一份 liveData，用于 structural sharing 比较（mergeLiveData 返回同一引用则跳过 setState）。
   const liveDataRef = useRef<LiveData>(emptyLiveData);
+  const liveReadyRef = useRef(false);
 
   const refreshNodes = useCallback(async () => {
     const seq = ++nodeListSeqRef.current;
-    const result = await call<Record<string, never>, Record<string, Record<string, unknown>>>("common:getNodes");
+    // 只读方法显式声明幂等，保留 WS 超时/抖动时的 HTTP 回退能力。
+    const result = await call<Record<string, never>, Record<string, Record<string, unknown>>>(
+      "common:getNodes",
+      undefined,
+      { idempotent: true },
+    );
     if (seq !== nodeListSeqRef.current) return;
     // 引用复用：字段未变的节点复用旧对象，列表完全不变则跳过 setState。
     setNodes((prev) => mergeNodeList(prev, result ?? {}));
@@ -93,6 +99,7 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
         setLiveData(next);
       }
       const receivedAt = Date.now();
+      liveReadyRef.current = true;
       setLiveSnapshotReceivedAt(receivedAt);
       setLiveReady(true);
       setLiveFresh(true);
@@ -108,6 +115,7 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
     const result = await call<{ uuid: string } | undefined, Record<string, Record<string, unknown>>>(
       "common:getNodesLatestStatus",
       params,
+      { idempotent: true },
     );
     if (seq !== liveSnapshotSeqRef.current) {
       return;
@@ -133,6 +141,7 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
       setError(null);
       if (!includeLiveData) {
         liveDataRef.current = emptyLiveData;
+        liveReadyRef.current = false;
         setLiveData(emptyLiveData);
         setLiveReady(false);
         setLiveFresh(false);
@@ -197,6 +206,15 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
     };
 
     const unsubscribe = subscribeDashboardUpdate(handleDashboardUpdate);
+    // review-2026-11-30 P2-22: refresh live freshness when WS heartbeat/messages prove link health
+    // (especially when 0 nodes are online and no dashboard:update pushes occur).
+    const unsubscribeAlive = subscribeRpcAlive(() => {
+      if (cancelled || !liveReadyRef.current) {
+        return;
+      }
+      setLiveSnapshotReceivedAt(Date.now());
+      setLiveFresh(true);
+    });
 
     // 降级轮询：仅在断开时启动一个延后的定时器；effect 重跑（含连接恢复）时自动清理。
     let fallbackTimer: number | undefined;
@@ -217,6 +235,7 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
     return () => {
       cancelled = true;
       unsubscribe();
+      unsubscribeAlive();
       if (fallbackTimer) {
         window.clearTimeout(fallbackTimer);
       }
@@ -228,13 +247,21 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
       return;
     }
 
+    let cancelled = false;
     const timer = window.setInterval(() => {
-      void refreshNodes().catch((cause) => {
-        setError(cause instanceof Error ? cause.message : "Failed to refresh nodes");
+      // review-2026-11-30 N17: guard polling catch with request sequence so a slow stale failure
+      // cannot overwrite a newer successful refresh.
+      const request = refreshNodes();
+      const seq = nodeListSeqRef.current;
+      void request.catch((cause) => {
+        if (!cancelled && seq === nodeListSeqRef.current) {
+          setError(cause instanceof Error ? cause.message : "Failed to refresh nodes");
+        }
       });
     }, NODE_LIST_REFRESH_INTERVAL_MS);
 
     return () => {
+      cancelled = true;
       window.clearInterval(timer);
     };
   }, [pollNodes, refreshNodes]);

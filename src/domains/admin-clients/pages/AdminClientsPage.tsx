@@ -370,7 +370,15 @@ export function AdminClientsPage() {
   const [newName, setNewName] = useState("");
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [selected, setSelected] = useState<AdminClient | null>(null);
+  // review-2026-11-30 P2-22: track selectedUuid (plus cross-page fallback) instead of a stale
+  // object snapshot so edits immediately appear in AdminClientDetailPanel.
+  const [selectedUuid, setSelectedUuid] = useState<string | null>(null);
+  const [selectedFallback, setSelectedFallback] = useState<AdminClient | null>(null);
+
+  function selectClient(client: AdminClient) {
+    setSelectedUuid(client.uuid);
+    setSelectedFallback(client);
+  }
 
   // edit dialog — stores the client uuid being edited
   const [editOpen, setEditOpen] = useState(false);
@@ -539,7 +547,12 @@ export function AdminClientsPage() {
 
   const displayedClients = useMemo(() => [...clients].sort((a, b) => a.weight - b.weight), [clients]);
   const totalPages = Math.max(1, Math.ceil(filteredTotal / pageSize));
-  const activeClient = selected ?? displayedClients[0] ?? null;
+  const activeClient = useMemo(() => {
+    if (selectedUuid) {
+      return displayedClients.find((client) => client.uuid === selectedUuid) ?? selectedFallback ?? displayedClients[0] ?? null;
+    }
+    return displayedClients[0] ?? null;
+  }, [displayedClients, selectedFallback, selectedUuid]);
 
   useEffect(() => {
     if (page > totalPages) {
@@ -549,15 +562,18 @@ export function AdminClientsPage() {
   }, [page, totalPages]);
 
   useEffect(() => {
-    // 只在「列表空且 selected 非空」时清空 selected，不再在翻页时强制重置为第一行
+    // 只在「列表空且 selectedUuid 非空」时清空 selected，不再在翻页时强制重置为第一行
     // （review-P1 #28）。原实现翻到第二页会把 selected 强改成第二页第一行，导致
     // 右侧详情面板「自动跳节点」。现在翻页后 selected 即便不在当前页也保留，
     // 详情面板仍显示用户原本选中的节点。
-    if (displayedClients.length === 0 && selected) {
-      return deferEffectTask(() => setSelected(null));
+    if (displayedClients.length === 0 && selectedUuid) {
+      return deferEffectTask(() => {
+        setSelectedUuid(null);
+        setSelectedFallback(null);
+      });
     }
     return undefined;
-  }, [displayedClients, selected]);
+  }, [displayedClients, selectedUuid]);
 
   async function handleCreate() {
     setSubmitting(true);
@@ -636,7 +652,10 @@ export function AdminClientsPage() {
     if (!window.confirm(copy.removeConfirm(client.name || client.uuid))) return;
     try {
       await remove(client.uuid);
-      if (selected?.uuid === client.uuid) setSelected(null);
+      if (selectedUuid === client.uuid) {
+        setSelectedUuid(null);
+        setSelectedFallback(null);
+      }
     } catch {
       window.alert(copy.removeFailed);
     }
@@ -688,8 +707,10 @@ export function AdminClientsPage() {
       if (editForm.public_remark !== (original?.public_remark || "")) updates.public_remark = editForm.public_remark;
       if (editForm.currency !== (original?.currency || "$")) updates.currency = editForm.currency;
 
-      const priceNum = parseFloat(editForm.price);
-      if (editForm.price !== "" && !isNaN(priceNum) && priceNum !== (original?.price || 0)) {
+      // review-2026-11-30 P2-22: allow clearing price input back to 0 when original was non-zero.
+      const trimmedPrice = editForm.price.trim();
+      const priceNum = trimmedPrice === "" ? 0 : parseFloat(trimmedPrice);
+      if (!Number.isNaN(priceNum) && priceNum >= 0 && priceNum !== (original?.price || 0)) {
         updates.price = priceNum;
       }
       if (editForm.billing_cycle !== (original?.billing_cycle || 0)) {
@@ -810,11 +831,11 @@ export function AdminClientsPage() {
                         role="button"
                         tabIndex={0}
                         className={active ? "rounded-2xl border border-primary/40 bg-primary/5 px-4 py-4 text-left" : "rounded-2xl border border-border/60 bg-background/70 px-4 py-4 text-left transition-colors hover:bg-secondary/20"}
-                        onClick={() => setSelected(client)}
+                        onClick={() => selectClient(client)}
                         onKeyDown={(event) => {
                           if (event.key === "Enter" || event.key === " ") {
                             event.preventDefault();
-                            setSelected(client);
+                            selectClient(client);
                           }
                         }}
                       >
@@ -912,7 +933,7 @@ export function AdminClientsPage() {
                           key={client.uuid}
                           client={client}
                           active={activeClient?.uuid === client.uuid}
-                          onSelect={setSelected}
+                          onSelect={selectClient}
                           onCopyInstallScript={(item) => requestCopyInstallScript(item)}
                           onCopyUninstallScript={() => void handleCopyUninstallScript()}
                           onRemoveRecord={(item) => void handleRemoveRecord(item)}

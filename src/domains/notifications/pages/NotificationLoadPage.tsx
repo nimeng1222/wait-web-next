@@ -142,7 +142,9 @@ export function NotificationLoadPage() {
   const [editing, setEditing] = useState<LoadNotificationRecord | null>(null);
   const [form, setForm] = useState<LoadForm>(emptyForm);
   const [busy, setBusy] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [pageError, setPageError] = useState<string | null>(null);
+  // review-2026-11-30 P2-22: render dialog-scoped validation/save errors inside ResponsiveDialog.
+  const [dialogError, setDialogError] = useState<string | null>(null);
 
   useEffect(() => {
     void reload();
@@ -167,14 +169,19 @@ export function NotificationLoadPage() {
     setEditing(null);
     setForm(emptyForm);
     setDialogOpen(true);
-    setSubmitError(null);
+    setDialogError(null);
   }
 
   function openEditDialog(record: LoadNotificationRecord) {
     setEditing(record);
     setForm(mapRecordToForm(record));
     setDialogOpen(true);
-    setSubmitError(null);
+    setDialogError(null);
+  }
+
+  function closeDialog() {
+    setDialogOpen(false);
+    setDialogError(null);
   }
 
   async function handleDelete(record: LoadNotificationRecord) {
@@ -184,13 +191,13 @@ export function NotificationLoadPage() {
     }
 
     setBusy(true);
-    setSubmitError(null);
+    setPageError(null);
 
     try {
       await deleteLoadNotifications([record.id]);
       await reload();
     } catch (cause) {
-      setSubmitError(cause instanceof ApiError || cause instanceof Error ? cause.message : copy.deleteError);
+      setPageError(cause instanceof ApiError || cause instanceof Error ? cause.message : copy.deleteError);
     } finally {
       setBusy(false);
     }
@@ -202,27 +209,27 @@ export function NotificationLoadPage() {
     const interval = Number.parseInt(form.interval, 10);
 
     if (!form.clients.length) {
-      setSubmitError(copy.selectNodesError);
+      setDialogError(copy.selectNodesError);
       return;
     }
 
     if (Number.isNaN(threshold)) {
-      setSubmitError(copy.thresholdNumberError);
+      setDialogError(copy.thresholdNumberError);
       return;
     }
 
     if (Number.isNaN(ratio) || ratio <= 0 || ratio > 1) {
-      setSubmitError(copy.ratioRangeError);
+      setDialogError(copy.ratioRangeError);
       return;
     }
 
     if (Number.isNaN(interval) || interval < 1 || interval > 240) {
-      setSubmitError(copy.intervalRangeError);
+      setDialogError(copy.intervalRangeError);
       return;
     }
 
     setBusy(true);
-    setSubmitError(null);
+    setDialogError(null);
 
     try {
       if (editing) {
@@ -254,7 +261,7 @@ export function NotificationLoadPage() {
       setForm(emptyForm);
       await reload();
     } catch (cause) {
-      setSubmitError(cause instanceof ApiError || cause instanceof Error ? cause.message : copy.saveError);
+      setDialogError(cause instanceof ApiError || cause instanceof Error ? cause.message : copy.saveError);
     } finally {
       setBusy(false);
     }
@@ -289,7 +296,7 @@ export function NotificationLoadPage() {
       </Card>
 
       {error ? <AlertBanner variant="error">{error}</AlertBanner> : null}
-      {submitError ? <AlertBanner variant="error">{submitError}</AlertBanner> : null}
+      {pageError ? <AlertBanner variant="error">{pageError}</AlertBanner> : null}
 
       <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
         <CardHeader>
@@ -370,15 +377,16 @@ export function NotificationLoadPage() {
         </CardContent>
       </Card>
 
-      <ResponsiveDialog open={dialogOpen} onClose={() => setDialogOpen(false)} className="sm:max-w-3xl">
+      <ResponsiveDialog open={dialogOpen} onClose={closeDialog} className="sm:max-w-3xl">
             <CardHeader className="flex flex-col gap-3 space-y-0 sm:flex-row sm:items-start sm:justify-between">
               <div>
                 <CardTitle className="text-xl">{editing ? copy.editDialogTitle : copy.createDialogTitle}</CardTitle>
                 <CardDescription className="mt-2">{copy.dialogDesc}</CardDescription>
               </div>
-              <Button variant="ghost" size="sm" type="button" className="w-full sm:w-auto" onClick={() => setDialogOpen(false)}>{copy.close}</Button>
+              <Button variant="ghost" size="sm" type="button" className="w-full sm:w-auto" onClick={closeDialog}>{copy.close}</Button>
             </CardHeader>
             <CardContent className="grid max-h-[calc(92vh-7rem)] gap-6 overflow-y-auto">
+              {dialogError ? <AlertBanner variant="error">{dialogError}</AlertBanner> : null}
               <div className="grid gap-4 md:grid-cols-2">
                 <Field label={copy.fieldName}>
                   <input className="h-11 rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} />
@@ -432,7 +440,7 @@ export function NotificationLoadPage() {
               </div>
 
               <div className="grid gap-2 sm:flex sm:justify-end">
-                <Button variant="outline" type="button" onClick={() => setDialogOpen(false)}>{copy.cancel}</Button>
+                <Button variant="outline" type="button" onClick={closeDialog}>{copy.cancel}</Button>
                 <Button type="button" disabled={busy} onClick={() => void handleSubmit()}>{busy ? copy.saving : copy.save}</Button>
               </div>
             </CardContent>

@@ -15,6 +15,15 @@ import { useSubscriptions } from "../hooks/useSubscriptions";
 import { emptySubscriptionForm, type CurrencyStat, type Subscription, type SubscriptionFormData } from "../types";
 import { formatBillingCycle, formatDate, getRenewalStatus } from "../utils";
 
+// review-2026-11-30 P2-22: convert UTC ISO timestamps to local wall-clock string for datetime-local inputs
+// (matching localDateValue in MonitoringPage.tsx) so edits never shift by timezone offset.
+function localDateValue(iso: string): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
 function RenewalBadge({ status, copy }: { status: ReturnType<typeof getRenewalStatus>; copy: { [key: string]: string } }) {
   if (status === "expired") return <Badge className="bg-red-500/10 text-red-600 dark:text-red-400">{copy.statusExpired}</Badge>;
   if (status === "expiring") return <Badge className="bg-amber-500/10 text-amber-600 dark:text-amber-400">{copy.statusExpiring}</Badge>;
@@ -165,6 +174,7 @@ export function SubscriptionAdminPage() {
   const [editing, setEditing] = useState<Subscription | null>(null);
   const [form, setForm] = useState<SubscriptionFormData>(emptySubscriptionForm);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const currencyStats = useMemo(
@@ -208,7 +218,8 @@ export function SubscriptionAdminPage() {
       billing_cycle: String(subscription.billing_cycle),
       currency: subscription.currency || "$",
       auto_renewal: !!subscription.auto_renewal,
-      next_renewal_at: subscription.next_renewal_at ? subscription.next_renewal_at.slice(0, 16) : "",
+      // review-2026-11-30 P2-22: format in local timezone instead of slicing UTC ISO string.
+      next_renewal_at: localDateValue(subscription.next_renewal_at),
     });
     setSubmitError(null);
     setDialogOpen(true);
@@ -261,10 +272,12 @@ export function SubscriptionAdminPage() {
   }
 
   async function handleAutoRenewalChange(subscription: Subscription, checked: boolean) {
+    setActionError(null);
     try {
       await update(subscription.id, { auto_renewal: checked });
-    } catch {
-      // keep page-level error handling simple for now
+    } catch (cause) {
+      // review-2026-11-30 P2-22: surface toggle error via AlertBanner instead of swallowing it.
+      setActionError(cause instanceof ApiError || cause instanceof Error ? cause.message : copy.errSaveFailed);
     }
   }
 
@@ -273,10 +286,12 @@ export function SubscriptionAdminPage() {
       return;
     }
 
+    setActionError(null);
     try {
       await remove(subscription.id);
-    } catch {
-      // keep page-level error handling simple for now
+    } catch (cause) {
+      // review-2026-11-30 P2-22: surface delete error via AlertBanner instead of swallowing it.
+      setActionError(cause instanceof ApiError || cause instanceof Error ? cause.message : copy.errSaveFailed);
     }
   }
 
@@ -324,6 +339,7 @@ export function SubscriptionAdminPage() {
       </Card>
 
       {error ? <AlertBanner variant="error">{error}</AlertBanner> : null}
+      {actionError ? <AlertBanner variant="error">{actionError}</AlertBanner> : null}
 
       <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
         <CardHeader>
@@ -352,8 +368,8 @@ export function SubscriptionAdminPage() {
                       </div>
                       <div className="mt-3 grid gap-2 text-xs text-muted-foreground">
                         <span>{copy.thPrice}: {`${subscription.currency || "$"}${subscription.price.toFixed(2)}`}</span>
-                        <span>{copy.thCycle}: {formatBillingCycle(subscription.billing_cycle)}</span>
-                        <span>{copy.thNextRenewal}: {formatDate(subscription.next_renewal_at)}</span>
+                        <span>{copy.thCycle}: {formatBillingCycle(subscription.billing_cycle, t)}</span>
+                        <span>{copy.thNextRenewal}: {formatDate(subscription.next_renewal_at, t)}</span>
                       </div>
                       <label className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-border/60 bg-card/70 px-3 py-3 text-sm">
                         <span className="font-medium text-foreground">{copy.thAutoRenew}</span>
@@ -400,14 +416,14 @@ export function SubscriptionAdminPage() {
                           <td className="px-4 py-3 font-medium text-foreground">{subscription.subscription_name}</td>
                           <td className="px-4 py-3">{subscription.plan_name || copy.emptyDash}</td>
                           <td className="px-4 py-3">{`${subscription.currency || "$"}${subscription.price.toFixed(2)}`}</td>
-                          <td className="px-4 py-3">{formatBillingCycle(subscription.billing_cycle)}</td>
+                          <td className="px-4 py-3">{formatBillingCycle(subscription.billing_cycle, t)}</td>
                           <td className="px-4 py-3">
                             <label className="flex items-center gap-2 text-sm">
                               <input type="checkbox" checked={!!subscription.auto_renewal} onChange={(event) => void handleAutoRenewalChange(subscription, event.target.checked)} className="h-4 w-4" />
                               <span>{subscription.auto_renewal ? copy.on : copy.off}</span>
                             </label>
                           </td>
-                          <td className="px-4 py-3">{formatDate(subscription.next_renewal_at)}</td>
+                          <td className="px-4 py-3">{formatDate(subscription.next_renewal_at, t)}</td>
                           <td className="px-4 py-3"><RenewalBadge status={status} copy={copy as unknown as { [key: string]: string }} /></td>
                           <td className="px-4 py-3">
                             <div className="flex flex-wrap gap-2">

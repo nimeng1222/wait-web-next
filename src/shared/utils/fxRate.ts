@@ -67,7 +67,7 @@ async function fetchRates(): Promise<RateMap> {
 
   for (const endpoint of endpoints) {
     try {
-      const response = await fetch(endpoint, { signal: AbortSignal.timeout(5000) });
+      const response = await fetch(endpoint, { signal: AbortSignal.timeout(5000), credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
       if (!response.ok) continue;
       const data = await response.json();
       // 严格校验响应结构（review-2026-07-21 F1）：data.rates 可能为 undefined，
@@ -99,7 +99,11 @@ async function fetchRates(): Promise<RateMap> {
 
 let ratesRequest: Promise<RateCachePayload | null> | null = null;
 
-export async function getRatesWithCache(): Promise<RateCachePayload | null> {
+export async function getRatesWithCache(allowExternal = false): Promise<RateCachePayload | null> {
+  // An old backend or a caller that forgets the policy must remain private.
+  // Consent is checked before cache reuse or joining an in-flight request.
+  // review-2026-10-24 S06
+  if (!allowExternal) return null;
   const cache = readRateCache();
   if (cache && isCacheFresh(cache.fetchedAt)) {
     return cache;

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type PropsWithChildren } from "react";
 import { RPC2Client, RPC2ConnectionState, type RPC2CallOptions, type RPC2ConnectionStateType } from "@/shared/utils/rpc2";
-import { emitDashboardUpdate, emitIncidentChanged, isDashboardUpdateNotification } from "@/shared/utils/dashboardEvents";
+import { emitDashboardUpdate, emitIncidentChanged, emitRpcAlive, isDashboardUpdateNotification } from "@/shared/utils/dashboardEvents";
 
 type RpcContextValue = {
   client: RPC2Client;
@@ -16,9 +16,9 @@ type RpcContextValue = {
 const RpcContext = createContext<RpcContextValue | undefined>(undefined);
 
 export function RpcProvider({ children }: PropsWithChildren) {
-  // 用 useState 惰性初始化创建稳定的 client 实例（review-fix Q-L3）：避免 useRef + 手动
-  // if 初始化后到处使用 clientRef.current! 非空断言。
-  const [client] = useState(() => new RPC2Client("/api/rpc2", { autoConnect: true }));
+  // review-2026-11-30 N18: construct with autoConnect: false so React StrictMode
+  // render-phase double-invocation does not leak an orphaned WebSocket before effects mount.
+  const [client] = useState(() => new RPC2Client("/api/rpc2", { autoConnect: false }));
   const [connectionState, setConnectionState] = useState<RPC2ConnectionStateType>(() => client.state);
   const [connectionError, setConnectionError] = useState<string | null>(null);
 
@@ -42,6 +42,8 @@ export function RpcProvider({ children }: PropsWithChildren) {
         setConnectionError(error.message);
       },
       onMessage: (data) => {
+        // review-2026-11-30 P2-22: any inbound WS message (including rpc.ping pong) proves link health.
+        emitRpcAlive();
         // 服务端推送的 dashboard:update notification → 把 params（全量状态快照）
         // 透传给订阅者（useHomeNodes 等），订阅者直接应用快照，无需全量 refetch。
         if (isDashboardUpdateNotification(data)) {
@@ -57,6 +59,11 @@ export function RpcProvider({ children }: PropsWithChildren) {
           emitIncidentChanged();
         }
       },
+    });
+
+    // review-2026-11-30 N18: connect inside effect so mount/cleanup pairs cleanly in StrictMode.
+    void client.connect().catch(() => {
+      // Initial connection failure is already surfaced via onError.
     });
 
     return () => {

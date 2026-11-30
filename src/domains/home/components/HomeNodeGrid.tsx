@@ -8,11 +8,12 @@ import { deferEffectTask } from "@/shared/utils/deferredEffect";
 type HomeNodeGridProps = {
   nodes: NodeBasicInfo[];
   liveData: LiveData;
+  allowExternalRates?: boolean;
 };
 
 const defaultRates: RateMap = { CNY: 1 };
 
-export function HomeNodeGridComponent({ nodes, liveData }: HomeNodeGridProps) {
+export function HomeNodeGridComponent({ nodes, liveData, allowExternalRates = false }: HomeNodeGridProps) {
   const { t } = useLang();
   // useMemo 复用 onlineSet（review-P2 #46）：原实现每次 render 都 new Set，
   // 高频推送时无谓分配。
@@ -24,19 +25,19 @@ export function HomeNodeGridComponent({ nodes, liveData }: HomeNodeGridProps) {
   );
 
   useEffect(() => {
-    if (!needsFxRates) {
+    if (!needsFxRates || !allowExternalRates) {
       return deferEffectTask(() => setRates(defaultRates));
     }
 
     let cancelled = false;
 
     return deferEffectTask(() => {
-      void getRatesWithCache().then((payload) => {
+      void getRatesWithCache(allowExternalRates).then((payload) => {
         if (!cancelled && payload?.rates) setRates(payload.rates);
       });
       return () => { cancelled = true; };
     });
-  }, [needsFxRates]);
+  }, [needsFxRates, allowExternalRates]);
 
   if (nodes.length === 0) {
     return <section className="empty-card">{t("home.grid.empty")}</section>;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   fetchSiteSettings,
   generateTemporaryShareToken,
@@ -19,11 +19,13 @@ const emptySettings: SiteSettings = {
   base_scripts_url: "",
   custom_head: "",
   custom_body: "",
-  tempory_share_token: "",
+  tempory_share_token_active: false,
   tempory_share_token_expire_at: 0,
   auto_discovery_key: "",
   geo_ip_enabled: false,
   geo_ip_provider: "empty",
+  geo_ip_allow_external: false,
+  allow_external_exchange_rates: false,
   record_enabled: false,
   record_preserve_time: 720,
   ping_record_preserve_time: 24,
@@ -46,14 +48,20 @@ export function useSiteSettings() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const { run: runReload } = useLatestRequest();
+  // review-2026-11-30 P2-22: only show full-page loading before the first successful fetch
+  // so post-mutation reloads do not unmount the page or flash LoadingView.
+  const hasLoadedRef = useRef(false);
 
-  const reload = useCallback(async () => {
-    setLoading(true);
+  const reload = useCallback(async (options?: { silent?: boolean }) => {
+    if (!options?.silent && !hasLoadedRef.current) {
+      setLoading(true);
+    }
     setError(null);
 
     const result = await runReload(fetchSiteSettings);
     if (result.status === "cancelled") return;
     if (result.status === "success") {
+      hasLoadedRef.current = true;
       setSettings({ ...emptySettings, ...result.data });
     } else {
       const cause = result.error;
@@ -75,7 +83,7 @@ export function useSiteSettings() {
     // 错误直接向上抛，由页面层处理。
     try {
       await updateSiteSettings(input);
-      await reload();
+      await reload({ silent: true });
     } finally {
       setSaving(false);
     }
@@ -85,8 +93,11 @@ export function useSiteSettings() {
     setSaving(true);
     setError(null);
     try {
-      await generateTemporaryShareToken(expiresInSeconds);
-      await reload();
+      // 明文令牌只在创建响应里出现一次（服务端只存哈希，review-2026-10-25 D3），
+      // 返回值交给页面立即展示，reload 后的 settings 不含令牌。
+      const created = await generateTemporaryShareToken(expiresInSeconds);
+      await reload({ silent: true });
+      return created;
     } finally {
       setSaving(false);
     }
@@ -97,7 +108,7 @@ export function useSiteSettings() {
     setError(null);
     try {
       await revokeTemporaryShareToken();
-      await reload();
+      await reload({ silent: true });
     } finally {
       setSaving(false);
     }

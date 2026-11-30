@@ -9,29 +9,38 @@ export function lazyPage<T extends ComponentType<any>, K extends string>(
   exportName: K,
 ): PreloadableLazyComponent<T> {
   let LoadedComponent: T | null = null;
-  let loadError: unknown;
   let pendingLoad: Promise<T> | null = null;
+  // review-2026-11-30 P2-22: do not permanently latch loadError. Only surface a rejection once
+  // to the suspended render / RouteErrorBoundary, and clear pendingLoad on failure so Retry
+  // (or a subsequent preload) actually starts a fresh load().
+  let renderAwaitingLoad = false;
+  let pendingRenderError: { error: unknown } | null = null;
 
-  const preload = async () => {
+  const preload = () => {
     if (LoadedComponent) {
-      return LoadedComponent;
-    }
-    if (loadError) {
-      throw loadError;
+      return Promise.resolve(LoadedComponent);
     }
     if (!pendingLoad) {
-      pendingLoad = load()
+      pendingRenderError = null;
+      const next = load()
         .then((module) => {
           LoadedComponent = module[exportName];
+          renderAwaitingLoad = false;
           return LoadedComponent;
         })
         .catch((error) => {
-          loadError = error;
+          if (renderAwaitingLoad) {
+            pendingRenderError = { error };
+            renderAwaitingLoad = false;
+          }
           throw error;
         })
         .finally(() => {
-          pendingLoad = null;
+          if (pendingLoad === next) {
+            pendingLoad = null;
+          }
         });
+      pendingLoad = next;
     }
 
     return pendingLoad;
@@ -41,9 +50,16 @@ export function lazyPage<T extends ComponentType<any>, K extends string>(
     if (LoadedComponent) {
       return createElement(LoadedComponent, props);
     }
-    if (loadError) {
-      throw loadError;
+    if (pendingRenderError) {
+      const current = pendingRenderError;
+      queueMicrotask(() => {
+        if (pendingRenderError === current) {
+          pendingRenderError = null;
+        }
+      });
+      throw current.error;
     }
+    renderAwaitingLoad = true;
     throw preload();
   }) as PreloadableLazyComponent<T>;
 

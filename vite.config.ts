@@ -27,9 +27,7 @@ export default defineConfig({
           if (!normalizedId.includes("/node_modules/")) {
             return
           }
-          if (normalizedId.includes("/node_modules/@xterm/")) {
-            return 'vendor-xterm'
-          }
+          // review-2026-11-30: removed unused vendor-xterm chunk along with @xterm/* deps
           if (
             normalizedId.includes("/node_modules/react-router/") ||
             normalizedId.includes("/node_modules/react-router-dom/") ||

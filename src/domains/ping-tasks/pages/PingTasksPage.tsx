@@ -93,8 +93,11 @@ export function PingTasksPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<PingTask | null>(null);
   const [form, setForm] = useState<PingTaskForm>(emptyForm);
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<PingTask | null>(null);
+  const [pageError, setPageError] = useState<string | null>(null);
+  // review-2026-11-30 P2-22: render dialog errors inside ResponsiveDialog instead of behind the backdrop.
+  const [dialogError, setDialogError] = useState<string | null>(null);
+  // review-2026-11-30 P2-22: store selectedId instead of a stale PingTask object snapshot.
+  const [selectedId, setSelectedId] = useState<number | null>(null);
 
   useEffect(() => {
     return deferEffectTask(() => {
@@ -113,10 +116,18 @@ export function PingTasksPage() {
     });
   }, [editing]);
 
-  const selectedTask = useMemo(() => selected ?? tasks[0] ?? null, [selected, tasks]);
+  const selectedTask = useMemo(
+    () => (selectedId !== null ? tasks.find((task) => task.id === selectedId) : undefined) ?? tasks[0] ?? null,
+    [selectedId, tasks],
+  );
+
+  function closeDialog() {
+    setDialogOpen(false);
+    setDialogError(null);
+  }
 
   async function handleSubmit() {
-    setSubmitError(null);
+    setDialogError(null);
 
     try {
       if (editing) {
@@ -131,7 +142,7 @@ export function PingTasksPage() {
       setEditing(null);
       setForm(emptyForm);
     } catch (cause) {
-      setSubmitError(cause instanceof ApiError || cause instanceof Error ? cause.message : copy.errSaveFailed);
+      setDialogError(cause instanceof ApiError || cause instanceof Error ? cause.message : copy.errSaveFailed);
     }
   }
 
@@ -140,15 +151,15 @@ export function PingTasksPage() {
       return;
     }
 
-    setSubmitError(null);
+    setPageError(null);
 
     try {
       await remove(task.id);
-      if (selected?.id === task.id) {
-        setSelected(null);
+      if (selectedId === task.id) {
+        setSelectedId(null);
       }
     } catch (cause) {
-      setSubmitError(cause instanceof ApiError || cause instanceof Error ? cause.message : copy.errDeleteFailed);
+      setPageError(cause instanceof ApiError || cause instanceof Error ? cause.message : copy.errDeleteFailed);
     }
   }
 
@@ -171,6 +182,7 @@ export function PingTasksPage() {
             onClick={() => {
               setEditing(null);
               setForm(emptyForm);
+              setDialogError(null);
               setDialogOpen(true);
             }}
           >
@@ -186,7 +198,7 @@ export function PingTasksPage() {
       </Card>
 
       {error ? <AlertBanner variant="error">{error}</AlertBanner> : null}
-      {submitError ? <AlertBanner variant="error">{submitError}</AlertBanner> : null}
+      {pageError ? <AlertBanner variant="error">{pageError}</AlertBanner> : null}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
@@ -205,11 +217,11 @@ export function PingTasksPage() {
                       role="button"
                       tabIndex={0}
                       className={selectedTask?.id === task.id ? "rounded-2xl border border-primary/40 bg-primary/5 px-4 py-4 text-left" : "rounded-2xl border border-border/60 bg-background/70 px-4 py-4 text-left transition-colors hover:bg-secondary/20"}
-                      onClick={() => setSelected(task)}
+                      onClick={() => setSelectedId(task.id)}
                       onKeyDown={(event) => {
                         if (event.key === "Enter" || event.key === " ") {
                           event.preventDefault();
-                          setSelected(task);
+                          setSelectedId(task.id);
                         }
                       }}
                     >
@@ -233,6 +245,7 @@ export function PingTasksPage() {
                           onClick={(event) => {
                             event.stopPropagation();
                             setEditing(task);
+                            setDialogError(null);
                             setDialogOpen(true);
                           }}
                         >
@@ -278,7 +291,7 @@ export function PingTasksPage() {
                         <tr
                           key={task.id}
                           className={selectedTask?.id === task.id ? "cursor-pointer border-t border-border/40 bg-primary/5" : "cursor-pointer border-t border-border/40 transition-colors hover:bg-secondary/20"}
-                          onClick={() => setSelected(task)}
+                          onClick={() => setSelectedId(task.id)}
                         >
                           <td className="px-4 py-3 font-medium text-foreground">{task.name}</td>
                           <td className="px-4 py-3 uppercase">{task.type}</td>
@@ -294,6 +307,7 @@ export function PingTasksPage() {
                                 onClick={(event) => {
                                   event.stopPropagation();
                                   setEditing(task);
+                                  setDialogError(null);
                                   setDialogOpen(true);
                                 }}
                               >
@@ -354,15 +368,16 @@ export function PingTasksPage() {
         </Card>
       </div>
 
-      <ResponsiveDialog open={dialogOpen} onClose={() => setDialogOpen(false)} className="sm:max-w-3xl">
+      <ResponsiveDialog open={dialogOpen} onClose={closeDialog} className="sm:max-w-3xl">
             <CardHeader className="flex flex-col gap-3 space-y-0 sm:flex-row sm:items-start sm:justify-between">
               <div>
                 <CardTitle className="text-xl">{editing ? copy.dialogEditTitle : copy.dialogCreateTitle}</CardTitle>
                 <CardDescription className="mt-2">{copy.dialogDesc}</CardDescription>
               </div>
-              <Button variant="ghost" size="sm" type="button" className="w-full sm:w-auto" onClick={() => setDialogOpen(false)}>{copy.dialogClose}</Button>
+              <Button variant="ghost" size="sm" type="button" className="w-full sm:w-auto" onClick={closeDialog}>{copy.dialogClose}</Button>
             </CardHeader>
             <CardContent className="grid max-h-[calc(92vh-7rem)] gap-6 overflow-y-auto">
+              {dialogError ? <AlertBanner variant="error">{dialogError}</AlertBanner> : null}
               <div className="grid gap-4 md:grid-cols-2">
                 <Field label={copy.fieldName}>
                   <input className="h-11 rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} />
@@ -410,7 +425,7 @@ export function PingTasksPage() {
               </div>
 
               <div className="grid gap-2 sm:flex sm:justify-end">
-                <Button variant="outline" type="button" onClick={() => setDialogOpen(false)} disabled={busy}>{copy.btnCancel}</Button>
+                <Button variant="outline" type="button" onClick={closeDialog} disabled={busy}>{copy.btnCancel}</Button>
                 <Button type="button" onClick={() => void handleSubmit()} disabled={busy || !form.name.trim() || !form.target.trim() || form.clients.length === 0}>
                   {busy ? copy.saving : editing ? copy.btnSave : copy.btnCreate}
                 </Button>

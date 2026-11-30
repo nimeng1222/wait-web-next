@@ -244,7 +244,9 @@ export function NotificationChannelsPage() {
   const [inventory, setInventory] = useState<NotificationChannelInventory | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [pageError, setPageError] = useState<string | null>(null);
+  // review-2026-11-30 P2-22: render dialog-scoped errors inside ResponsiveDialog.
+  const [dialogError, setDialogError] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<NotificationChannelRoute | null>(null);
   const [form, setForm] = useState<ChannelForm>(emptyForm);
@@ -272,24 +274,29 @@ export function NotificationChannelsPage() {
     setEditing(null);
     setForm(emptyForm);
     setDialogOpen(true);
-    setSubmitError(null);
+    setDialogError(null);
   }
 
   function openEditDialog(route: NotificationChannelRoute) {
     setEditing(route);
     setForm(mapRouteToForm(route));
     setDialogOpen(true);
-    setSubmitError(null);
+    setDialogError(null);
+  }
+
+  function closeDialog() {
+    setDialogOpen(false);
+    setDialogError(null);
   }
 
   async function handleSubmit() {
     if (!form.source) {
-      setSubmitError(copy.selectSourceError);
+      setDialogError(copy.selectSourceError);
       return;
     }
-    const ruleID = form.ruleID.trim();
+    const ruleID = ruleOverrideSources.has(form.source) ? form.ruleID.trim() : "";
     if (!/^\d{1,20}$/.test(ruleID) && ruleID !== "") {
-      setSubmitError(copy.ruleIDError);
+      setDialogError(copy.ruleIDError);
       return;
     }
     // (source, rule_id) 精确判重：完全相同的组合不允许重复创建（后端会静默覆盖）。
@@ -297,33 +304,33 @@ export function NotificationChannelsPage() {
       (route) => route.source === form.source && (route.rule_id ?? "") === ruleID && route.id !== editing?.id,
     );
     if (duplicate) {
-      setSubmitError(copy.duplicateRouteError);
+      setDialogError(copy.duplicateRouteError);
       return;
     }
     if (form.providers.length === 0) {
-      setSubmitError(copy.selectProvidersError);
+      setDialogError(copy.selectProvidersError);
       return;
     }
     const minutes = Number.parseInt(form.escalation_minutes, 10);
     if (Number.isNaN(minutes) || minutes < 0 || minutes > maxEscalationMinutes) {
-      setSubmitError(copy.minutesError);
+      setDialogError(copy.minutesError);
       return;
     }
     const cooldown = Number.parseInt(form.cooldown_seconds, 10);
     if (Number.isNaN(cooldown) || cooldown < 0 || cooldown > maxCooldownSeconds) {
-      setSubmitError(copy.cooldownError);
+      setDialogError(copy.cooldownError);
       return;
     }
     if (form.escalation_providers.length > 0 && minutes <= 0) {
-      setSubmitError(copy.escalationWithoutMinutesError);
+      setDialogError(copy.escalationWithoutMinutesError);
       return;
     }
 
     setBusy(true);
-    setSubmitError(null);
+    setDialogError(null);
     try {
       await saveNotificationChannel(form.source, {
-        rule_id: form.ruleID.trim(),
+        rule_id: ruleID,
         enabled: form.enabled,
         providers: form.providers,
         escalation_providers: form.escalation_providers,
@@ -335,7 +342,7 @@ export function NotificationChannelsPage() {
       setForm(emptyForm);
       await reload();
     } catch (cause) {
-      setSubmitError(cause instanceof ApiError || cause instanceof Error ? cause.message : copy.saveError);
+      setDialogError(cause instanceof ApiError || cause instanceof Error ? cause.message : copy.saveError);
     } finally {
       setBusy(false);
     }
@@ -346,12 +353,12 @@ export function NotificationChannelsPage() {
       return;
     }
     setBusy(true);
-    setSubmitError(null);
+    setPageError(null);
     try {
       await deleteNotificationChannel(route.source, route.rule_id);
       await reload();
     } catch (cause) {
-      setSubmitError(cause instanceof ApiError || cause instanceof Error ? cause.message : copy.deleteError);
+      setPageError(cause instanceof ApiError || cause instanceof Error ? cause.message : copy.deleteError);
     } finally {
       setBusy(false);
     }
@@ -386,7 +393,7 @@ export function NotificationChannelsPage() {
       </Card>
 
       {error ? <AlertBanner variant="error">{error}</AlertBanner> : null}
-      {submitError ? <AlertBanner variant="error">{submitError}</AlertBanner> : null}
+      {pageError ? <AlertBanner variant="error">{pageError}</AlertBanner> : null}
 
       <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
         <CardHeader>
@@ -401,7 +408,8 @@ export function NotificationChannelsPage() {
                   <div key={route.id} className="rounded-2xl border border-border/60 bg-background/70 px-4 py-4">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
-                        <div className="text-sm font-semibold text-foreground">{copy.sourceLabel(route.source)}</div>
+                        {/* review-2026-11-30 P3: display route.rule_id on mobile cards as well as desktop table */}
+                        <div className="text-sm font-semibold text-foreground">{copy.sourceLabel(route.source)}{route.rule_id ? ` · #${route.rule_id}` : ""}</div>
                         <div className="mt-1 text-xs text-muted-foreground">{route.providers.map((name, index) => `${index + 1}. ${name}`).join(" → ") || "—"}</div>
                         {route.escalation_providers.length > 0 ? (
                           <div className="mt-1 text-xs text-muted-foreground">
@@ -466,22 +474,31 @@ export function NotificationChannelsPage() {
         </CardContent>
       </Card>
 
-      <ResponsiveDialog open={dialogOpen} onClose={() => setDialogOpen(false)} className="sm:max-w-3xl">
+      <ResponsiveDialog open={dialogOpen} onClose={closeDialog} className="sm:max-w-3xl">
         <CardHeader className="flex flex-col gap-3 space-y-0 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <CardTitle className="text-xl">{editing ? copy.editDialogTitle : copy.createDialogTitle}</CardTitle>
             <CardDescription className="mt-2">{copy.dialogDesc}</CardDescription>
           </div>
-          <Button variant="ghost" size="sm" type="button" className="w-full sm:w-auto" onClick={() => setDialogOpen(false)}>{copy.close}</Button>
+          <Button variant="ghost" size="sm" type="button" className="w-full sm:w-auto" onClick={closeDialog}>{copy.close}</Button>
         </CardHeader>
         <CardContent className="grid max-h-[calc(92vh-7rem)] gap-6 overflow-y-auto">
+          {dialogError ? <AlertBanner variant="error">{dialogError}</AlertBanner> : null}
           <div className="grid gap-4 md:grid-cols-2">
             <Field label={copy.fieldSource} help={editing ? undefined : copy.fieldSourceDesc}>
               <select
                 className="h-11 rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 value={form.source}
                 disabled={editing !== null}
-                onChange={(event) => setForm((current) => ({ ...current, source: event.target.value as NotificationChannelSource | string }))}
+                onChange={(event) => {
+                  const nextSource = event.target.value as NotificationChannelSource | string;
+                  // review-2026-11-30 P3: clear ruleID when switching source outside ruleOverrideSources.
+                  setForm((current) => ({
+                    ...current,
+                    source: nextSource,
+                    ruleID: ruleOverrideSources.has(nextSource) ? current.ruleID : "",
+                  }));
+                }}
               >
                 <option value="">—</option>
                 {availableSources(inventory, editing).map((source) => (
@@ -563,7 +580,7 @@ export function NotificationChannelsPage() {
           </div>
 
           <div className="grid gap-2 sm:flex sm:justify-end">
-            <Button variant="outline" type="button" onClick={() => setDialogOpen(false)}>{copy.cancel}</Button>
+            <Button variant="outline" type="button" onClick={closeDialog}>{copy.cancel}</Button>
             <Button type="button" disabled={busy} onClick={() => void handleSubmit()}>{busy ? copy.saving : copy.save}</Button>
           </div>
         </CardContent>

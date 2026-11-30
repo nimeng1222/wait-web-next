@@ -19,17 +19,34 @@ import {
 import type { OidcFieldDefinition } from "../api";
 import type { SiteSettings } from "../types";
 
-function createApiKey() {
-  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-  const bytes = new Uint8Array(32);
-  crypto.getRandomValues(bytes);
-  let result = "wait-";
+// review-2026-11-30 P1-13: masked secret sentinel returned by backend for stored credentials.
+const MASKED_SECRET_VALUE = "__masked__";
 
-  for (let index = 0; index < 32; index += 1) {
-    result += chars.charAt(bytes[index] % chars.length);
+// review-2026-11-30 P1-13: use rejection sampling (matching GeneralSettingsPage) to avoid modulo bias.
+function createApiKey(length = 32) {
+  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  const cryptoApi = globalThis.crypto;
+  if (!cryptoApi?.getRandomValues) {
+    throw new Error("Secure random generator is unavailable");
+  }
+  const threshold = 256 - (256 % chars.length);
+  const buffer = new Uint8Array(length * 2);
+  let suffix = "";
+
+  while (suffix.length < length) {
+    cryptoApi.getRandomValues(buffer);
+    for (const value of buffer) {
+      if (value >= threshold) {
+        continue;
+      }
+      suffix += chars.charAt(value % chars.length);
+      if (suffix.length === length) {
+        break;
+      }
+    }
   }
 
-  return result;
+  return `wait-${suffix}`;
 }
 
 function parseOptions(input: string) {
@@ -39,12 +56,14 @@ function parseOptions(input: string) {
     .filter(Boolean);
 }
 
+// review-2026-11-30 P1-13: never render literal "__masked__" inside form inputs; leave empty so
+// placeholder communicates "already set" and save re-injects "__masked__" when unchanged.
 function buildInitialValues(fields: OidcFieldDefinition[], source: Record<string, unknown>) {
   const next: Record<string, string> = {};
 
   for (const field of fields) {
     const current = source[field.name];
-    next[field.name] = typeof current === "string" ? current : field.default || "";
+    next[field.name] = typeof current === "string" && current !== MASKED_SECRET_VALUE ? current : field.default || "";
   }
 
   return next;
@@ -107,6 +126,7 @@ export function SignOnSettingsPage() {
     saveProviderFailed: t("signOn.saveProviderFailed"),
     apiKeyMinLength: t("signOn.apiKeyMinLength"),
     pleaseFill: (name: string) => t("signOn.pleaseFill").replace("{name}", name),
+    secretUnchanged: t("signOn.secretUnchanged"),
   };
   const { settings, loading, error, saving, save } = useSiteSettings();
   const [apiKey, setApiKey] = useState("");
@@ -114,6 +134,8 @@ export function SignOnSettingsPage() {
   const [providerList, setProviderList] = useState<string[]>([]);
   const [currentProvider, setCurrentProvider] = useState("");
   const [providerValues, setProviderValues] = useState<Record<string, string>>({});
+  // review-2026-11-30 P1-13: track server-returned masked originals so empty secret inputs keep stored values.
+  const [providerOriginals, setProviderOriginals] = useState<Record<string, unknown>>({});
   const [providerLoading, setProviderLoading] = useState(false);
   const [providerSaving, setProviderSaving] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -187,6 +209,7 @@ export function SignOnSettingsPage() {
           parsed = {};
         }
         setProviderValues(buildInitialValues(fields, parsed));
+        setProviderOriginals(parsed);
       })
       .catch((cause) => {
         if (cancelled) {
@@ -196,6 +219,7 @@ export function SignOnSettingsPage() {
         const message = cause instanceof ApiError || cause instanceof Error ? cause.message : copy.loadProviderConfigFailed;
         if (/Provider not found/i.test(message)) {
           setProviderValues(buildInitialValues(fields, {}));
+          setProviderOriginals({});
           setSubmitError(null);
         } else {
           setSubmitError(message);
@@ -239,8 +263,12 @@ export function SignOnSettingsPage() {
     setSubmitError(null);
     setActionState(null);
 
+    // review-2026-11-30 P1-13: skip required validation when a secret field was already stored (__masked__) and left blank.
     for (const field of currentFields) {
       const value = providerValues[field.name] ?? "";
+      if (field.required && providerOriginals[field.name] === MASKED_SECRET_VALUE) {
+        continue;
+      }
       if (field.required && !String(value).trim()) {
         setSubmitError(copy.pleaseFill(field.name));
         return;
@@ -250,10 +278,38 @@ export function SignOnSettingsPage() {
     setProviderSaving(true);
 
     try {
+      const addition: Record<string, string> = {};
+      for (const field of currentFields) {
+        const value = providerValues[field.name] ?? "";
+        const original = providerOriginals[field.name];
+        if (value === "" && original === MASKED_SECRET_VALUE) {
+          addition[field.name] = MASKED_SECRET_VALUE;
+          continue;
+        }
+        addition[field.name] = value;
+      }
       await saveOidcProviderConfig({
         name: currentProvider,
-        addition: JSON.stringify(providerValues),
+        addition: JSON.stringify(addition),
       });
+      // review-2026-11-30 P1-13: clear saved plaintext secrets from DOM/React state and mark originals as masked.
+      const nextOriginals: Record<string, unknown> = { ...providerOriginals };
+      const nextValues: Record<string, string> = { ...providerValues };
+      for (const field of currentFields) {
+        const isSecret =
+          providerOriginals[field.name] === MASKED_SECRET_VALUE ||
+          /secret|token|key|password/i.test(field.name);
+        const savedValue = addition[field.name] ?? "";
+        if (isSecret && savedValue !== "") {
+          nextOriginals[field.name] = MASKED_SECRET_VALUE;
+          nextValues[field.name] = "";
+        } else {
+          nextOriginals[field.name] = savedValue;
+          nextValues[field.name] = savedValue;
+        }
+      }
+      setProviderOriginals(nextOriginals);
+      setProviderValues(nextValues);
       setActionState(copy.providerSaved(currentProvider));
     } catch (cause) {
       setSubmitError(cause instanceof ApiError || cause instanceof Error ? cause.message : copy.saveProviderFailed);
@@ -319,7 +375,20 @@ export function SignOnSettingsPage() {
               <input className="h-11 rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder={copy.apiKeyPlaceholder} />
             </Field>
             <div className="grid gap-2 sm:flex sm:flex-wrap sm:justify-end">
-              <Button variant="outline" type="button" onClick={() => setApiKey(createApiKey())}>{copy.generateApiKey}</Button>
+              <Button
+                variant="outline"
+                type="button"
+                onClick={() => {
+                  setSubmitError(null);
+                  try {
+                    setApiKey(createApiKey());
+                  } catch (cause) {
+                    setSubmitError(cause instanceof Error ? cause.message : copy.saveSignOnFailed);
+                  }
+                }}
+              >
+                {copy.generateApiKey}
+              </Button>
               <Button type="button" disabled={saving} onClick={() => void handleApiKeySave()}>{saving ? copy.saving : copy.saveApiKey}</Button>
             </div>
           </CardContent>
@@ -379,19 +448,21 @@ export function SignOnSettingsPage() {
                   );
                 }
 
+                const masked = providerOriginals[field.name] === MASKED_SECRET_VALUE;
+                const isSecret = masked || /secret|token|key|password/i.test(field.name);
+
                 if (field.type === "richtext") {
                   return (
                     <Field key={field.name} label={label} help={field.help}>
                       <textarea
                         className="min-h-36 rounded-xl border border-input bg-background px-3 py-3 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                         value={value}
+                        placeholder={masked ? copy.secretUnchanged : undefined}
                         onChange={(event) => setProviderValues((current) => ({ ...current, [field.name]: event.target.value }))}
                       />
                     </Field>
                   );
                 }
-
-                const isSecret = /secret|token|key|password/i.test(field.name);
 
                 return (
                   <Field key={field.name} label={label} help={field.help}>
@@ -399,6 +470,7 @@ export function SignOnSettingsPage() {
                       className="h-11 rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                       type={isSecret ? "password" : "text"}
                       value={value}
+                      placeholder={masked && isSecret ? copy.secretUnchanged : undefined}
                       onChange={(event) => setProviderValues((current) => ({ ...current, [field.name]: event.target.value }))}
                     />
                   </Field>

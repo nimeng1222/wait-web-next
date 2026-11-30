@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { KeyRound, Pencil, Play, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { createOpenAIRelay, deleteOpenAIRelay, fetchOpenAIRelays, runCheck, updateOpenAIRelay } from "../api";
 import type { OpenAIRelay, OpenAIRelayInput } from "../types";
@@ -26,23 +26,41 @@ export function OpenAIModelMonitoring({ onChanged }: { onChanged?: (relays: Open
   const [relays, setRelays] = useState<OpenAIRelay[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // review-2026-11-30 P2-22: render dialog-scoped errors inside ResponsiveDialog.
+  const [dialogError, setDialogError] = useState<string | null>(null);
   const [dialog, setDialog] = useState(false);
   const [editing, setEditing] = useState<OpenAIRelay | null>(null);
   const [form, setForm] = useState<OpenAIRelayInput>(emptyRelay);
   const [busy, setBusy] = useState<string | null>(null);
+  // review-2026-11-30 P3: guard overlapping reloads and post-unmount updates.
+  const reloadSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      reloadSeqRef.current += 1;
+    };
+  }, []);
 
   const reload = useCallback(async () => {
+    const seq = ++reloadSeqRef.current;
     setLoading(true);
     try {
       const next = await fetchOpenAIRelays();
+      if (!mountedRef.current || seq !== reloadSeqRef.current) return null;
       setRelays(next);
       setError(null);
       return next;
     } catch (cause) {
+      if (!mountedRef.current || seq !== reloadSeqRef.current) return null;
       setError(cause instanceof Error ? cause.message : t("monitoring.openai.loadError"));
       return null;
     } finally {
-      setLoading(false);
+      if (mountedRef.current && seq === reloadSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [t]);
 
@@ -60,12 +78,18 @@ export function OpenAIModelMonitoring({ onChanged }: { onChanged?: (relays: Open
       recovery_threshold: relay.recovery_threshold, cooldown_seconds: relay.cooldown_seconds,
       notification_enabled: relay.notification_enabled, recovery_notification_enabled: relay.recovery_notification_enabled, enabled: relay.enabled,
     } : emptyRelay());
+    setDialogError(null);
     setDialog(true);
+  }
+
+  function closeDialog() {
+    setDialog(false);
+    setDialogError(null);
   }
 
   async function saveRelay() {
     setBusy(editing ? `relay:${editing.id}` : "relay:new");
-    setError(null);
+    setDialogError(null);
     try {
       const payload = { ...form, models: form.models.map((model) => model.trim()).filter(Boolean) };
       if (editing) await updateOpenAIRelay(editing.id, payload); else await createOpenAIRelay(payload);
@@ -73,7 +97,7 @@ export function OpenAIModelMonitoring({ onChanged }: { onChanged?: (relays: Open
       const next = await reload();
       if (next) onChanged?.(next);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("monitoring.openai.saveError"));
+      setDialogError(cause instanceof Error ? cause.message : t("monitoring.openai.saveError"));
     } finally {
       setBusy(null);
     }
@@ -145,9 +169,10 @@ export function OpenAIModelMonitoring({ onChanged }: { onChanged?: (relays: Open
       ))}
       {!loading && relays.length === 0 ? <EmptyState>{t("monitoring.openai.emptyRelays")}</EmptyState> : null}
 
-      <ResponsiveDialog open={dialog} onClose={() => setDialog(false)} aria-labelledby="openai-relay-dialog-title" className="sm:max-w-4xl">
+      <ResponsiveDialog open={dialog} onClose={closeDialog} aria-labelledby="openai-relay-dialog-title" className="sm:max-w-4xl">
         <div className="max-h-[92vh] overflow-y-auto p-5 sm:p-6">
-          <div className="flex items-start justify-between gap-4"><h2 id="openai-relay-dialog-title" className="text-xl font-semibold">{editing ? t("monitoring.openai.editRelay") : t("monitoring.openai.newRelay")}</h2><Button type="button" size="icon" variant="ghost" aria-label={t("monitoring.close")} onClick={() => setDialog(false)}><X /></Button></div>
+          <div className="flex items-start justify-between gap-4"><h2 id="openai-relay-dialog-title" className="text-xl font-semibold">{editing ? t("monitoring.openai.editRelay") : t("monitoring.openai.newRelay")}</h2><Button type="button" size="icon" variant="ghost" aria-label={t("monitoring.close")} onClick={closeDialog}><X /></Button></div>
+          {dialogError ? <AlertBanner variant="error" className="mt-4">{dialogError}</AlertBanner> : null}
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
             <Field label={t("monitoring.openai.relayName")}><input className={fieldClass} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></Field>
             <Field label={t("monitoring.openai.baseUrl")}><input className={fieldClass} type="url" placeholder="https://relay.example.com/v1" value={form.base_url} onChange={(event) => setForm({ ...form, base_url: event.target.value })} /></Field>
@@ -171,7 +196,7 @@ export function OpenAIModelMonitoring({ onChanged }: { onChanged?: (relays: Open
             <NumberField label={t("monitoring.fieldRecoveryThreshold")} value={form.recovery_threshold} min={1} max={20} onChange={(value) => setForm({ ...form, recovery_threshold: value })} />
             <NumberField label={t("monitoring.fieldCooldown")} value={form.cooldown_seconds} min={0} max={604800} onChange={(value) => setForm({ ...form, cooldown_seconds: value })} />
           </div>
-          <div className="mt-6 flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setDialog(false)}>{t("monitoring.cancel")}</Button><Button type="button" disabled={!!busy || !canSave} onClick={() => void saveRelay()}>{t("monitoring.save")}</Button></div>
+          <div className="mt-6 flex justify-end gap-2"><Button type="button" variant="outline" onClick={closeDialog}>{t("monitoring.cancel")}</Button><Button type="button" disabled={!!busy || !canSave} onClick={() => void saveRelay()}>{t("monitoring.save")}</Button></div>
         </div>
       </ResponsiveDialog>
     </div>

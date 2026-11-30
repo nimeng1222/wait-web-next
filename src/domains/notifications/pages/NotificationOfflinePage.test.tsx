@@ -6,6 +6,7 @@ import { NotificationOfflinePage } from "./NotificationOfflinePage";
 const mocks = vi.hoisted(() => ({
   editOfflineNotifications: vi.fn(),
   fetchOfflineNotifications: vi.fn(),
+  nodes: [{ uuid: "node-1", name: "Node One", weight: 1 }],
 }));
 
 vi.mock("@/shared/i18n/LangProvider", () => ({
@@ -16,13 +17,16 @@ vi.mock("@/shared/i18n/LangProvider", () => ({
       "notificationOffline.disabled": "Disabled",
       "notificationOffline.gracePeriodLabel": "Grace Period",
       "notificationOffline.selectedCount": "{count} selected",
+      "notificationOffline.batchEnable": "Batch Enable",
+      "notificationOffline.batchDisable": "Batch Disable",
+      "notificationOffline.searchLabel": "Search",
     })[key] ?? key,
   }),
 }));
 
 vi.mock("@/domains/home/hooks/useHomeNodes", () => ({
   useNodeDirectory: () => ({
-    nodes: [{ uuid: "node-1", name: "Node One", weight: 1 }],
+    nodes: mocks.nodes,
     loading: false,
   }),
 }));
@@ -34,6 +38,7 @@ vi.mock("@/domains/settings/api", () => ({
 
 describe("NotificationOfflinePage grace period editing", () => {
   beforeEach(() => {
+    mocks.nodes = [{ uuid: "node-1", name: "Node One", weight: 1 }];
     mocks.editOfflineNotifications.mockReset().mockResolvedValue(undefined);
     mocks.fetchOfflineNotifications.mockReset().mockResolvedValue([
       {
@@ -70,5 +75,48 @@ describe("NotificationOfflinePage grace period editing", () => {
     expect(mocks.editOfflineNotifications).toHaveBeenCalledWith([
       { client: "node-1", enable: true, grace_period: 30 },
     ]);
+  });
+
+  // review-2026-11-30 P2-22: batch actions preserve per-node grace_period and scope to filteredNodes.
+  it("preserves per-node grace periods and scopes batch operations to filtered nodes", async () => {
+    mocks.nodes = [
+      { uuid: "node-1", name: "Alpha", weight: 1 },
+      { uuid: "node-2", name: "Beta", weight: 2 },
+    ];
+    mocks.fetchOfflineNotifications.mockReset().mockResolvedValue([
+      { client: "node-1", enable: false, grace_period: 120, last_notified: "" },
+      { client: "node-2", enable: false, grace_period: 360, last_notified: "" },
+    ]);
+
+    render(<NotificationOfflinePage />);
+    await screen.findAllByRole("spinbutton", { name: "Grace Period: Alpha" });
+
+    // Select all visible nodes in desktop table header checkbox
+    const checkboxes = screen.getAllByRole("checkbox");
+    // Mobile has 2 node checkboxes, desktop has 1 select-all + 2 node checkboxes (index 2 is select-all)
+    const selectAll = checkboxes[2];
+    fireEvent.click(selectAll);
+    expect(screen.getByText("2 selected")).toBeVisible();
+
+    // Batch enable preserves each node's own grace_period (120 vs 360)
+    fireEvent.click(screen.getByRole("button", { name: "Batch Enable" }));
+    await waitFor(() => {
+      expect(mocks.editOfflineNotifications).toHaveBeenCalledWith([
+        { client: "node-1", enable: true, grace_period: 120 },
+        { client: "node-2", enable: true, grace_period: 360 },
+      ]);
+    });
+
+    // Filtering down to "Beta" scopes count and batch disable to node-2 only
+    mocks.editOfflineNotifications.mockClear();
+    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "Beta" } });
+    expect(screen.getByText("1 selected")).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: "Batch Disable" }));
+    await waitFor(() => {
+      expect(mocks.editOfflineNotifications).toHaveBeenCalledWith([
+        { client: "node-2", enable: false, grace_period: 360 },
+      ]);
+    });
   });
 });

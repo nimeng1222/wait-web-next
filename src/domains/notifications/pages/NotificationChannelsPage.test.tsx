@@ -260,4 +260,40 @@ describe("NotificationChannelsPage", () => {
       });
     });
   });
+
+  // review-2026-11-30 P2-22 & P3: dialog-scoped error banner, ruleID clearing on source change, mobile rule_id badge.
+  it("renders validation errors inside the dialog, clears ruleID when switching to non-override source, and displays rule_id on mobile cards", async () => {
+    mocks.fetchNotificationChannels.mockResolvedValue(ruleOverrideInventory);
+    render(<NotificationChannelsPage />, { wrapper: MemoryRouter });
+    await waitFor(() => expect(mocks.fetchNotificationChannels).toHaveBeenCalled());
+
+    // Both mobile card and desktop table display rule_id (#7)
+    expect(screen.getAllByText(/#7/).length).toBeGreaterThanOrEqual(2);
+
+    fireEvent.click(screen.getByRole("button", { name: "notificationChannels.addRule" }));
+    const dialog = screen.getByRole("dialog");
+
+    // Enter a ruleID for load, then switch to traffic (non-override source) -> ruleID must be cleared on submit
+    fireEvent.change(within(dialog).getByLabelText(/notificationChannels\.fieldSource/), { target: { value: "load" } });
+    fireEvent.change(within(dialog).getByLabelText(/notificationChannels\.fieldRuleID/), { target: { value: "99" } });
+    fireEvent.change(within(dialog).getByLabelText(/notificationChannels\.fieldSource/), { target: { value: "traffic" } });
+
+    // Submit without providers -> error appears INSIDE dialog
+    fireEvent.click(within(dialog).getByRole("button", { name: "notificationChannels.save" }));
+    expect(await within(dialog).findByText("notificationChannels.selectProvidersError")).toBeVisible();
+
+    // Select telegram and submit -> rule_id must be "" (not "99")
+    fireEvent.click(findCheckbox(chainEditor(), "telegram"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "notificationChannels.save" }));
+    await waitFor(() => {
+      expect(mocks.saveNotificationChannel).toHaveBeenCalledWith("traffic", {
+        rule_id: "",
+        enabled: true,
+        providers: ["telegram"],
+        escalation_providers: [],
+        escalation_minutes: 0,
+        cooldown_seconds: 0,
+      });
+    });
+  });
 });

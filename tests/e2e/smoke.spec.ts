@@ -15,6 +15,7 @@ const basePublicInfo = {
   oauth_enable: false,
   oauth_provider: 'github',
   allow_cors: false,
+  allow_external_exchange_rates: false,
   description: 'desc',
   theme: 'default',
   ping_record_preserve_time: 24,
@@ -303,6 +304,30 @@ function openAICheck(id: number, model: string) {
 }
 
 test.describe('wait-web-next smoke', () => {
+  for (const allowExternal of [false, true]) {
+    test(`queries external exchange rates only with consent (${allowExternal})`, async ({ page }) => {
+      const requests: string[] = [];
+      await page.route(/^https:\/\/api\.frankfurter\.(dev|app)\//, async (route) => {
+        requests.push(route.request().url());
+        await route.fulfill({ contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"base":"EUR","rates":{"CNY":7.8,"USD":1.1}}' });
+      });
+      await mockPublicInfo(page, { allow_external_exchange_rates: allowExternal });
+      await mockSession(page, { logged_in: false, username: 'Guest' });
+      await mockRpc(page, {
+        'common:getNodes': { [adminClients[0].uuid]: adminClients[0] },
+        'common:getNodesLatestStatus': { [adminClients[0].uuid]: { client: adminClients[0].uuid, online: true, cpu: 12, time: new Date().toISOString() } },
+      });
+      await page.goto('/');
+      await expect(page.getByRole('link', { name: 'Alpha Node', exact: true })).toBeVisible();
+      if (allowExternal) {
+        await expect.poll(() => requests.length).toBeGreaterThan(0);
+      } else {
+        await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+        expect(requests).toEqual([]);
+      }
+    });
+  }
+
   test('opens service health details from the home page on mobile', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     await mockPublicInfo(page);

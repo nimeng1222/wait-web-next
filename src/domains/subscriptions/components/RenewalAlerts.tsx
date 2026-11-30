@@ -150,8 +150,8 @@ function RenewalList({ title, items, onClose }: { title: string; items: Subscrip
                       <RenewalTone status={status} t={t} />
                     </div>
                     <div className="mt-3 grid gap-2 text-xs text-muted-foreground">
-                      <span>{t("renewalAlerts.price")}: {`${item.currency || "$"}${item.price.toFixed(2)} / ${formatBillingCycle(item.billing_cycle)}`}</span>
-                      <span>{t("renewalAlerts.nextRenewal")}: {formatDate(item.next_renewal_at)}</span>
+                      <span>{t("renewalAlerts.price")}: {`${item.currency || "$"}${item.price.toFixed(2)} / ${formatBillingCycle(item.billing_cycle, t)}`}</span>
+                      <span>{t("renewalAlerts.nextRenewal")}: {formatDate(item.next_renewal_at, t)}</span>
                     </div>
                   </div>
                 );
@@ -177,8 +177,8 @@ function RenewalList({ title, items, onClose }: { title: string; items: Subscrip
                       <tr key={item.id} className="border-t border-border/40">
                         <td className="px-4 py-3 font-medium text-foreground">{item.subscription_name}</td>
                         <td className="px-4 py-3">{item.plan_name || "—"}</td>
-                        <td className="px-4 py-3">{`${item.currency || "$"}${item.price.toFixed(2)} / ${formatBillingCycle(item.billing_cycle)}`}</td>
-                        <td className="px-4 py-3">{formatDate(item.next_renewal_at)}</td>
+                        <td className="px-4 py-3">{`${item.currency || "$"}${item.price.toFixed(2)} / ${formatBillingCycle(item.billing_cycle, t)}`}</td>
+                        <td className="px-4 py-3">{formatDate(item.next_renewal_at, t)}</td>
                         <td className="px-4 py-3"><RenewalTone status={status} t={t} /></td>
                       </tr>
                     );
@@ -195,7 +195,8 @@ function RenewalList({ title, items, onClose }: { title: string; items: Subscrip
 
 export const RenewalAlerts = memo(function RenewalAlerts({ nodes }: RenewalAlertsProps) {
   const { t } = useLang();
-  const { session } = useAppState();
+  const { session, publicInfo } = useAppState();
+  const allowExternalRates = publicInfo?.allow_external_exchange_rates === true;
   const loggedIn = session.logged_in;
   const [stats, setStats] = useState<SubscriptionStats | null>(null);
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
@@ -237,8 +238,34 @@ export const RenewalAlerts = memo(function RenewalAlerts({ nodes }: RenewalAlert
       return deferEffectTask(() => {
         setStats(null);
         setSubscriptions([]);
-        void runSummaryRequest(() => getRatesWithCache()).then((result) => {
-          if (result.status === "success" && result.data?.rates) setRates(result.data.rates);
+        // review-2026-11-30 N25: reset rates back to CNY-only default when external rates turn off
+        // (matching HomeNodeGrid.tsx).
+        if (!allowExternalRates) {
+          setRates({ CNY: 1 });
+          return cancelSummaryRequest;
+        }
+        void runSummaryRequest(() => getRatesWithCache(allowExternalRates)).then((result) => {
+          if (result.status === "success") setRates(result.data?.rates ?? { CNY: 1 });
+        });
+        return cancelSummaryRequest;
+      });
+    }
+
+    if (!allowExternalRates) {
+      return deferEffectTask(() => {
+        setRates({ CNY: 1 });
+        void runSummaryRequest((signal) => Promise.allSettled([
+          fetchSubscriptionStats(signal),
+          fetchSubscriptions(signal),
+        ])).then((requestResult) => {
+          if (requestResult.status !== "success") return;
+          const [statsResult, listResult] = requestResult.data;
+          if (statsResult.status === "fulfilled") {
+            setStats(statsResult.value);
+          }
+          if (listResult.status === "fulfilled") {
+            setSubscriptions(listResult.value);
+          }
         });
         return cancelSummaryRequest;
       });
@@ -247,7 +274,7 @@ export const RenewalAlerts = memo(function RenewalAlerts({ nodes }: RenewalAlert
     void runSummaryRequest((signal) => Promise.allSettled([
       fetchSubscriptionStats(signal),
       fetchSubscriptions(signal),
-      getRatesWithCache(),
+      getRatesWithCache(allowExternalRates),
     ])).then((requestResult) => {
       if (requestResult.status !== "success") return;
       const results = requestResult.data;
@@ -264,13 +291,13 @@ export const RenewalAlerts = memo(function RenewalAlerts({ nodes }: RenewalAlert
         setSubscriptions(listResult.value);
       }
 
-      if (ratesResult.status === "fulfilled" && ratesResult.value?.rates) {
-        setRates(ratesResult.value.rates);
+      if (ratesResult.status === "fulfilled") {
+        setRates(ratesResult.value?.rates ?? { CNY: 1 });
       }
     });
 
     return cancelSummaryRequest;
-  }, [cancelSummaryRequest, loggedIn, runSummaryRequest]);
+  }, [allowExternalRates, cancelSummaryRequest, loggedIn, runSummaryRequest]);
 
   const expiredItems = Array.isArray(stats?.expired) ? stats.expired : [];
   const expiringSoonItems = Array.isArray(stats?.expiring_soon) ? stats.expiring_soon : [];
@@ -427,8 +454,8 @@ export const RenewalAlerts = memo(function RenewalAlerts({ nodes }: RenewalAlert
                       <div className="mt-3 grid gap-2 text-xs text-muted-foreground">
                         <span>{copy.originalPrice}: {`${item.currency}${item.price.toFixed(2)}`}</span>
                         <span>{copy.monthlyCNY}: ¥{formatCNY(toCNY(getMonthlyCost(item.price, item.billingCycle), item.currency, rates), 2)}</span>
-                        <span>{copy.cycle}: {formatBillingCycle(item.billingCycle)}</span>
-                        <span>{copy.nextRenewal}: {item.nextRenewalAt ? `${formatDate(item.nextRenewalAt)} (${getDaysUntil(item.nextRenewalAt)}${copy.days})` : "—"}</span>
+                        <span>{copy.cycle}: {formatBillingCycle(item.billingCycle, t)}</span>
+                        <span>{copy.nextRenewal}: {item.nextRenewalAt ? `${formatDate(item.nextRenewalAt, t)} (${getDaysUntil(item.nextRenewalAt)}${copy.days})` : "—"}</span>
                       </div>
                     </div>
                   ))}
@@ -456,8 +483,8 @@ export const RenewalAlerts = memo(function RenewalAlerts({ nodes }: RenewalAlert
                           <td className="px-4 py-3">{item.planName || "—"}</td>
                           <td className="px-4 py-3">{`${item.currency}${item.price.toFixed(2)}`}</td>
                           <td className="px-4 py-3">¥{formatCNY(toCNY(getMonthlyCost(item.price, item.billingCycle), item.currency, rates), 2)}</td>
-                          <td className="px-4 py-3">{formatBillingCycle(item.billingCycle)}</td>
-                          <td className="px-4 py-3">{item.nextRenewalAt ? `${formatDate(item.nextRenewalAt)} (${getDaysUntil(item.nextRenewalAt)}${copy.days})` : "—"}</td>
+                          <td className="px-4 py-3">{formatBillingCycle(item.billingCycle, t)}</td>
+                          <td className="px-4 py-3">{item.nextRenewalAt ? `${formatDate(item.nextRenewalAt, t)} (${getDaysUntil(item.nextRenewalAt)}${copy.days})` : "—"}</td>
                         </tr>
                       ))}
                     </tbody>

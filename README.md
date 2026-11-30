@@ -26,17 +26,16 @@ This is the web frontend of the **Wait Monitor** system, which consists of three
 
 - [React 19](https://react.dev/)
 - [TypeScript](https://www.typescriptlang.org/)
-- [Vite 6](https://vite.dev/)
+- [Vite 8](https://vite.dev/)
 - [Tailwind CSS 4](https://tailwindcss.com/)
 - [Radix UI](https://www.radix-ui.com/)
-- [React Router 7](https://reactrouter.com/)
-- [xterm.js](https://xtermjs.org/)
+- [React Router 8](https://reactrouter.com/)
 
 ## Getting Started
 
 ### Prerequisites
 
-- Node.js >= 20
+- Node.js >= 22.22
 - npm >= 10
 
 ### Development
@@ -112,4 +111,4 @@ See the [release script](https://github.com/nimeng1222/wait-release) for details
 
 ## License
 
-[See LICENSE](./LICENSE)
+MIT — see the `LICENSE` file in [wait-monitor](https://github.com/nimeng1222/wait-monitor) for details.

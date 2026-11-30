@@ -188,6 +188,8 @@ export function AccountPage() {
     );
     if (ok) {
       setTwoFactorCode("");
+      // review-2026-11-30 P3: clear sensitive TOTP QR blob URL after 2FA is enabled.
+      setTwoFactorQr(null);
     }
   }
 
@@ -248,7 +250,8 @@ export function AccountPage() {
           <CardHeader>
             <div className="flex items-center gap-2 text-sm font-medium text-primary">
               <UserRound className="h-4 w-4" />
-              Profile
+              {/* review-2026-11-30 P3: use localized section labels */}
+              {copy.profileSectionLabel}
             </div>
             <CardTitle className="text-xl">{copy.profileTitle}</CardTitle>
             <CardDescription>{copy.profileDesc}</CardDescription>
@@ -269,7 +272,7 @@ export function AccountPage() {
           <CardHeader>
             <div className="flex items-center gap-2 text-sm font-medium text-primary">
               <KeyRound className="h-4 w-4" />
-              Security
+              {copy.securitySectionLabel}
             </div>
             <CardTitle className="text-xl">{copy.passwordTitle}</CardTitle>
             <CardDescription>{copy.passwordDesc}</CardDescription>
@@ -296,7 +299,7 @@ export function AccountPage() {
           <CardHeader>
             <div className="flex items-center gap-2 text-sm font-medium text-primary">
               <ShieldCheck className="h-4 w-4" />
-              Two-Factor
+              {copy.twoFactorSectionLabel}
             </div>
             <CardTitle className="text-xl">{copy.twoFactorTitle}</CardTitle>
             <CardDescription>{copy.twoFactorDesc}</CardDescription>

@@ -28,7 +28,9 @@ export function mapLiveRecord(record: Record<string, unknown>): LiveDataRecord {
       cycleDown: Number(record.net_cycle_down ?? record.net_total_in ?? record.net_total_down ?? 0),
     },
     connections: {
-      tcp: Number(record.connections ?? 0),
+      // review-2026-10-23 R10: realtime RPC connections already includes UDP;
+      // the frontend model keeps TCP and UDP separate (history stores TCP).
+      tcp: Math.max(0, Number(record.connections ?? 0) - Number(record.connections_udp ?? 0)),
       udp: Number(record.connections_udp ?? 0),
     },
     gpu:

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Database, Globe2, KeyRound } from "lucide-react";
 
 import { useLang } from "@/shared/i18n/LangProvider";
+import { usePublicInfo } from "@/app/providers/AppStateProvider";
 import { ApiError } from "@/shared/utils/http";
 import { Badge } from "@/shared/ui/Badge";
 import { Button } from "@/shared/ui/Button";
@@ -96,10 +97,10 @@ function ToggleRow({ checked, label, onChange }: { checked: boolean; label: stri
 
 export function GeneralSettingsPage() {
   const { t } = useLang();
+  const { refresh: refreshPublicInfo } = usePublicInfo();
   const geoIpProviders: Array<{ value: GeoIpProvider; label: string }> = [
     { value: "empty", label: t("generalSettings.notUsed") },
     { value: "mmdb", label: "MaxMind" },
-    { value: "ip-api", label: "ip-api.com" },
     { value: "geojs", label: "geojs.io" },
     { value: "ipinfo", label: "ipinfo.io" },
   ];
@@ -125,6 +126,11 @@ export function GeneralSettingsPage() {
     geoIpSectionTitle: t("generalSettings.geoIpSectionTitle"),
     geoIpDesc: t("generalSettings.geoIpDesc"),
     enableGeoIp: t("generalSettings.enableGeoIp"),
+    allowExternalGeoIp: t("generalSettings.allowExternalGeoIp"),
+    externalGeoIpDesc: t("generalSettings.externalGeoIpDesc"),
+    allowExternalExchangeRates: t("generalSettings.allowExternalExchangeRates"),
+    externalExchangeRatesDesc: t("generalSettings.externalExchangeRatesDesc"),
+    legacyGeoIpDisabled: t("generalSettings.legacyGeoIpDisabled"),
     geoIpProviderLabel: t("generalSettings.geoIpProviderLabel"),
     saveGeoIp: t("generalSettings.saveGeoIp"),
     updateGeoIpDb: t("generalSettings.updateGeoIpDb"),
@@ -158,15 +164,28 @@ export function GeneralSettingsPage() {
   const [actionState, setActionState] = useState<string | null>(null);
   const [testingGeoIp, setTestingGeoIp] = useState(false);
   const [updatingGeoIp, setUpdatingGeoIp] = useState(false);
+  // review-2026-11-30 P2-22 / N25: preserve unsaved form edits across post-mutation reloads.
+  const dirtyFieldsRef = useRef<Partial<Record<"auto_discovery_key" | "geo_ip_provider" | "record_preserve_time" | "ping_record_preserve_time", boolean>>>({});
 
   useEffect(() => {
+    if (loading) {
+      return undefined;
+    }
     return deferEffectTask(() => {
-      setAutoDiscoveryKey(settings.auto_discovery_key || "");
-      setGeoIpProvider((settings.geo_ip_provider as GeoIpProvider) || "empty");
-      setRecordPreserveTime(String(settings.record_preserve_time || 720));
-      setPingRecordPreserveTime(String(settings.ping_record_preserve_time || 24));
+      if (!dirtyFieldsRef.current.auto_discovery_key) {
+        setAutoDiscoveryKey(settings.auto_discovery_key || "");
+      }
+      if (!dirtyFieldsRef.current.geo_ip_provider) {
+        setGeoIpProvider((settings.geo_ip_provider as GeoIpProvider) || "empty");
+      }
+      if (!dirtyFieldsRef.current.record_preserve_time) {
+        setRecordPreserveTime(String(settings.record_preserve_time ?? 720));
+      }
+      if (!dirtyFieldsRef.current.ping_record_preserve_time) {
+        setPingRecordPreserveTime(String(settings.ping_record_preserve_time ?? 24));
+      }
     });
-  }, [settings]);
+  }, [loading, settings]);
 
   const expectedUsage = useMemo(() => {
     const recordHours = Number.parseInt(recordPreserveTime, 10);
@@ -185,6 +204,14 @@ export function GeneralSettingsPage() {
 
     try {
       await save(input);
+      if ("auto_discovery_key" in input) {
+        dirtyFieldsRef.current.auto_discovery_key = false;
+        setAutoDiscoveryKey(input.auto_discovery_key ?? "");
+      }
+      if ("geo_ip_provider" in input) dirtyFieldsRef.current.geo_ip_provider = false;
+      if ("record_preserve_time" in input) dirtyFieldsRef.current.record_preserve_time = false;
+      if ("ping_record_preserve_time" in input) dirtyFieldsRef.current.ping_record_preserve_time = false;
+      if (input.allow_external_exchange_rates !== undefined) await refreshPublicInfo();
     } catch (cause) {
       setSubmitError(cause instanceof ApiError || cause instanceof Error ? cause.message : fallback);
     }
@@ -205,6 +232,7 @@ export function GeneralSettingsPage() {
     setSubmitError(null);
 
     try {
+      dirtyFieldsRef.current.auto_discovery_key = true;
       setAutoDiscoveryKey(createAutoDiscoveryKey());
     } catch (cause) {
       setSubmitError(cause instanceof Error ? cause.message : copy.generateKeyFailed);
@@ -295,7 +323,7 @@ export function GeneralSettingsPage() {
           </CardHeader>
           <CardContent className="flex flex-1 flex-col gap-4">
             <Field label={copy.autoDiscoveryKeyLabel}>
-              <input className="h-11 rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" value={autoDiscoveryKey} onChange={(event) => setAutoDiscoveryKey(event.target.value)} placeholder={copy.autoDiscoveryPlaceholder} />
+              <input className="h-11 rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" value={autoDiscoveryKey} onChange={(event) => { dirtyFieldsRef.current.auto_discovery_key = true; setAutoDiscoveryKey(event.target.value); }} placeholder={copy.autoDiscoveryPlaceholder} />
             </Field>
             <div className="mt-auto grid gap-2 sm:flex sm:flex-wrap sm:justify-end">
               <Button variant="outline" type="button" onClick={handleGenerateKey}>{copy.generateKey}</Button>
@@ -317,8 +345,13 @@ export function GeneralSettingsPage() {
           </CardHeader>
           <CardContent className="flex flex-1 flex-col gap-4">
             <ToggleRow checked={settings.geo_ip_enabled} label={copy.enableGeoIp} onChange={(checked) => void handleSave({ geo_ip_enabled: checked })} />
+            <ToggleRow checked={settings.geo_ip_allow_external ?? false} label={copy.allowExternalGeoIp} onChange={(checked) => void handleSave({ geo_ip_allow_external: checked })} />
+            <p className="text-sm text-muted-foreground">{copy.externalGeoIpDesc}</p>
+            <ToggleRow checked={settings.allow_external_exchange_rates ?? false} label={copy.allowExternalExchangeRates} onChange={(checked) => void handleSave({ allow_external_exchange_rates: checked })} />
+            <p className="text-sm text-muted-foreground">{copy.externalExchangeRatesDesc}</p>
             <Field label={copy.geoIpProviderLabel}>
-              <select className="h-11 rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" value={geoIpProvider} onChange={(event) => setGeoIpProvider(event.target.value as GeoIpProvider)}>
+              <select className="h-11 rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" value={geoIpProvider} onChange={(event) => { dirtyFieldsRef.current.geo_ip_provider = true; setGeoIpProvider(event.target.value as GeoIpProvider); }}>
+                {geoIpProvider === "ip-api" ? <option value="ip-api" disabled>{copy.legacyGeoIpDisabled}</option> : null}
                 {geoIpProviders.map((option) => (
                   <option key={option.value} value={option.value}>{option.label}</option>
                 ))}
@@ -353,10 +386,10 @@ export function GeneralSettingsPage() {
             <ToggleRow checked={settings.record_enabled} label={copy.enableRecord} onChange={(checked) => void handleSave({ record_enabled: checked })} />
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label={copy.recordPreserveLabel}>
-                <input className="h-11 rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" value={recordPreserveTime} onChange={(event) => setRecordPreserveTime(event.target.value)} />
+                <input className="h-11 rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" value={recordPreserveTime} onChange={(event) => { dirtyFieldsRef.current.record_preserve_time = true; setRecordPreserveTime(event.target.value); }} />
               </Field>
               <Field label={copy.pingPreserveLabel}>
-                <input className="h-11 rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" value={pingRecordPreserveTime} onChange={(event) => setPingRecordPreserveTime(event.target.value)} />
+                <input className="h-11 rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" value={pingRecordPreserveTime} onChange={(event) => { dirtyFieldsRef.current.ping_record_preserve_time = true; setPingRecordPreserveTime(event.target.value); }} />
               </Field>
             </div>
             <StatCard label={copy.estimatedUsage} valueClassName="text-lg">

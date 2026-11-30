@@ -1,6 +1,8 @@
 import { memo, Suspense, useEffect, useMemo, useState } from "react";
 import { Search, Activity } from "lucide-react";
 import { useRpc } from "@/app/providers/RpcProvider";
+import { RPC2ConnectionState } from "@/shared/utils/rpc2";
+import { usePublicInfo } from "@/app/providers/AppStateProvider";
 import { AlertBanner } from "@/shared/ui/AlertBanner";
 import { LoadingView } from "@/shared/ui/LoadingView";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
@@ -68,9 +70,10 @@ function HomePageSectionWrapper({ children }: { children: React.ReactNode }) {
 
 export function HomePage() {
   const { t } = useLang();
+  const { publicInfo } = usePublicInfo();
   const isMobile = useIsMobile();
   const { connectionState, connectionError } = useRpc();
-  const { nodes, liveData, loading, error, liveReady, stats } = useHomeNodes();
+  const { nodes, liveData, loading, error, liveReady, liveFresh, stats } = useHomeNodes();
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedGroup, setSelectedGroup] = useLocalStorageState<string>("home:selected-group", "all");
   const [viewMode, setViewMode] = useLocalStorageState<ViewMode>("home:view-mode", "grid");
@@ -173,6 +176,12 @@ export function HomePage() {
         <AlertBanner variant="error">{connectionError}</AlertBanner>
       ) : null}
 
+      {/* review-2026-11-30 P2-22: gate stale warning on online nodes or non-CONNECTED WS
+          so idle clusters with 0 online nodes do not show a false-positive stale banner. */}
+      {liveReady && !liveFresh && (stats.online > 0 || connectionState !== RPC2ConnectionState.CONNECTED) ? (
+        <AlertBanner variant="warning">{t("home.stale.desc")}</AlertBanner>
+      ) : null}
+
       <HomeStatusPanel
         online={stats.online}
         total={stats.total}
@@ -209,7 +218,7 @@ export function HomePage() {
       {filteredNodes.length === 0 ? (
         <EmptyNodesState t={t} />
       ) : effectiveViewMode === "grid" ? (
-        <HomeNodeGrid nodes={filteredNodes} liveData={liveData} />
+        <HomeNodeGrid nodes={filteredNodes} liveData={liveData} allowExternalRates={publicInfo?.allow_external_exchange_rates === true} />
       ) : (
         <Suspense fallback={<div className="h-64 animate-pulse rounded-xl border border-border/60 bg-card/50" aria-busy="true" />}>
           <HomeNodeTable nodes={filteredNodes} liveData={liveData} />
