@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RPC2ConnectionState } from "@/shared/utils/rpc2";
-import { emitRpcAlive } from "@/shared/utils/dashboardEvents";
+import { emitDashboardUpdate, emitRpcAlive } from "@/shared/utils/dashboardEvents";
 import { isLiveSnapshotFresh, LIVE_SNAPSHOT_STALE_AFTER_MS, useHomeNodes } from "./useHomeNodes";
 
 const mocks = vi.hoisted(() => ({
@@ -121,6 +121,74 @@ describe("useHomeNodes live snapshots", () => {
       });
       expect(result.current.liveFresh).toBe(true);
     } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // review-2026-12-10: verify no-op WS frames & heartbeat pings do not trigger full-page re-renders.
+  it("does not re-render on identical dashboard:update frames or emitRpcAlive pings while already fresh", async () => {
+    const initialSnap = snapshot("node-a", 42);
+    mocks.call.mockImplementation((method: string) => {
+      if (method === "common:getNodes") return Promise.resolve({});
+      if (method === "common:getNodesLatestStatus") return Promise.resolve(initialSnap);
+      throw new Error(`Unexpected method: ${method}`);
+    });
+
+    let renders = 0;
+    const { result } = renderHook(() => {
+      renders += 1;
+      return useHomeNodes({ pollLiveData: true, pollNodes: false });
+    });
+
+    await waitFor(() => expect(result.current.liveReady && !result.current.loading).toBe(true));
+    const settledRenders = renders;
+
+    act(() => {
+      emitDashboardUpdate(snapshot("node-a", 42));
+      emitDashboardUpdate(snapshot("node-a", 42));
+      emitRpcAlive();
+      emitRpcAlive();
+    });
+
+    expect(renders).toBe(settledRenders);
+  });
+
+  it("pauses node polling while tab is hidden and refreshes when tab becomes visible", async () => {
+    vi.useFakeTimers();
+    const originalHidden = Object.getOwnPropertyDescriptor(document, "hidden");
+    let hidden = true;
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      get: () => hidden,
+    });
+    try {
+      mocks.call.mockResolvedValue({});
+      renderHook(() => useHomeNodes({ includeLiveData: false, pollNodes: true, pollLiveData: false }));
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10);
+      });
+      const initialCalls = mocks.call.mock.calls.length;
+
+      // While hidden, 15s polling intervals do not fire
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(35_000);
+      });
+      expect(mocks.call.mock.calls.length).toBe(initialCalls);
+
+      // Returning to foreground triggers an immediate refresh
+      hidden = false;
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        await Promise.resolve();
+      });
+      expect(mocks.call.mock.calls.length).toBe(initialCalls + 1);
+    } finally {
+      if (originalHidden) {
+        Object.defineProperty(document, "hidden", originalHidden);
+      } else {
+        delete (document as { hidden?: boolean }).hidden;
+      }
       vi.useRealTimers();
     }
   });

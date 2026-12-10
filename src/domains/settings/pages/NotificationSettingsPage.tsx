@@ -280,10 +280,11 @@ export function NotificationSettingsPage() {
         }
 
         const message = cause instanceof ApiError || cause instanceof Error ? cause.message : copy.loadChannelConfigFailed;
+        // review-2026-12-10 W-M4: always clear prior provider fields if fetching the newly selected provider fails.
+        setMessageValues(buildInitialValues(fields, {}));
+        setMessageOriginals({});
+        setMaskedFields([]);
         if (/Provider not found/i.test(message)) {
-          setMessageValues(buildInitialValues(fields, {}));
-          setMessageOriginals({});
-          setMaskedFields([]);
           setSubmitError(null);
         } else {
           setSubmitError(message);
@@ -531,6 +532,7 @@ export function NotificationSettingsPage() {
                       <input
                         className="h-11 rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                         type={isSecret ? "password" : "text"}
+                        autoComplete={isSecret ? "new-password" : undefined}
                         value={value}
                         placeholder={masked && isSecret ? copy.secretUnchanged : undefined}
                         onChange={(event) => setMessageValues((current) => ({ ...current, [field.name]: event.target.value }))}

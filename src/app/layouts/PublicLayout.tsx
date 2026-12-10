@@ -8,7 +8,10 @@ import { BrandMark } from "@/shared/ui/BrandMark";
 import { LoginCard } from "@/shared/ui/LoginCard";
 import { RouteErrorBoundary } from "@/shared/ui/RouteErrorBoundary";
 import { LoadingView } from "@/shared/ui/LoadingView";
+import { AlertBanner } from "@/shared/ui/AlertBanner";
 import { Badge } from "@/shared/ui/Badge";
+import { Button } from "@/shared/ui/Button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
 import { ThemeSwitcher } from "@/shared/ui/ThemeSwitcher";
 import { cn } from "@/shared/utils/cn";
 import { useLang } from "@/shared/i18n/LangProvider";
@@ -20,7 +23,7 @@ const OpenAIModelStatusDialog = lazyPage(
 );
 
 export function PublicLayout() {
-  const { publicInfo, publicLoading, session, sessionLoading } = useAppState();
+  const { publicInfo, publicLoading, publicError, refreshPublicInfo, session, sessionLoading } = useAppState();
   const { connectionState } = useRpc();
   const { t, lang, setLang } = useLang();
   const location = useLocation();
@@ -31,8 +34,12 @@ export function PublicLayout() {
       ? publicInfo.sitename
       : "wait-monitor";
   const isPrivateSite = !!publicInfo?.private_site;
-  // review M7：私有站守卫加载窗口。仅在守卫决策真正"悬而未决"时 gate。
-  const guardUnsettled = publicLoading || (sessionLoading && publicInfo?.private_site === true);
+  // review M7 / review-2026-12-10 W-L1: fail closed while /api/public is loading or failed,
+  // and while private-site session status is still unresolved.
+  const guardUnsettled =
+    (publicLoading && !publicInfo) ||
+    (sessionLoading && (!publicInfo || publicInfo.private_site === true));
+  const publicUnavailable = !publicLoading && !publicInfo;
 
   const copy = {
     brandSubtitle: t("publicLayout.brandSubtitle"),
@@ -41,6 +48,9 @@ export function PublicLayout() {
     privateSite: t("publicLayout.privateSite"),
     privateTitle: t("publicLayout.privateTitle"),
     privateDesc: t("publicLayout.privateDesc"),
+    loadErrorTitle: t("publicLayout.loadErrorTitle"),
+    loadErrorDesc: t("publicLayout.loadErrorDesc"),
+    retry: t("errorBoundary.retry"),
     liveConnected: t("publicLayout.liveConnected"),
     liveReconnecting: t("publicLayout.liveReconnecting"),
     liveOffline: t("publicLayout.liveOffline"),
@@ -160,6 +170,23 @@ export function PublicLayout() {
         {guardUnsettled ? (
           <div className="mx-auto max-w-2xl py-8">
             <LoadingView />
+          </div>
+        ) : publicUnavailable ? (
+          <div className="mx-auto max-w-xl py-8">
+            <Card className="border-border/80 bg-card">
+              <CardHeader>
+                <CardTitle className="text-xl">{copy.loadErrorTitle}</CardTitle>
+                <CardDescription>{copy.loadErrorDesc}</CardDescription>
+              </CardHeader>
+              <CardContent className="grid gap-4">
+                {publicError ? <AlertBanner variant="error">{publicError}</AlertBanner> : null}
+                <div>
+                  <Button type="button" variant="outline" onClick={() => void refreshPublicInfo()}>
+                    {copy.retry}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
           </div>
         ) : isPrivateSite && !session.logged_in ? (
           <div className="mx-auto max-w-2xl py-8">

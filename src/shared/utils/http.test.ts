@@ -169,6 +169,30 @@ describe('requestRaw 401 fallback', () => {
     const init = vi.mocked(globalThis.fetch).mock.calls[0]?.[1]
     expect(new Headers(init?.headers).has('Content-Type')).toBe(false)
   })
+
+  it('does not throw when csrf_token cookie contains malformed percent-encoding', async () => {
+    mockFetch(200, { ok: true })
+    document.cookie = 'csrf_token=%E0%A4%A; path=/'
+    try {
+      await expect(requestRaw('/api/admin/action', { method: 'POST' })).resolves.toBeInstanceOf(Response)
+      const init = vi.mocked(globalThis.fetch).mock.calls[0]?.[1]
+      expect(new Headers(init?.headers).has('X-CSRF-Token')).toBe(false)
+    } finally {
+      document.cookie = 'csrf_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/'
+    }
+  })
+
+  it('attaches X-CSRF-Token header from csrf_token cookie on unsafe methods', async () => {
+    mockFetch(200, { ok: true })
+    document.cookie = 'csrf_token=valid-token-abc; path=/'
+    try {
+      await requestRaw('/api/admin/action', { method: 'POST' })
+      const init = vi.mocked(globalThis.fetch).mock.calls[0]?.[1]
+      expect(new Headers(init?.headers).get('X-CSRF-Token')).toBe('valid-token-abc')
+    } finally {
+      document.cookie = 'csrf_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/'
+    }
+  })
 })
 
 describe('requestJsonWithHeaders', () => {

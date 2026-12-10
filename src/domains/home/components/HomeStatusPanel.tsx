@@ -59,17 +59,43 @@ function StatusTile({
   );
 }
 
-// 时钟独立成小组件：每秒只重渲这一张卡片，不再带动整个面板。
+// 时钟独立成小组件：每秒只重渲这一张卡片，不再带动整个面板；后台标签页暂停 1s 定时器。
 function CurrentTimeCard({ label }: { label: string }) {
   const [currentTime, setCurrentTime] = useState(() => new Date().toLocaleTimeString());
 
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      setCurrentTime(new Date().toLocaleTimeString());
-    }, 1000);
+    let timer: number | undefined;
+
+    const start = () => {
+      if (timer !== undefined) return;
+      timer = window.setInterval(() => {
+        setCurrentTime(new Date().toLocaleTimeString());
+      }, 1000);
+    };
+
+    const stop = () => {
+      if (timer === undefined) return;
+      window.clearInterval(timer);
+      timer = undefined;
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        stop();
+      } else {
+        setCurrentTime(new Date().toLocaleTimeString());
+        start();
+      }
+    };
+
+    if (typeof document === "undefined" || !document.hidden) {
+      start();
+    }
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
-      window.clearInterval(timer);
+      stop();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, []);
 

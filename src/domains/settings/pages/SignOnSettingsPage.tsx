@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { KeyRound, ShieldCheck } from "lucide-react";
+import { Eye, EyeOff, KeyRound, ShieldCheck } from "lucide-react";
 
 import { ApiError } from "@/shared/utils/http";
 import { Badge } from "@/shared/ui/Badge";
@@ -114,6 +114,12 @@ export function SignOnSettingsPage() {
     generateApiKey: t("signOn.generateApiKey"),
     saving: t("signOn.saving"),
     saveApiKey: t("signOn.saveApiKey"),
+    clearApiKey: t("signOn.clearApiKey"),
+    apiKeySaved: t("signOn.apiKeySaved"),
+    apiKeyCleared: t("signOn.apiKeyCleared"),
+    configured: t("signOn.configured"),
+    showSecret: t("signOn.showSecret"),
+    hideSecret: t("signOn.hideSecret"),
     ssoProviderEn: t("signOn.ssoProviderEn"),
     ssoProviderDesc: t("signOn.ssoProviderDesc"),
     oauthCallback: t("signOn.oauthCallback"),
@@ -130,6 +136,7 @@ export function SignOnSettingsPage() {
   };
   const { settings, loading, error, saving, save } = useSiteSettings();
   const [apiKey, setApiKey] = useState("");
+  const [showApiKey, setShowApiKey] = useState(false);
   const [providerDefs, setProviderDefs] = useState<Record<string, OidcFieldDefinition[]>>({});
   const [providerList, setProviderList] = useState<string[]>([]);
   const [currentProvider, setCurrentProvider] = useState("");
@@ -140,10 +147,6 @@ export function SignOnSettingsPage() {
   const [providerSaving, setProviderSaving] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [actionState, setActionState] = useState<string | null>(null);
-
-  useEffect(() => {
-    return deferEffectTask(() => setApiKey(settings.api_key || ""));
-  }, [settings.api_key]);
 
   useEffect(() => {
     let cancelled = false;
@@ -217,9 +220,10 @@ export function SignOnSettingsPage() {
         }
 
         const message = cause instanceof ApiError || cause instanceof Error ? cause.message : copy.loadProviderConfigFailed;
+        // review-2026-12-10 W-M4: always clear prior provider fields if fetching the newly selected provider fails.
+        setProviderValues(buildInitialValues(fields, {}));
+        setProviderOriginals({});
         if (/Provider not found/i.test(message)) {
-          setProviderValues(buildInitialValues(fields, {}));
-          setProviderOriginals({});
           setSubmitError(null);
         } else {
           setSubmitError(message);
@@ -237,26 +241,47 @@ export function SignOnSettingsPage() {
 
   const currentFields = useMemo(() => providerDefs[currentProvider] || [], [currentProvider, providerDefs]);
 
-  async function handleSave(input: Partial<SiteSettings>, fallback = copy.saveSignOnFailed) {
+  async function handleSave(input: Partial<SiteSettings>, fallback = copy.saveSignOnFailed): Promise<boolean> {
     setSubmitError(null);
     setActionState(null);
 
     try {
       await save(input);
+      return true;
     } catch (cause) {
       setSubmitError(cause instanceof ApiError || cause instanceof Error ? cause.message : fallback);
+      return false;
     }
   }
 
   async function handleApiKeySave() {
     const nextValue = apiKey.trim();
+    if (!nextValue) {
+      return;
+    }
 
-    if (nextValue && nextValue.length < 12) {
+    // review-2026-12-10 W-M4: match backend 32-character minimum for API keys.
+    if (nextValue.length < 32) {
       setSubmitError(copy.apiKeyMinLength);
       return;
     }
 
-    await handleSave({ api_key: nextValue });
+    const ok = await handleSave({ api_key: nextValue });
+    if (ok) {
+      // Clear plaintext immediately after save so secrets never linger in the DOM.
+      setApiKey("");
+      setShowApiKey(false);
+      setActionState(copy.apiKeySaved);
+    }
+  }
+
+  async function handleClearApiKey() {
+    const ok = await handleSave({ api_key: "" });
+    if (ok) {
+      setApiKey("");
+      setShowApiKey(false);
+      setActionState(copy.apiKeyCleared);
+    }
   }
 
   async function handleProviderSettingsSave() {
@@ -363,17 +388,41 @@ export function SignOnSettingsPage() {
 
         <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
           <CardHeader>
-            <div className="flex items-center gap-2 text-sm font-medium text-primary">
-              <KeyRound className="h-4 w-4" />
-              {copy.apiKeyEn}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-medium text-primary">
+                <KeyRound className="h-4 w-4" />
+                {copy.apiKeyEn}
+              </div>
+              {settings.api_key_configured ? <Badge variant="outline">{copy.configured}</Badge> : null}
             </div>
             <CardTitle className="text-xl">{copy.apiKeyEn}</CardTitle>
             <CardDescription>{copy.apiKeyDesc}</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4">
-            <Field label={copy.apiKeyLabel}>
-              <input className="h-11 rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder={copy.apiKeyPlaceholder} />
-            </Field>
+            <div className="grid gap-2 text-sm">
+              <label htmlFor="signon-api-key" className="font-medium text-muted-foreground">{copy.apiKeyLabel}</label>
+              <div className="flex items-center gap-2">
+                <input
+                  id="signon-api-key"
+                  type={showApiKey ? "text" : "password"}
+                  autoComplete="new-password"
+                  className="h-11 min-w-0 flex-1 rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                  value={apiKey}
+                  onChange={(event) => setApiKey(event.target.value)}
+                  placeholder={settings.api_key_configured ? copy.secretUnchanged : copy.apiKeyPlaceholder}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="h-11 w-11 shrink-0 rounded-xl"
+                  aria-label={showApiKey ? copy.hideSecret : copy.showSecret}
+                  onClick={() => setShowApiKey((prev) => !prev)}
+                >
+                  {showApiKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </Button>
+              </div>
+            </div>
             <div className="grid gap-2 sm:flex sm:flex-wrap sm:justify-end">
               <Button
                 variant="outline"
@@ -381,7 +430,7 @@ export function SignOnSettingsPage() {
                 onClick={() => {
                   setSubmitError(null);
                   try {
-                    setApiKey(createApiKey());
+                    setApiKey(createApiKey(32));
                   } catch (cause) {
                     setSubmitError(cause instanceof Error ? cause.message : copy.saveSignOnFailed);
                   }
@@ -389,7 +438,17 @@ export function SignOnSettingsPage() {
               >
                 {copy.generateApiKey}
               </Button>
-              <Button type="button" disabled={saving} onClick={() => void handleApiKeySave()}>{saving ? copy.saving : copy.saveApiKey}</Button>
+              <Button
+                variant="outline"
+                type="button"
+                disabled={saving || !settings.api_key_configured}
+                onClick={() => void handleClearApiKey()}
+              >
+                {copy.clearApiKey}
+              </Button>
+              <Button type="button" disabled={saving || !apiKey.trim()} onClick={() => void handleApiKeySave()}>
+                {saving ? copy.saving : copy.saveApiKey}
+              </Button>
             </div>
           </CardContent>
         </Card>
@@ -469,6 +528,7 @@ export function SignOnSettingsPage() {
                     <input
                       className="h-11 rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                       type={isSecret ? "password" : "text"}
+                      autoComplete={isSecret ? "new-password" : undefined}
                       value={value}
                       placeholder={masked && isSecret ? copy.secretUnchanged : undefined}
                       onChange={(event) => setProviderValues((current) => ({ ...current, [field.name]: event.target.value }))}

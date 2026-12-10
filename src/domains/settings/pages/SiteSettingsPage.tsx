@@ -24,12 +24,13 @@ function formatExpiry(unixSeconds: number, t: (key: string) => string) {
   return new Date(unixSeconds * 1000).toLocaleString();
 }
 
-function buildShareLink(token: string) {
+// eslint-disable-next-line react-refresh/only-export-components
+export function buildShareLink(token: string) {
   if (!token) {
     return "";
   }
 
-  return `${window.location.origin}/?temp_key=${token}`;
+  return `${window.location.origin}/?temp_key=${encodeURIComponent(token)}`;
 }
 
 function Field({ label, inputId, children }: { label: string; inputId: string; children: React.ReactNode }) {

@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react";
 
-function getMatches(query: string) {
+function getMatches(query: string, defaultMatches: boolean) {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-    return false;
+    return defaultMatches;
   }
 
   return window.matchMedia(query).matches;
 }
 
-export function useMediaQuery(query: string) {
-  const [matches, setMatches] = useState(() => getMatches(query));
+export function useMediaQuery(query: string, defaultMatches = false) {
+  const [matches, setMatches] = useState(() => getMatches(query, defaultMatches));
 
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") {

@@ -17,9 +17,16 @@ import { StatCard } from "@/shared/ui/StatCard";
 import { useLang } from "@/shared/i18n/LangProvider";
 import { deferEffectTask } from "@/shared/utils/deferredEffect";
 import type { Lang } from "@/shared/i18n/LangProvider";
+import { fetchVersion } from "@/domains/about/api";
 import { AdminClientCreateDialog } from "./AdminClientCreateDialog";
 import { AdminClientDetailPanel } from "./AdminClientDetailPanel";
 import { useAdminClients } from "../hooks/useAdminClients";
+import {
+  buildInstallScript,
+  buildUninstallScript,
+  DEFAULT_RELEASE_VERSION,
+  normalizeReleaseVersion,
+} from "../utils/installScript";
 import type { AdminClient } from "../types";
 
 function formatDateParts(date: Date) {
@@ -224,21 +231,6 @@ function FormSection({
   );
 }
 
-function buildInstallScript(token: string) {
-  const endpoint = window.location.origin;
-  // 安全校验（review-2026-07-21 F3）：token 应为 alnum 格式，含特殊字符会破坏 shell 引用。
-  // 用单引号包裹防止 `"$/` 等字符被 shell 解释；endpoint 来自 window.location.origin 可信。
-  const safeToken = /^[A-Za-z0-9_-]+$/.test(token) ? token : "";
-  if (!safeToken) {
-    return "# Error: invalid token format. Please regenerate the agent token in admin panel.";
-  }
-  return `curl -fsSL https://raw.githubusercontent.com/nimeng1222/wait-release/v0.1.72/install-agent.sh -o install.sh && chmod +x install.sh && read -r -s WAIT_AGENT_TOKEN && printf '%s\\n' "$WAIT_AGENT_TOKEN" | sudo ./install.sh --endpoint '${endpoint}' --token-stdin; unset WAIT_AGENT_TOKEN`;
-}
-
-function buildUninstallScript() {
-  return "curl -fsSL https://raw.githubusercontent.com/nimeng1222/wait-release/v0.1.72/install-agent.sh -o install.sh && chmod +x install.sh && sudo ./install.sh --uninstall";
-}
-
 function formatClientVersion(version?: string) {
   return (version ?? "").replace(/^v/i, "") || "—";
 }
@@ -404,6 +396,24 @@ export function AdminClientsPage() {
   const [generatedInstall, setGeneratedInstall] = useState<{ script: string; token: string } | null>(null);
   const [installError, setInstallError] = useState<string | null>(null);
   const [installStatus, setInstallStatus] = useState<string | null>(null);
+  const [actionStatus, setActionStatus] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [removeTarget, setRemoveTarget] = useState<AdminClient | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const [releaseVersion, setReleaseVersion] = useState(DEFAULT_RELEASE_VERSION);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchVersion(controller.signal)
+      .then((payload) => {
+        setReleaseVersion(normalizeReleaseVersion(payload?.version));
+      })
+      .catch(() => {
+        // Fallback to DEFAULT_RELEASE_VERSION if /api/version is unreachable.
+      });
+    return () => controller.abort();
+  }, []);
 
   const billingOptions = [
     { label: t("home.card.billingCycle.onetime"), days: -1 },
@@ -455,6 +465,10 @@ export function AdminClientsPage() {
     uninstallScriptCopyFailed: t("adminClients.uninstallScriptCopyFailed"),
     removeFailed: t("adminClients.removeFailed"),
     removeConfirm: (name: string) => t("adminClients.removeConfirm").replace("{name}", name),
+    removeDialogTitle: t("adminClients.removeDialogTitle"),
+    removeConfirmSubmit: t("adminClients.removeConfirmSubmit"),
+    removing: t("adminClients.removing"),
+    removeSuccess: t("adminClients.removeSuccess"),
     loadingTitle: t("adminClients.loadingTitle"),
     loadingDesc: t("adminClients.loadingDesc"),
     pageTitle: t("adminClients.pageTitle"),
@@ -612,7 +626,7 @@ export function AdminClientsPage() {
     try {
       const token = await resetToken(installTarget.uuid);
       if (!token) throw new Error(copy.tokenMissing);
-      const generated = { script: buildInstallScript(token), token };
+      const generated = { script: buildInstallScript(token, releaseVersion), token };
       setGeneratedInstall(generated);
 
       try {
@@ -640,24 +654,45 @@ export function AdminClientsPage() {
   }
 
   async function handleCopyUninstallScript() {
+    setActionError(null);
+    setActionStatus(null);
     try {
-      await copyText(buildUninstallScript());
-      window.alert(copy.uninstallScriptCopied);
+      await copyText(buildUninstallScript(releaseVersion));
+      setActionStatus(copy.uninstallScriptCopied);
     } catch {
-      window.alert(copy.uninstallScriptCopyFailed);
+      setActionError(copy.uninstallScriptCopyFailed);
     }
   }
 
-  async function handleRemoveRecord(client: AdminClient) {
-    if (!window.confirm(copy.removeConfirm(client.name || client.uuid))) return;
+  function requestRemoveRecord(client: AdminClient) {
+    setRemoveError(null);
+    setRemoveTarget(client);
+  }
+
+  function closeRemoveDialog() {
+    if (removing) return;
+    setRemoveTarget(null);
+    setRemoveError(null);
+  }
+
+  async function handleConfirmRemove() {
+    if (!removeTarget) return;
+    setRemoving(true);
+    setRemoveError(null);
+    setActionError(null);
+    setActionStatus(null);
     try {
-      await remove(client.uuid);
-      if (selectedUuid === client.uuid) {
+      await remove(removeTarget.uuid);
+      if (selectedUuid === removeTarget.uuid) {
         setSelectedUuid(null);
         setSelectedFallback(null);
       }
-    } catch {
-      window.alert(copy.removeFailed);
+      setRemoveTarget(null);
+      setActionStatus(copy.removeSuccess);
+    } catch (cause) {
+      setRemoveError(cause instanceof ApiError || cause instanceof Error ? cause.message : copy.removeFailed);
+    } finally {
+      setRemoving(false);
     }
   }
 
@@ -790,6 +825,8 @@ export function AdminClientsPage() {
       </Card>
 
       {error ? <AlertBanner variant="error">{error}</AlertBanner> : null}
+      {actionError ? <AlertBanner variant="error">{actionError}</AlertBanner> : null}
+      {actionStatus ? <AlertBanner variant="success">{actionStatus}</AlertBanner> : null}
 
       <Card className="border-border/60 bg-card/70 shadow-sm backdrop-blur">
         <CardContent className="p-6">
@@ -885,7 +922,7 @@ export function AdminClientsPage() {
                               type="button"
                               onClick={(event) => {
                                 event.stopPropagation();
-                                void handleRemoveRecord(client);
+                                requestRemoveRecord(client);
                               }}
                             >
                               <Trash2 className="h-4 w-4" />
@@ -936,7 +973,7 @@ export function AdminClientsPage() {
                           onSelect={selectClient}
                           onCopyInstallScript={(item) => requestCopyInstallScript(item)}
                           onCopyUninstallScript={() => void handleCopyUninstallScript()}
-                          onRemoveRecord={(item) => void handleRemoveRecord(item)}
+                          onRemoveRecord={(item) => requestRemoveRecord(item)}
                           onEdit={(item) => void openEditDialog(item)}
                           t={t}
                           lang={lang}
@@ -1247,6 +1284,41 @@ export function AdminClientsPage() {
                 </Button>
               </div>
             )}
+          </CardContent>
+        </ResponsiveDialog>
+      ) : null}
+
+      {/* 删除节点确认弹窗：替代阻塞式 window.confirm */}
+      {removeTarget ? (
+        <ResponsiveDialog open onClose={closeRemoveDialog} className="sm:max-w-lg">
+          <CardHeader className="flex flex-col gap-3 space-y-0 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <CardTitle className="text-xl">{copy.removeDialogTitle}</CardTitle>
+              <CardDescription className="mt-2">
+                {copy.removeConfirm(removeTarget.name || removeTarget.uuid)}
+              </CardDescription>
+            </div>
+            <Button variant="ghost" size="sm" type="button" className="w-full sm:w-auto" onClick={closeRemoveDialog} disabled={removing}>
+              {copy.close}
+            </Button>
+          </CardHeader>
+          <CardContent className="grid gap-4">
+            <div className="rounded-2xl border border-destructive/20 bg-destructive/10 p-4">
+              <div className="text-[11px] uppercase tracking-[0.2em] text-destructive">UUID</div>
+              <div className="mt-2 break-all text-sm font-semibold text-foreground">{removeTarget.uuid}</div>
+              <div className="mt-1 text-xs text-muted-foreground">{removeTarget.name || removeTarget.uuid}</div>
+            </div>
+
+            {removeError ? <AlertBanner variant="error">{removeError}</AlertBanner> : null}
+
+            <div className="grid gap-2 sm:flex sm:justify-end">
+              <Button variant="outline" type="button" onClick={closeRemoveDialog} disabled={removing}>
+                {copy.cancel}
+              </Button>
+              <Button variant="destructive" type="button" onClick={() => void handleConfirmRemove()} disabled={removing}>
+                {removing ? copy.removing : copy.removeConfirmSubmit}
+              </Button>
+            </div>
           </CardContent>
         </ResponsiveDialog>
       ) : null}

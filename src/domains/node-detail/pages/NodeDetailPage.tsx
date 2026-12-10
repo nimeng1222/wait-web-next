@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { Activity, ArrowDown, ArrowLeft, ArrowUp, ChevronDown, Cpu, HardDrive, Network, Thermometer } from "lucide-react";
 
@@ -15,10 +15,47 @@ import { formatHostTemp, hasHostTempReading } from "@/domains/home/utils/liveDat
 import { trafficQuotaUsage } from "@/domains/home/utils/traffic";
 import { useLang } from "@/shared/i18n/LangProvider";
 import { deferEffectTask } from "@/shared/utils/deferredEffect";
-import { buildLinePathWithGaps, getNodeStatus, nearestPoint, pointTolerance, makeYScaler, HOST_TEMP_Y_MIN, HOST_TEMP_Y_MAX, HOST_TEMP_UNIT, type ChartPoint, type ChartSeries, type NodeStatus } from "../utils/chart";
+import { useMediaQuery } from "@/shared/utils/useMediaQuery";
+import { buildLinePathWithGaps, getNodeStatus, nearestPoint, pointTolerance, makeYScaler, HOST_TEMP_Y_MIN, HOST_TEMP_Y_MAX, HOST_TEMP_UNIT, type ChartSeries, type NodeStatus } from "../utils/chart";
 import { buildTemperatureSeries, formatTempPointValue } from "../utils/tempChart";
 
 type HistoryHours = 1 | 6 | 24;
+
+const CHART_PLOT = { width: 920, height: 300, left: 60, right: 20, top: 12, bottom: 28 } as const;
+const HISTORY_CACHE_TTL_MS = 30_000;
+const HISTORY_CACHE_MAX_ENTRIES = 60;
+
+type HistoryCacheEntry = {
+  fetchedAt: number;
+  records: HistoryRecord[];
+};
+
+const historyRecordsCache = new Map<string, HistoryCacheEntry>();
+
+function readCachedHistory(cacheKey: string): HistoryRecord[] | null {
+  const entry = historyRecordsCache.get(cacheKey);
+  if (!entry) return null;
+  if (Date.now() - entry.fetchedAt > HISTORY_CACHE_TTL_MS) {
+    historyRecordsCache.delete(cacheKey);
+    return null;
+  }
+  return entry.records;
+}
+
+function writeCachedHistory(cacheKey: string, records: HistoryRecord[]) {
+  if (historyRecordsCache.size >= HISTORY_CACHE_MAX_ENTRIES && !historyRecordsCache.has(cacheKey)) {
+    const oldestKey = historyRecordsCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      historyRecordsCache.delete(oldestKey);
+    }
+  }
+  historyRecordsCache.set(cacheKey, { fetchedAt: Date.now(), records });
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function clearHistoryRecordsCache() {
+  historyRecordsCache.clear();
+}
 
 type HistoryRecord = {
   client: string;
@@ -401,7 +438,7 @@ function DetailStat({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function ChartPanel({
+export const ChartPanel = memo(function ChartPanel({
   title,
   description,
   series,
@@ -439,6 +476,15 @@ export function ChartPanel({
   const visibleSeries = useMemo(() => series.filter((item) => item.points.length > 0).map((item) => ({ ...item, points: [...item.points].sort((a, b) => a.time - b.time) })), [series]);
   // review-2026-09-20 performance: prepare once per dataset, not per pointer event.
   const hoverTimeline = useMemo(() => visibleSeries.flatMap((item) => item.points).sort((a, b) => a.time - b.time), [visibleSeries]);
+  const timelineTimes = useMemo(() => {
+    const times: number[] = [];
+    for (const point of hoverTimeline) {
+      if (times.length === 0 || times[times.length - 1] !== point.time) {
+        times.push(point.time);
+      }
+    }
+    return times;
+  }, [hoverTimeline]);
   const hoverTolerance = useMemo(() => pointTolerance(hoverTimeline), [hoverTimeline]);
 
   const meta = useMemo(() => {
@@ -479,20 +525,38 @@ export function ChartPanel({
     });
   }, [locale, meta]);
 
-  const plot = { width: 920, height: 300, left: 60, right: 20, top: 12, bottom: 28 };
+  // review-2026-12-10: memoize SVG path strings per series so pointer/keyboard scrubbing
+  // does not recompute every polyline path on hover.
+  const seriesPaths = useMemo(() => {
+    if (!meta) return [] as Array<{ name: string; color: string; d: string }>;
+    const { width, height, left, right, top, bottom } = CHART_PLOT;
+    const plotWidth = width - left - right;
+    const plotHeight = height - top - bottom;
+    const scaleX = (value: number) => {
+      if (meta.maxTime === meta.minTime) return left + plotWidth / 2;
+      return left + ((value - meta.minTime) / (meta.maxTime - meta.minTime)) * plotWidth;
+    };
+    const scaleY = makeYScaler(meta.yMin, meta.maxValue, top, plotHeight);
+    return visibleSeries.map((item) => ({
+      name: item.name,
+      color: item.color,
+      d: buildLinePathWithGaps(item.points, scaleX, scaleY),
+    }));
+  }, [meta, visibleSeries]);
+
   const xForTime = (value: number) => {
-    if (!meta || meta.maxTime === meta.minTime) return plot.left + (plot.width - plot.left - plot.right) / 2;
-    return plot.left + ((value - meta.minTime) / (meta.maxTime - meta.minTime)) * (plot.width - plot.left - plot.right);
+    if (!meta || meta.maxTime === meta.minTime) return CHART_PLOT.left + (CHART_PLOT.width - CHART_PLOT.left - CHART_PLOT.right) / 2;
+    return CHART_PLOT.left + ((value - meta.minTime) / (meta.maxTime - meta.minTime)) * (CHART_PLOT.width - CHART_PLOT.left - CHART_PLOT.right);
   };
   const timeForX = (x: number) => {
     if (!meta) return null;
-    const plotWidth = plot.width - plot.left - plot.right;
+    const plotWidth = CHART_PLOT.width - CHART_PLOT.left - CHART_PLOT.right;
     if (meta.maxTime === meta.minTime) return meta.minTime;
-    return meta.minTime + ((Math.max(plot.left, Math.min(plot.left + plotWidth, x)) - plot.left) / plotWidth) * (meta.maxTime - meta.minTime);
+    return meta.minTime + ((Math.max(CHART_PLOT.left, Math.min(CHART_PLOT.left + plotWidth, x)) - CHART_PLOT.left) / plotWidth) * (meta.maxTime - meta.minTime);
   };
   const selectTimeFromClientX = (clientX: number, currentTarget: SVGSVGElement) => {
     const rect = currentTarget.getBoundingClientRect();
-    const viewBoxX = ((clientX - rect.left) / rect.width) * plot.width;
+    const viewBoxX = ((clientX - rect.left) / rect.width) * CHART_PLOT.width;
     const time = timeForX(viewBoxX);
     if (time === null) return null;
     return nearestPoint(hoverTimeline, time, hoverTolerance)?.time ?? null;
@@ -528,22 +592,39 @@ export function ChartPanel({
       second: "2-digit",
     });
 
-  function buildLinePath(points: ChartPoint[]) {
-    if (!meta || points.length === 0) return "";
-
-    const { width, height, left, right, top, bottom } = plot;
-    const plotWidth = width - left - right;
-    const plotHeight = height - top - bottom;
-
-    const xForTime = (value: number) => {
-      if (meta.maxTime === meta.minTime) return left + plotWidth / 2;
-      return left + ((value - meta.minTime) / (meta.maxTime - meta.minTime)) * plotWidth;
-    };
-
-    // Explicit domain (may include negatives for °C). Null values break the path.
-    const yForValue = makeYScaler(meta.yMin, meta.maxValue, top, plotHeight);
-    return buildLinePathWithGaps(points, xForTime, yForValue);
-  }
+  const handleChartKeyDown = (event: React.KeyboardEvent<SVGSVGElement>) => {
+    if (timelineTimes.length === 0) return;
+    if (event.key === "Escape") {
+      setLockedTime(null);
+      setHoverTime(null);
+      return;
+    }
+    if (event.key === "Home") {
+      event.preventDefault();
+      setLockedTime(timelineTimes[0]);
+      return;
+    }
+    if (event.key === "End") {
+      event.preventDefault();
+      setLockedTime(timelineTimes[timelineTimes.length - 1]);
+      return;
+    }
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") {
+      return;
+    }
+    event.preventDefault();
+    const active = lockedTime ?? hoverTime;
+    const currentIndex = active === null ? -1 : timelineTimes.indexOf(active);
+    let nextIndex: number;
+    if (currentIndex === -1) {
+      nextIndex = event.key === "ArrowLeft" ? timelineTimes.length - 1 : 0;
+    } else if (event.key === "ArrowLeft") {
+      nextIndex = Math.max(0, currentIndex - 1);
+    } else {
+      nextIndex = Math.min(timelineTimes.length - 1, currentIndex + 1);
+    }
+    setLockedTime(timelineTimes[nextIndex]);
+  };
 
   return (
     <Card className="border-border/85 bg-card">
@@ -594,7 +675,11 @@ export function ChartPanel({
               <div className="relative w-[920px] min-w-[720px]">
               <svg
                 viewBox="0 0 920 300"
-                className="w-full max-w-none text-muted-foreground"
+                role="img"
+                aria-label={title}
+                tabIndex={0}
+                className="w-full max-w-none rounded-lg text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onKeyDown={handleChartKeyDown}
                 onPointerMove={(event) => {
                   if (lockedTime !== null || event.pointerType !== "mouse") return;
                   setHoverTime(selectTimeFromClientX(event.clientX, event.currentTarget));
@@ -631,10 +716,10 @@ export function ChartPanel({
                     </text>
                   );
                 })}
-                {visibleSeries.map((item) => (
+                {seriesPaths.map((item) => (
                   <path
                     key={item.name}
-                    d={buildLinePath(item.points)}
+                    d={item.d}
                     fill="none"
                     stroke={item.color}
                     strokeWidth="2.25"
@@ -644,12 +729,12 @@ export function ChartPanel({
                 ))}
                 {tooltip?.points.map((item) => {
                   if (!item.point || typeof item.point.value !== "number") return null;
-                  const plotHeight = plot.height - plot.top - plot.bottom;
-                  const y = makeYScaler(meta.yMin, meta.maxValue, plot.top, plotHeight)(item.point.value);
+                  const plotHeight = CHART_PLOT.height - CHART_PLOT.top - CHART_PLOT.bottom;
+                  const y = makeYScaler(meta.yMin, meta.maxValue, CHART_PLOT.top, plotHeight)(item.point.value);
                   return <circle key={item.name} cx={xForTime(item.point.time)} cy={y} r="4.5" fill={item.color} stroke="var(--color-card)" strokeWidth="2" />;
                 })}
-                {tooltip ? <line x1={xForTime(tooltip.time)} x2={xForTime(tooltip.time)} y1={plot.top} y2={plot.height - plot.bottom} stroke="currentColor" strokeOpacity="0.45" strokeDasharray="4 4" /> : null}
-                <rect x={plot.left} y={plot.top} width={plot.width - plot.left - plot.right} height={plot.height - plot.top - plot.bottom} fill="transparent" />
+                {tooltip ? <line x1={xForTime(tooltip.time)} x2={xForTime(tooltip.time)} y1={CHART_PLOT.top} y2={CHART_PLOT.height - CHART_PLOT.bottom} stroke="currentColor" strokeOpacity="0.45" strokeDasharray="4 4" /> : null}
+                <rect x={CHART_PLOT.left} y={CHART_PLOT.top} width={CHART_PLOT.width - CHART_PLOT.left - CHART_PLOT.right} height={CHART_PLOT.height - CHART_PLOT.top - CHART_PLOT.bottom} fill="transparent" />
               </svg>
               {tooltip ? (
                 <div
@@ -683,7 +768,7 @@ export function ChartPanel({
       </CardContent>
     </Card>
   );
-}
+});
 
 export function NodeDetailPage() {
   const { t } = useLang();
@@ -693,6 +778,7 @@ export function NodeDetailPage() {
   // review-2026-08-12: 侧边服务器列表必须基于全量快照，不能用当前节点的单机快照
   // 推断其他节点离线。
   const { nodes, liveData, loading, error, liveReady, liveFresh } = useHomeNodes();
+  const isDesktopSidebar = useMediaQuery("(min-width: 1024px)", true);
   const [historyHours, setHistoryHours] = useState<HistoryHours>(1);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
@@ -780,10 +866,25 @@ export function NodeDetailPage() {
   const groupedNodes = useMemo(() => getGroupedNodes(nodes, liveData.online, t), [t, liveData.online, nodes]);
 
 
+  const chartLocale = t("common.locale") === "zh" ? "zh-CN" : "en-US";
+  const hoursLabels = useMemo(
+    () => ({ h1: copy.hoursH1, h6: copy.hoursH6, h24: copy.hoursH24 }),
+    [copy.hoursH1, copy.hoursH6, copy.hoursH24],
+  );
+
   useEffect(() => {
     return deferEffectTask(() => {
       if (!uuid) {
         setHistoryRecords([]);
+        return;
+      }
+
+      const cacheKey = `${uuid}:${historyHours}`;
+      const cached = readCachedHistory(cacheKey);
+      if (cached) {
+        setHistoryError(null);
+        setHistoryRecords(cached);
+        setHistoryLoading(false);
         return;
       }
 
@@ -804,7 +905,9 @@ export function NodeDetailPage() {
         .then((result) => {
           if (cancelled) return;
           const entries = result?.records?.[uuid] ?? Object.values(result?.records ?? {})[0] ?? [];
-          setHistoryRecords(Array.isArray(entries) ? entries : []);
+          const normalized = Array.isArray(entries) ? entries : [];
+          writeCachedHistory(cacheKey, normalized);
+          setHistoryRecords(normalized);
         })
         .catch((cause) => {
           if (cancelled) return;
@@ -912,22 +1015,61 @@ export function NodeDetailPage() {
 
   return (
     <div className="grid gap-5">
-      <Card className="lg:hidden">
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base">{copy.serverList}</CardTitle>
-          <CardDescription className="text-xs">{copy.clickSwitchNode}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <details className="group">
-            <summary className="wm-surface-subtle flex cursor-pointer list-none items-center justify-between rounded-xl border border-border px-3.5 py-2.5 text-sm font-medium text-foreground">
-              <span className="truncate">{currentNode.name || currentNode.uuid}</span>
-              <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" />
-            </summary>
-            <div className="mt-3 max-h-[50vh] overflow-y-auto">
-              <div className="grid gap-3">
+      {!isDesktopSidebar ? (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">{copy.serverList}</CardTitle>
+            <CardDescription className="text-xs">{copy.clickSwitchNode}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <details className="group">
+              <summary className="wm-surface-subtle flex cursor-pointer list-none items-center justify-between rounded-xl border border-border px-3.5 py-2.5 text-sm font-medium text-foreground">
+                <span className="truncate">{currentNode.name || currentNode.uuid}</span>
+                <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" />
+              </summary>
+              <div className="mt-3 max-h-[50vh] overflow-y-auto">
+                <div className="grid gap-3">
+                  {groupedNodes.map((group) => (
+                    <div key={group.group} className="grid gap-1.5">
+                      <div className="px-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">{group.group}</div>
+                      <div className="grid gap-0.5">
+                        {group.nodes.map((entry) => {
+                          const isCurrent = entry.uuid === uuid;
+                          const entryStatus = getNodeStatus(entry.uuid, statusReady, liveData);
+                          return (
+                            <button
+                              key={entry.uuid}
+                              className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors ${isCurrent ? "bg-primary/12 text-primary" : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"}`}
+                              type="button"
+                              onClick={() => navigate(`/instance/${entry.uuid}`)}
+                            >
+                              <span className={`h-2 w-2 shrink-0 rounded-full ${nodeStatusDotClass(entryStatus)}`} title={copy[entryStatus]} />
+                              <span className="truncate">{entry.name || entry.uuid}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </details>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      <div className={isDesktopSidebar ? "grid gap-5 lg:grid-cols-[248px_minmax(0,1fr)]" : "grid gap-5"}>
+        {isDesktopSidebar ? (
+          <Card className="sticky top-20 h-fit">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm font-semibold uppercase tracking-[0.14em] text-muted-foreground">{copy.serverList}</CardTitle>
+              <CardDescription className="text-xs">{copy.clickSwitchNode}</CardDescription>
+            </CardHeader>
+            <CardContent className="max-h-[72vh] overflow-y-auto px-3 pb-3">
+              <div className="grid gap-3.5">
                 {groupedNodes.map((group) => (
-                  <div key={group.group} className="grid gap-1.5">
-                    <div className="px-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">{group.group}</div>
+                  <div key={group.group} className="grid gap-1">
+                    <div className="px-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/80">{group.group}</div>
                     <div className="grid gap-0.5">
                       {group.nodes.map((entry) => {
                         const isCurrent = entry.uuid === uuid;
@@ -935,10 +1077,11 @@ export function NodeDetailPage() {
                         return (
                           <button
                             key={entry.uuid}
-                            className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors ${isCurrent ? "bg-primary/12 text-primary" : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"}`}
+                            className={`relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors ${isCurrent ? "bg-primary/12 text-primary" : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"}`}
                             type="button"
                             onClick={() => navigate(`/instance/${entry.uuid}`)}
                           >
+                            {isCurrent ? <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-primary" /> : null}
                             <span className={`h-2 w-2 shrink-0 rounded-full ${nodeStatusDotClass(entryStatus)}`} title={copy[entryStatus]} />
                             <span className="truncate">{entry.name || entry.uuid}</span>
                           </button>
@@ -948,45 +1091,9 @@ export function NodeDetailPage() {
                   </div>
                 ))}
               </div>
-            </div>
-          </details>
-        </CardContent>
-      </Card>
-
-      <div className="grid gap-5 lg:grid-cols-[248px_minmax(0,1fr)]">
-        <Card className="hidden lg:sticky lg:top-20 lg:block lg:h-fit">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-semibold uppercase tracking-[0.14em] text-muted-foreground">{copy.serverList}</CardTitle>
-            <CardDescription className="text-xs">{copy.clickSwitchNode}</CardDescription>
-          </CardHeader>
-          <CardContent className="max-h-[72vh] overflow-y-auto px-3 pb-3">
-            <div className="grid gap-3.5">
-              {groupedNodes.map((group) => (
-                <div key={group.group} className="grid gap-1">
-                  <div className="px-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/80">{group.group}</div>
-                  <div className="grid gap-0.5">
-                    {group.nodes.map((entry) => {
-                      const isCurrent = entry.uuid === uuid;
-                      const entryStatus = getNodeStatus(entry.uuid, statusReady, liveData);
-                      return (
-                        <button
-                          key={entry.uuid}
-                          className={`relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors ${isCurrent ? "bg-primary/12 text-primary" : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"}`}
-                          type="button"
-                          onClick={() => navigate(`/instance/${entry.uuid}`)}
-                        >
-                          {isCurrent ? <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-primary" /> : null}
-                          <span className={`h-2 w-2 shrink-0 rounded-full ${nodeStatusDotClass(entryStatus)}`} title={copy[entryStatus]} />
-                          <span className="truncate">{entry.name || entry.uuid}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        ) : null}
 
         <div className="grid gap-5">
           <Card className="overflow-hidden">
@@ -1084,8 +1191,8 @@ export function NodeDetailPage() {
           fixedMax={100}
           loading={historyLoading}
           emptyText={copy.noLoad}
-          hoursLabels={{ h1: copy.hoursH1, h6: copy.hoursH6, h24: copy.hoursH24 }}
-          locale={t("common.locale") === "zh" ? "zh-CN" : "en-US"}
+          hoursLabels={hoursLabels}
+          locale={chartLocale}
           loadingText={copy.loadingChart}
         />
 
@@ -1102,8 +1209,8 @@ export function NodeDetailPage() {
             fixedMax={HOST_TEMP_Y_MAX}
             loading={historyLoading}
             emptyText={copy.tempMissing}
-            hoursLabels={{ h1: copy.hoursH1, h6: copy.hoursH6, h24: copy.hoursH24 }}
-            locale={t("common.locale") === "zh" ? "zh-CN" : "en-US"}
+            hoursLabels={hoursLabels}
+            locale={chartLocale}
             loadingText={copy.loadingChart}
           />
         ) : null}
@@ -1118,8 +1225,8 @@ export function NodeDetailPage() {
           ySuffix="Mbps"
           loading={historyLoading}
           emptyText={copy.noBandwidth}
-          hoursLabels={{ h1: copy.hoursH1, h6: copy.hoursH6, h24: copy.hoursH24 }}
-          locale={t("common.locale") === "zh" ? "zh-CN" : "en-US"}
+          hoursLabels={hoursLabels}
+          locale={chartLocale}
           loadingText={copy.loadingChart}
         />
 

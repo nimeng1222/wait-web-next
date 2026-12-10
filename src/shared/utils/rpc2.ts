@@ -149,7 +149,9 @@ export function parseJSONRPCBatchResponse(value: unknown): JSONRPC2BatchResponse
 }
 
 export function shouldSuppressReconnectForCloseCode(code: number) {
-  if (code === 1000 || code === 1001 || code === 1008) {
+  // review-2026-12-10: RFC 6455 1001 Going Away is sent during graceful server restarts
+  // and reverse-proxy (Nginx/Caddy) reloads; allow reconnect instead of halting permanently.
+  if (code === 1000 || code === 1008) {
     return true;
   }
   if (code >= 4001 && code <= 4999) {
@@ -213,18 +215,22 @@ export class RPC2Client {
 
   constructor(baseUrl = "/api/rpc2", options: RPC2ConnectionOptions = {}) {
     this.baseUrl = baseUrl;
+    const { headers, ...restOptions } = options;
     this.options = {
       autoConnect: true,
       autoReconnect: true,
       reconnectInterval: 3000,
-      maxReconnectAttempts: 5,
+      // review-2026-12-10: default to unlimited retries with capped exponential backoff + jitter
+      // (while preserving configurable maxReconnectAttempts for callers and tests).
+      maxReconnectAttempts: Number.POSITIVE_INFINITY,
       requestTimeout: 30000,
       enableHeartbeat: true,
       heartbeatInterval: 15000,
+      ...restOptions,
       headers: {
         "Content-Type": "application/json",
+        ...headers,
       },
-      ...options,
     };
 
     if (this.options.autoConnect) {
@@ -344,6 +350,46 @@ export class RPC2Client {
 
     this.setConnectionState(RPC2ConnectionState.DISCONNECTED);
     this.clearPendingRequests(new Error("连接已断开"));
+  }
+
+  /**
+   * 立即触发重连（如浏览器恢复在线或标签页回到前台）。
+   * 仅在允许重连且当前未连接/未连接中时生效；已因策略拒绝（retrySuppressed）
+   * 或显式 disconnect() 关闭的连接不会被擅自重启。
+   */
+  reconnectNow() {
+    if (!this.options.autoReconnect || !this.shouldReconnect) {
+      return;
+    }
+    if (
+      this.connectionState === RPC2ConnectionState.CONNECTED ||
+      this.connectionState === RPC2ConnectionState.CONNECTING
+    ) {
+      return;
+    }
+    if (this.reconnectTimeout) {
+      clearTimeout(this.reconnectTimeout);
+      this.reconnectTimeout = undefined;
+    }
+    this.reconnectAttempts = 0;
+    this.setConnectionState(RPC2ConnectionState.DISCONNECTED);
+    this.connect().catch(() => {
+      this.scheduleReconnect();
+    });
+  }
+
+  scheduleReconnect() {
+    if (
+      !this.reconnectTimeout &&
+      this.connectionState !== RPC2ConnectionState.CONNECTED &&
+      this.connectionState !== RPC2ConnectionState.CONNECTING &&
+      this.connectionState !== RPC2ConnectionState.RECONNECTING &&
+      this.options.autoReconnect &&
+      this.shouldReconnect &&
+      this.reconnectAttempts < this.options.maxReconnectAttempts
+    ) {
+      this.attemptReconnect();
+    }
   }
 
   async callViaWebSocket<TParams = unknown, TResult = unknown>(
@@ -761,7 +807,8 @@ export class RPC2Client {
     this.heartbeatInterval = undefined;
   }
 
-  // review-2026-11-30 P1-12: capped exponential backoff + retry loop without duplicate onError.
+  // review-2026-11-30 P1-12 / review-2026-12-10: capped exponential backoff (3s -> 30s)
+  // with ±25% random jitter and safe exponent clamping for unlimited retries.
   private attemptReconnect() {
     if (this.reconnectTimeout) {
       clearTimeout(this.reconnectTimeout);
@@ -772,29 +819,26 @@ export class RPC2Client {
     this.setConnectionState(RPC2ConnectionState.RECONNECTING);
     this.eventListeners.onReconnecting?.(this.reconnectAttempts);
 
-    const delay = Math.min(
-      this.options.reconnectInterval * 2 ** (this.reconnectAttempts - 1),
+    const exponent = Math.min(this.reconnectAttempts - 1, 10);
+    const baseDelay = Math.min(
+      this.options.reconnectInterval * 2 ** exponent,
       RPC2Client.MAX_RECONNECT_DELAY_MS,
     );
+    const jitterFactor = 0.75 + Math.random() * 0.5;
+    const delay = Math.round(baseDelay * jitterFactor);
 
     this.reconnectTimeout = setTimeout(() => {
       this.reconnectTimeout = undefined;
       if (!this.options.autoReconnect || !this.shouldReconnect) {
         return;
       }
+      if (typeof document !== "undefined" && document.hidden) {
+        this.setConnectionState(RPC2ConnectionState.DISCONNECTED);
+        return;
+      }
       this.connect().catch(() => {
         // connect() already reports failures through onError once.
-        if (
-          !this.reconnectTimeout &&
-          this.connectionState !== RPC2ConnectionState.CONNECTED &&
-          this.connectionState !== RPC2ConnectionState.CONNECTING &&
-          this.connectionState !== RPC2ConnectionState.RECONNECTING &&
-          this.options.autoReconnect &&
-          this.shouldReconnect &&
-          this.reconnectAttempts < this.options.maxReconnectAttempts
-        ) {
-          this.attemptReconnect();
-        }
+        this.scheduleReconnect();
       });
     }, delay);
   }

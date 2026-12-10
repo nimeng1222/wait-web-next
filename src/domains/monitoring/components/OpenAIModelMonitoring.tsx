@@ -85,6 +85,8 @@ export function OpenAIModelMonitoring({ onChanged }: { onChanged?: (relays: Open
   function closeDialog() {
     setDialog(false);
     setDialogError(null);
+    // review-2026-12-10 W-M4: clear plaintext api_key from React state immediately on close.
+    setForm((prev) => ({ ...prev, api_key: "" }));
   }
 
   async function saveRelay() {
@@ -93,6 +95,8 @@ export function OpenAIModelMonitoring({ onChanged }: { onChanged?: (relays: Open
     try {
       const payload = { ...form, models: form.models.map((model) => model.trim()).filter(Boolean) };
       if (editing) await updateOpenAIRelay(editing.id, payload); else await createOpenAIRelay(payload);
+      // review-2026-12-10 W-M4: clear plaintext api_key immediately after save succeeds.
+      setForm((prev) => ({ ...prev, api_key: "" }));
       setDialog(false);
       const next = await reload();
       if (next) onChanged?.(next);

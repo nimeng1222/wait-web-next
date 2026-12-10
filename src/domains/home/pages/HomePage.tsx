@@ -2,7 +2,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import { useRpc } from "@/app/providers/RpcProvider";
 import { RPC2ConnectionState } from "@/shared/utils/rpc2";
-import { usePublicInfo } from "@/app/providers/AppStateProvider";
+import { useAppState } from "@/app/providers/AppStateProvider";
 import { AlertBanner } from "@/shared/ui/AlertBanner";
 import { LoadingView } from "@/shared/ui/LoadingView";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/Card";
@@ -41,7 +41,7 @@ function EmptyNodesState({ t }: { t: (key: string, params?: Record<string, strin
 
 export function HomePage() {
   const { t } = useLang();
-  const { publicInfo } = usePublicInfo();
+  const { publicInfo, session } = useAppState();
   const isMobile = useIsMobile();
   const { connectionState, connectionError } = useRpc();
   const { nodes, liveData, loading, error, liveReady, liveFresh, stats } = useHomeNodes();
@@ -50,28 +50,38 @@ export function HomePage() {
   const [viewMode, setViewMode] = useLocalStorageState<ViewMode>("home:view-mode", "grid");
   const [showRenewalAlerts, setShowRenewalAlerts] = useState(false);
   const effectiveViewMode: ViewMode = isMobile ? "grid" : viewMode;
+  const hasPricedNodes = useMemo(
+    () => nodes.some((node) => Number.isFinite(node.price) && node.price > 0),
+    [nodes],
+  );
+  const shouldLoadRenewalAlerts = session.logged_in || hasPricedNodes;
 
-  useEffect(() => deferEffectTask(() => {
-    let idleId: number | undefined;
-    let timer: number | undefined;
-    let active = true;
-    const show = () => {
-      void RenewalAlerts.preload().then(() => {
-        if (active) setShowRenewalAlerts(true);
-      }).catch(() => undefined);
-    };
-
-    if ("requestIdleCallback" in window) {
-      idleId = window.requestIdleCallback(show, { timeout: 1_500 });
-    } else {
-      timer = globalThis.setTimeout(show, 500);
+  useEffect(() => {
+    if (!shouldLoadRenewalAlerts) {
+      return undefined;
     }
-    return () => {
-      active = false;
-      if (idleId !== undefined) window.cancelIdleCallback(idleId);
-      if (timer !== undefined) globalThis.clearTimeout(timer);
-    };
-  }), []);
+    return deferEffectTask(() => {
+      let idleId: number | undefined;
+      let timer: number | undefined;
+      let active = true;
+      const show = () => {
+        void RenewalAlerts.preload().then(() => {
+          if (active) setShowRenewalAlerts(true);
+        }).catch(() => undefined);
+      };
+
+      if ("requestIdleCallback" in window) {
+        idleId = window.requestIdleCallback(show, { timeout: 1_500 });
+      } else {
+        timer = globalThis.setTimeout(show, 500);
+      }
+      return () => {
+        active = false;
+        if (idleId !== undefined) window.cancelIdleCallback(idleId);
+        if (timer !== undefined) globalThis.clearTimeout(timer);
+      };
+    });
+  }, [shouldLoadRenewalAlerts]);
 
   const groups = useMemo(() => {
     const set = new Set(nodes.map((node) => node.group).filter((group) => group.trim()));
@@ -161,11 +171,11 @@ export function HomePage() {
         speedDown={stats.speedDown}
       />
 
-      {showRenewalAlerts ? (
-        <Suspense fallback={<RenewalAlertsPlaceholder />}>
+      {shouldLoadRenewalAlerts && showRenewalAlerts ? (
+        <Suspense fallback={null}>
           <RenewalAlerts nodes={nodes} />
         </Suspense>
-      ) : <RenewalAlertsPlaceholder />}
+      ) : null}
 
       <HomeControls
         searchTerm={searchTerm}
@@ -199,8 +209,4 @@ export function HomePage() {
       )}
     </div>
   );
-}
-
-function RenewalAlertsPlaceholder() {
-  return <div className="h-12 animate-pulse rounded-xl border border-border/60 bg-card/50" aria-hidden="true" />;
 }

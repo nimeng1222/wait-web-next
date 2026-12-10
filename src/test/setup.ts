@@ -1,4 +1,11 @@
 import '@testing-library/jest-dom/vitest'
+import { primeLangMessages } from '@/shared/i18n/LangProvider'
+import zhMessages from '@/shared/i18n/messages.zh'
+
+// Prime default zh dictionary in Vitest so unit tests rendering components without
+// awaiting async dynamic locale imports keep synchronous default translations,
+// while production builds split both messages.zh and messages.en into async chunks.
+primeLangMessages('zh', zhMessages)
 
 // review-2026-11-30: Node 25+ exposes a non-functional global localStorage/sessionStorage stub
 // when --localstorage-file is not configured, shadowing jsdom's Storage in Vitest.

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Database, Globe2, KeyRound } from "lucide-react";
+import { Database, Eye, EyeOff, Globe2, KeyRound } from "lucide-react";
 
 import { useLang } from "@/shared/i18n/LangProvider";
 import { usePublicInfo } from "@/app/providers/AppStateProvider";
@@ -122,6 +122,13 @@ export function GeneralSettingsPage() {
     generateKey: t("generalSettings.generateKey"),
     generateKeyFailed: t("generalSettings.generateKeyFailed"),
     saveAutoDiscovery: t("generalSettings.saveAutoDiscovery"),
+    clearAutoDiscovery: t("generalSettings.clearAutoDiscovery"),
+    autoDiscoverySaved: t("generalSettings.autoDiscoverySaved"),
+    autoDiscoveryCleared: t("generalSettings.autoDiscoveryCleared"),
+    configured: t("generalSettings.configured"),
+    secretUnchanged: t("generalSettings.secretUnchanged"),
+    showSecret: t("generalSettings.showSecret"),
+    hideSecret: t("generalSettings.hideSecret"),
     keyMinLength: t("generalSettings.keyMinLength"),
     geoIpSectionTitle: t("generalSettings.geoIpSectionTitle"),
     geoIpDesc: t("generalSettings.geoIpDesc"),
@@ -155,6 +162,7 @@ export function GeneralSettingsPage() {
   };
   const { settings, loading, error, saving, save } = useSiteSettings();
   const [autoDiscoveryKey, setAutoDiscoveryKey] = useState("");
+  const [showAutoDiscoveryKey, setShowAutoDiscoveryKey] = useState(false);
   const [geoIpProvider, setGeoIpProvider] = useState<GeoIpProvider>("empty");
   const [recordPreserveTime, setRecordPreserveTime] = useState("720");
   const [pingRecordPreserveTime, setPingRecordPreserveTime] = useState("24");
@@ -165,16 +173,13 @@ export function GeneralSettingsPage() {
   const [testingGeoIp, setTestingGeoIp] = useState(false);
   const [updatingGeoIp, setUpdatingGeoIp] = useState(false);
   // review-2026-11-30 P2-22 / N25: preserve unsaved form edits across post-mutation reloads.
-  const dirtyFieldsRef = useRef<Partial<Record<"auto_discovery_key" | "geo_ip_provider" | "record_preserve_time" | "ping_record_preserve_time", boolean>>>({});
+  const dirtyFieldsRef = useRef<Partial<Record<"geo_ip_provider" | "record_preserve_time" | "ping_record_preserve_time", boolean>>>({});
 
   useEffect(() => {
     if (loading) {
       return undefined;
     }
     return deferEffectTask(() => {
-      if (!dirtyFieldsRef.current.auto_discovery_key) {
-        setAutoDiscoveryKey(settings.auto_discovery_key || "");
-      }
       if (!dirtyFieldsRef.current.geo_ip_provider) {
         setGeoIpProvider((settings.geo_ip_provider as GeoIpProvider) || "empty");
       }
@@ -198,42 +203,58 @@ export function GeneralSettingsPage() {
     return calculateExpectedUsage(pingHours, recordHours);
   }, [pingRecordPreserveTime, recordPreserveTime]);
 
-  async function handleSave(input: Partial<SiteSettings>, fallback = copy.saveFallback) {
+  async function handleSave(input: Partial<SiteSettings>, fallback = copy.saveFallback): Promise<boolean> {
     setSubmitError(null);
     setActionState(null);
 
     try {
       await save(input);
-      if ("auto_discovery_key" in input) {
-        dirtyFieldsRef.current.auto_discovery_key = false;
-        setAutoDiscoveryKey(input.auto_discovery_key ?? "");
-      }
       if ("geo_ip_provider" in input) dirtyFieldsRef.current.geo_ip_provider = false;
       if ("record_preserve_time" in input) dirtyFieldsRef.current.record_preserve_time = false;
       if ("ping_record_preserve_time" in input) dirtyFieldsRef.current.ping_record_preserve_time = false;
       if (input.allow_external_exchange_rates !== undefined) await refreshPublicInfo();
+      return true;
     } catch (cause) {
       setSubmitError(cause instanceof ApiError || cause instanceof Error ? cause.message : fallback);
+      return false;
     }
   }
 
   async function handleAutoDiscoverySave() {
     const nextValue = autoDiscoveryKey.trim();
+    if (!nextValue) {
+      return;
+    }
 
-    if (nextValue && nextValue.length < 12) {
+    // review-2026-12-10 W-M4: match backend 16-character minimum for auto_discovery_key.
+    if (nextValue.length < 16) {
       setSubmitError(copy.keyMinLength);
       return;
     }
 
-    await handleSave({ auto_discovery_key: nextValue });
+    const ok = await handleSave({ auto_discovery_key: nextValue });
+    if (ok) {
+      // Clear plaintext immediately after save so secrets never linger in the DOM.
+      setAutoDiscoveryKey("");
+      setShowAutoDiscoveryKey(false);
+      setActionState(copy.autoDiscoverySaved);
+    }
+  }
+
+  async function handleClearAutoDiscoveryKey() {
+    const ok = await handleSave({ auto_discovery_key: "" });
+    if (ok) {
+      setAutoDiscoveryKey("");
+      setShowAutoDiscoveryKey(false);
+      setActionState(copy.autoDiscoveryCleared);
+    }
   }
 
   function handleGenerateKey() {
     setSubmitError(null);
 
     try {
-      dirtyFieldsRef.current.auto_discovery_key = true;
-      setAutoDiscoveryKey(createAutoDiscoveryKey());
+      setAutoDiscoveryKey(createAutoDiscoveryKey(24));
     } catch (cause) {
       setSubmitError(cause instanceof Error ? cause.message : copy.generateKeyFailed);
     }
@@ -314,20 +335,52 @@ export function GeneralSettingsPage() {
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="h-full border-border/60 bg-card/70 shadow-sm backdrop-blur flex flex-col">
           <CardHeader>
-            <div className="flex items-center gap-2 text-sm font-medium text-primary">
-              <KeyRound className="h-4 w-4" />
-              {copy.autoDiscoverySection}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-medium text-primary">
+                <KeyRound className="h-4 w-4" />
+                {copy.autoDiscoverySection}
+              </div>
+              {settings.auto_discovery_key_configured ? <Badge variant="outline">{copy.configured}</Badge> : null}
             </div>
             <CardTitle className="text-xl">{copy.autoDiscoverySection}</CardTitle>
             <CardDescription>{copy.autoDiscoveryDesc}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-1 flex-col gap-4">
-            <Field label={copy.autoDiscoveryKeyLabel}>
-              <input className="h-11 rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" value={autoDiscoveryKey} onChange={(event) => { dirtyFieldsRef.current.auto_discovery_key = true; setAutoDiscoveryKey(event.target.value); }} placeholder={copy.autoDiscoveryPlaceholder} />
-            </Field>
+            <div className="grid gap-2 text-sm">
+              <label htmlFor="general-auto-discovery-key" className="font-medium text-muted-foreground">{copy.autoDiscoveryKeyLabel}</label>
+              <div className="flex items-center gap-2">
+                <input
+                  id="general-auto-discovery-key"
+                  type={showAutoDiscoveryKey ? "text" : "password"}
+                  autoComplete="new-password"
+                  className="h-11 min-w-0 flex-1 rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                  value={autoDiscoveryKey}
+                  onChange={(event) => setAutoDiscoveryKey(event.target.value)}
+                  placeholder={settings.auto_discovery_key_configured ? copy.secretUnchanged : copy.autoDiscoveryPlaceholder}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="h-11 w-11 shrink-0 rounded-xl"
+                  aria-label={showAutoDiscoveryKey ? copy.hideSecret : copy.showSecret}
+                  onClick={() => setShowAutoDiscoveryKey((prev) => !prev)}
+                >
+                  {showAutoDiscoveryKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </Button>
+              </div>
+            </div>
             <div className="mt-auto grid gap-2 sm:flex sm:flex-wrap sm:justify-end">
               <Button variant="outline" type="button" onClick={handleGenerateKey}>{copy.generateKey}</Button>
-              <Button type="button" disabled={saving} onClick={() => void handleAutoDiscoverySave()}>
+              <Button
+                variant="outline"
+                type="button"
+                disabled={saving || !settings.auto_discovery_key_configured}
+                onClick={() => void handleClearAutoDiscoveryKey()}
+              >
+                {copy.clearAutoDiscovery}
+              </Button>
+              <Button type="button" disabled={saving || !autoDiscoveryKey.trim()} onClick={() => void handleAutoDiscoverySave()}>
                 {saving ? copy.saving : copy.saveAutoDiscovery}
               </Button>
             </div>

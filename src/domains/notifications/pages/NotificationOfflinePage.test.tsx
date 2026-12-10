@@ -55,16 +55,15 @@ describe("NotificationOfflinePage grace period editing", () => {
 
     const inputs = await screen.findAllByRole("spinbutton", { name: "Grace Period: Node One" });
     const saveButtons = screen.getAllByRole("button", { name: "Save" });
-    expect(inputs).toHaveLength(2);
+    // review-2026-12-10: ResponsiveDataView mounts only the active viewport tree (desktop by default in jsdom).
+    expect(inputs).toHaveLength(1);
 
     fireEvent.change(inputs[0], { target: { value: "3" } });
     expect(inputs[0]).toHaveValue(3);
-    expect(inputs[1]).toHaveValue(3);
     expect(mocks.editOfflineNotifications).not.toHaveBeenCalled();
 
     fireEvent.change(inputs[0], { target: { value: "30" } });
     expect(inputs[0]).toHaveValue(30);
-    expect(inputs[1]).toHaveValue(30);
     expect(mocks.editOfflineNotifications).not.toHaveBeenCalled();
 
     fireEvent.click(saveButtons[0]);
@@ -91,10 +90,10 @@ describe("NotificationOfflinePage grace period editing", () => {
     render(<NotificationOfflinePage />);
     await screen.findAllByRole("spinbutton", { name: "Grace Period: Alpha" });
 
-    // Select all visible nodes in desktop table header checkbox
+    // Single-tree desktop table mounts 1 select-all checkbox + 2 node checkboxes (index 0 is select-all)
     const checkboxes = screen.getAllByRole("checkbox");
-    // Mobile has 2 node checkboxes, desktop has 1 select-all + 2 node checkboxes (index 2 is select-all)
-    const selectAll = checkboxes[2];
+    expect(checkboxes).toHaveLength(3);
+    const selectAll = checkboxes[0];
     fireEvent.click(selectAll);
     expect(screen.getByText("2 selected")).toBeVisible();
 

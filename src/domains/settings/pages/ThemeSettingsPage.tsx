@@ -85,12 +85,47 @@ function hasManagedConfig(theme: ThemeInfo | null) {
   return Array.isArray(data) && data.length > 0;
 }
 
-function themePreviewUrl(theme: ThemeInfo) {
-  if (!theme.preview) {
+const SAFE_THEME_SHORT_RE = /^[A-Za-z0-9_-]+$/;
+const SAFE_PREVIEW_IMAGE_EXT_RE = /\.(?:png|jpe?g|webp|svg|gif)$/i;
+
+function hasControlChars(value: string) {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// review-2026-12-10 W-M2: strictly validate theme short identifier and relative image preview path.
+// eslint-disable-next-line react-refresh/only-export-components
+export function themePreviewUrl(theme: Pick<ThemeInfo, "short" | "preview">) {
+  const short = typeof theme.short === "string" ? theme.short.trim() : "";
+  const preview = typeof theme.preview === "string" ? theme.preview.trim() : "";
+  if (!short || !preview || !SAFE_THEME_SHORT_RE.test(short)) {
+    return "";
+  }
+  if (
+    preview.startsWith("/") ||
+    preview.includes("..") ||
+    preview.includes("\\") ||
+    preview.includes("://") ||
+    preview.includes("?") ||
+    preview.includes("#") ||
+    hasControlChars(preview) ||
+    !SAFE_PREVIEW_IMAGE_EXT_RE.test(preview)
+  ) {
     return "";
   }
 
-  return `/themes/${theme.short}/${theme.preview}`;
+  const segments = preview.split("/");
+  if (segments.some((segment) => !segment || segment === "." || segment === "..")) {
+    return "";
+  }
+
+  const encodedPreview = segments.map((segment) => encodeURIComponent(segment)).join("/");
+  return `/themes/${encodeURIComponent(short)}/${encodedPreview}`;
 }
 
 export function ThemeSettingsPage() {

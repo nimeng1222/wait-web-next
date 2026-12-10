@@ -17,6 +17,7 @@ const emptyLiveData: LiveData = { online: [], data: {} };
  */
 const FALLBACK_AFTER_MS = 5000;
 const FALLBACK_POLL_INTERVAL_MS = 5000;
+const LIVE_FRESHNESS_CHECK_INTERVAL_MS = 5000;
 
 // Three fallback-poll periods tolerate one transient failed poll without
 // presenting an indefinitely stale online/offline state.
@@ -62,7 +63,9 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
   const [error, setError] = useState<string | null>(null);
   const [liveReady, setLiveReady] = useState(false);
   const [liveFresh, setLiveFresh] = useState(false);
-  const [liveSnapshotReceivedAt, setLiveSnapshotReceivedAt] = useState<number | null>(null);
+  // review-2026-12-10: store last received timestamp in a ref instead of React state so
+  // 4-8x/sec no-op WS frames never trigger full-page re-renders or recreate timers.
+  const liveSnapshotReceivedAtRef = useRef<number | null>(null);
   // 新请求、节点切换或推送快照都会推进序号；旧 RPC 响应不得覆盖更新的数据。
   // review-2026-08-07 P2
   const liveSnapshotSeqRef = useRef(0);
@@ -70,6 +73,13 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
   // 上一份 liveData，用于 structural sharing 比较（mergeLiveData 返回同一引用则跳过 setState）。
   const liveDataRef = useRef<LiveData>(emptyLiveData);
   const liveReadyRef = useRef(false);
+  const liveFreshRef = useRef(false);
+  const hasErrorRef = useRef(false);
+
+  const updateError = useCallback((nextError: string | null) => {
+    hasErrorRef.current = nextError !== null;
+    setError(nextError);
+  }, []);
 
   const refreshNodes = useCallback(async () => {
     const seq = ++nodeListSeqRef.current;
@@ -83,8 +93,10 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
     // 引用复用：字段未变的节点复用旧对象，列表完全不变则跳过 setState。
     setNodes((prev) => mergeNodeList(prev, result ?? {}));
     // 成功后清除错误横幅：瞬时失败（如链路代理 503、服务端重启窗口）不应永久残留。
-    setError(null);
-  }, [call]);
+    if (hasErrorRef.current) {
+      updateError(null);
+    }
+  }, [call, updateError]);
 
   /**
    * 应用一份全量状态快照（推送 payload 或 RPC 响应，形状一致）。
@@ -98,15 +110,21 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
         liveDataRef.current = next;
         setLiveData(next);
       }
-      const receivedAt = Date.now();
-      liveReadyRef.current = true;
-      setLiveSnapshotReceivedAt(receivedAt);
-      setLiveReady(true);
-      setLiveFresh(true);
+      liveSnapshotReceivedAtRef.current = Date.now();
+      if (!liveReadyRef.current) {
+        liveReadyRef.current = true;
+        setLiveReady(true);
+      }
+      if (!liveFreshRef.current) {
+        liveFreshRef.current = true;
+        setLiveFresh(true);
+      }
       // 实时数据成功到达（推送或 RPC）即清除错误横幅，避免瞬时故障的报错永久挂屏。
-      setError(null);
+      if (hasErrorRef.current) {
+        updateError(null);
+      }
     },
-    [liveDataUuid],
+    [liveDataUuid, updateError],
   );
 
   const refreshLiveData = useCallback(async () => {
@@ -124,28 +142,37 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
   }, [call, liveDataUuid, applyLiveSnapshot]);
 
   useEffect(() => {
-    if (!liveReady || liveSnapshotReceivedAt === null) {
+    if (!liveReady) {
       return undefined;
     }
-    const remaining = Math.max(0, LIVE_SNAPSHOT_STALE_AFTER_MS - (Date.now() - liveSnapshotReceivedAt));
-    const timer = window.setTimeout(() => {
-      setLiveFresh(false);
-    }, remaining + 1);
-    return () => window.clearTimeout(timer);
-  }, [liveReady, liveSnapshotReceivedAt]);
+    const checkFreshness = () => {
+      if (typeof document !== "undefined" && document.hidden) {
+        return;
+      }
+      const receivedAt = liveSnapshotReceivedAtRef.current;
+      const fresh = receivedAt !== null && Date.now() - receivedAt < LIVE_SNAPSHOT_STALE_AFTER_MS;
+      if (fresh !== liveFreshRef.current) {
+        liveFreshRef.current = fresh;
+        setLiveFresh(fresh);
+      }
+    };
+    const timer = window.setInterval(checkFreshness, LIVE_FRESHNESS_CHECK_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [liveReady]);
 
   useEffect(() => {
     return deferEffectTask(() => {
       let cancelled = false;
       setLoading(true);
-      setError(null);
+      updateError(null);
       if (!includeLiveData) {
         liveDataRef.current = emptyLiveData;
         liveReadyRef.current = false;
+        liveFreshRef.current = false;
+        liveSnapshotReceivedAtRef.current = null;
         setLiveData(emptyLiveData);
         setLiveReady(false);
         setLiveFresh(false);
-        setLiveSnapshotReceivedAt(null);
       }
 
       const initialRequests = includeLiveData
@@ -156,7 +183,7 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
         .then((results) => {
           const failure = results.find((result) => result.status === "rejected");
           if (!cancelled && failure?.status === "rejected") {
-            setError(failure.reason instanceof Error ? failure.reason.message : "Failed to load homepage nodes");
+            updateError(failure.reason instanceof Error ? failure.reason.message : "Failed to load homepage nodes");
           }
         })
         .finally(() => {
@@ -169,7 +196,7 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
         liveSnapshotSeqRef.current += 1;
       };
     });
-  }, [includeLiveData, refreshLiveData, refreshNodes]);
+  }, [includeLiveData, refreshLiveData, refreshNodes, updateError]);
 
   // 实时数据：服务端推送为主路径，降级轮询为兜底。
   //
@@ -200,20 +227,22 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
       // payload 缺失兜底：全量 refetch。refreshLiveData 内部幂等。
       void refreshLiveData().catch((cause) => {
         if (!cancelled) {
-          setError(cause instanceof Error ? cause.message : "Failed to refresh live data");
+          updateError(cause instanceof Error ? cause.message : "Failed to refresh live data");
         }
       });
     };
 
     const unsubscribe = subscribeDashboardUpdate(handleDashboardUpdate);
-    // review-2026-11-30 P2-22: refresh live freshness when WS heartbeat/messages prove link health
-    // (especially when 0 nodes are online and no dashboard:update pushes occur).
+    // review-2026-11-30 P2-22 / review-2026-12-10: refresh live freshness via ref without re-rendering when already fresh.
     const unsubscribeAlive = subscribeRpcAlive(() => {
       if (cancelled || !liveReadyRef.current) {
         return;
       }
-      setLiveSnapshotReceivedAt(Date.now());
-      setLiveFresh(true);
+      liveSnapshotReceivedAtRef.current = Date.now();
+      if (!liveFreshRef.current) {
+        liveFreshRef.current = true;
+        setLiveFresh(true);
+      }
     });
 
     // 降级轮询：仅在断开时启动一个延后的定时器；effect 重跑（含连接恢复）时自动清理。
@@ -223,24 +252,53 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
         if (cancelled) {
           return;
         }
-        void refreshLiveData().catch(() => {
-          // 降级路径出错不打扰用户（推送路径仍会重试）。
-        });
+        if (typeof document === "undefined" || !document.hidden) {
+          void refreshLiveData().catch(() => {
+            // 降级路径出错不打扰用户（推送路径仍会重试）。
+          });
+        }
         fallbackTimer = window.setTimeout(tick, FALLBACK_POLL_INTERVAL_MS);
       };
       // 首次延迟 FALLBACK_AFTER_MS 启动，避免短暂重连也触发兜底。
       fallbackTimer = window.setTimeout(tick, FALLBACK_AFTER_MS);
     }
 
+    const handleResume = () => {
+      if (cancelled || (typeof document !== "undefined" && document.hidden)) {
+        return;
+      }
+      const receivedAt = liveSnapshotReceivedAtRef.current;
+      if (liveReadyRef.current) {
+        const fresh = receivedAt !== null && Date.now() - receivedAt < LIVE_SNAPSHOT_STALE_AFTER_MS;
+        if (fresh !== liveFreshRef.current) {
+          liveFreshRef.current = fresh;
+          setLiveFresh(fresh);
+        }
+      }
+      void refreshLiveData().catch(() => {
+        // 恢复刷新失败不打扰用户，后续推送/兜底会继续重试。
+      });
+    };
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        handleResume();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("online", handleResume);
+
     return () => {
       cancelled = true;
       unsubscribe();
       unsubscribeAlive();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("online", handleResume);
       if (fallbackTimer) {
         window.clearTimeout(fallbackTimer);
       }
     };
-  }, [includeLiveData, pollLiveData, refreshLiveData, applyLiveSnapshot, connectionState]);
+  }, [includeLiveData, pollLiveData, refreshLiveData, applyLiveSnapshot, connectionState, updateError]);
 
   useEffect(() => {
     if (!pollNodes) {
@@ -248,23 +306,40 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
     }
 
     let cancelled = false;
-    const timer = window.setInterval(() => {
+    const pollOnce = () => {
+      if (typeof document !== "undefined" && document.hidden) {
+        return;
+      }
       // review-2026-11-30 N17: guard polling catch with request sequence so a slow stale failure
       // cannot overwrite a newer successful refresh.
       const request = refreshNodes();
       const seq = nodeListSeqRef.current;
       void request.catch((cause) => {
         if (!cancelled && seq === nodeListSeqRef.current) {
-          setError(cause instanceof Error ? cause.message : "Failed to refresh nodes");
+          updateError(cause instanceof Error ? cause.message : "Failed to refresh nodes");
         }
       });
-    }, NODE_LIST_REFRESH_INTERVAL_MS);
+    };
+
+    const timer = window.setInterval(pollOnce, NODE_LIST_REFRESH_INTERVAL_MS);
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        pollOnce();
+      }
+    };
+    const handleOnline = () => {
+      pollOnce();
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("online", handleOnline);
 
     return () => {
       cancelled = true;
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("online", handleOnline);
     };
-  }, [pollNodes, refreshNodes]);
+  }, [pollNodes, refreshNodes, updateError]);
 
   const stats = useMemo(() => {
     const onlineSet = new Set(liveData.online);
@@ -292,7 +367,6 @@ export function useHomeNodes(options: UseHomeNodesOptions = {}) {
     error,
     liveReady,
     liveFresh,
-    liveSnapshotReceivedAt,
     stats,
     refreshNodes,
     refreshLiveData,

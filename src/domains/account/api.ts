@@ -16,9 +16,8 @@ export async function updateAccount(input: { uuid: string; username?: string; pa
 }
 
 export async function generateTwoFactorQr() {
-  // review M3：原实现用裸 fetch 绕过统一 401 兜底。GET 二维码 blob，
-  // 改用 requestRaw（返回 Response 并带 401 自动登录兜底）。
-  const response = await requestRaw("/api/admin/2fa/generate");
+  // review-2026-12-10 W-M2: 2FA secret generation mutates server state; use POST so http.ts injects X-CSRF-Token.
+  const response = await requestRaw("/api/admin/2fa/generate", { method: "POST" });
   const blob = await response.blob();
   return URL.createObjectURL(blob);
 }

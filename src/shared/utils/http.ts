@@ -43,9 +43,20 @@ async function readBody(response: Response): Promise<unknown> {
 }
 
 function getCookieValue(name: string) {
+  if (typeof document === "undefined") {
+    return "";
+  }
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const match = document.cookie.match(new RegExp(`(?:^|; )${escaped}=([^;]*)`));
-  return match ? decodeURIComponent(match[1]) : "";
+  if (!match) {
+    return "";
+  }
+  // review-2026-12-10 W-L1: guard malformed percent-encoding so a corrupted cookie cannot throw URIError.
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return "";
+  }
 }
 
 function isUnsafeMethod(method: string | undefined) {

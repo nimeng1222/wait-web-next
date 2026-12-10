@@ -358,6 +358,11 @@ export const RenewalAlerts = memo(function RenewalAlerts({ nodes }: RenewalAlert
   const hasAnyContent = expiredCount > 0 || expiringCount > 0 || hasCostSummary;
   const summaryValue = hasCostSummary && totalMonthlyCNY !== null ? `¥${formatCNY(totalMonthlyCNY)}` : "--";
 
+  // review-2026-12-10: avoid rendering an empty renewal bar / layout shift when logged out or empty.
+  if (!hasAnyContent) {
+    return null;
+  }
+
   return (
     <div className="grid gap-2.5">
       {hasCostSummary && totalMonthlyCNY === null ? <p className="text-xs text-muted-foreground">{t("renewalAlerts.ratesUnavailable")}</p> : null}

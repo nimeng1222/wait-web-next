@@ -1,10 +1,10 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LiveDataRecord, NodeBasicInfo } from "@/domains/home/types";
 import { mapNodeBasicInfo } from "@/domains/home/utils/nodeList";
 import { mapLiveRecord } from "@/domains/home/utils/liveData";
-import { NodeDetailPage } from "./NodeDetailPage";
+import { ChartPanel, clearHistoryRecordsCache, NodeDetailPage } from "./NodeDetailPage";
 
 const state = vi.hoisted(() => ({
   node: undefined as NodeBasicInfo | undefined,
@@ -19,7 +19,11 @@ vi.mock("@/domains/home/hooks/useHomeNodes", () => ({
   }),
 }));
 vi.mock("@/app/providers/RpcProvider", () => ({ useRpc: () => ({ call: state.call }) }));
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  clearHistoryRecordsCache();
+  state.call.mockReset();
+});
 
 const GB = 1024 ** 3;
 function renderDetail(options: { historyOnly?: boolean; type?: NodeBasicInfo["traffic_limit_type"] } = {}) {
@@ -64,5 +68,59 @@ describe("node metrics (review-2026-10-23 R08/R09/R10)", () => {
     await waitFor(() => expect(screen.getByText("连接数").parentElement).toHaveTextContent("连接数13"));
     expect(screen.getByText("月流量").parentElement).toHaveTextContent("月流量—");
     expect(screen.queryByText("300.00 GB / 10.00 GB")).toBeNull();
+  });
+
+  it("reuses cached history records within the 30s TTL across re-mounts", async () => {
+    renderDetail();
+    await waitFor(() => expect(state.call).toHaveBeenCalledTimes(1));
+
+    cleanup();
+    renderDetail();
+    // Cached hit avoids re-fetching common:getRecords within 30s
+    await waitFor(() => expect(screen.getByText("100.00 GB")).toBeInTheDocument());
+    expect(state.call).toHaveBeenCalledTimes(1);
+  });
+
+  it("supports keyboard ArrowRight / ArrowLeft / Escape scrubbing on ChartPanel SVG", () => {
+    render(
+      <ChartPanel
+        title="CPU History"
+        description="desc"
+        series={[
+          {
+            name: "CPU",
+            color: "#3b82f6",
+            points: [
+              { time: 1_700_000_000_000, label: "t1", value: 12.5 },
+              { time: 1_700_000_060_000, label: "t2", value: 48.0 },
+            ],
+          },
+        ]}
+        hours={1}
+        onHoursChange={() => undefined}
+        ySuffix="%"
+        fixedMax={100}
+        loading={false}
+        emptyText="empty"
+        hoursLabels={{ h1: "1H", h6: "6H", h24: "24H" }}
+        locale="en-US"
+        loadingText="loading"
+      />,
+    );
+
+    const svg = screen.getByRole("img", { name: "CPU History" });
+    expect(svg).toHaveAttribute("tabindex", "0");
+
+    fireEvent.keyDown(svg, { key: "ArrowRight" });
+    expect(screen.getByText("12.5%")).toBeInTheDocument();
+
+    fireEvent.keyDown(svg, { key: "ArrowRight" });
+    expect(screen.getByText("48.0%")).toBeInTheDocument();
+
+    fireEvent.keyDown(svg, { key: "ArrowLeft" });
+    expect(screen.getByText("12.5%")).toBeInTheDocument();
+
+    fireEvent.keyDown(svg, { key: "Escape" });
+    expect(screen.queryByText("12.5%")).toBeNull();
   });
 });

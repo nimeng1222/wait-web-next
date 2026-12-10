@@ -1,5 +1,4 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import zhMessages from "./messages.zh";
 
 export type Lang = "zh" | "en";
 
@@ -7,11 +6,38 @@ type Messages = Record<string, string>;
 
 const STORAGE_KEY = "wait-lang";
 
-// 默认语言 zh 同步打包进入口 chunk，en 切到英文时再按需动态加载。
+// review-2026-12-10: dynamically import BOTH zh and en dictionaries so neither 66 KB
+// payload is eagerly bundled into the main entry chunk for visitors of the other language.
 const loaders: Record<Lang, () => Promise<Messages>> = {
-  zh: () => Promise.resolve(zhMessages),
+  zh: () => import("./messages.zh").then((mod) => mod.default),
   en: () => import("./messages.en").then((mod) => mod.default),
 };
+
+const loadedMessagesCache: Partial<Record<Lang, Messages>> = {};
+const inflightLoaders: Partial<Record<Lang, Promise<Messages>>> = {};
+
+function loadLocaleMessages(lang: Lang): Promise<Messages> {
+  const cached = loadedMessagesCache[lang];
+  if (cached) {
+    return Promise.resolve(cached);
+  }
+  const existing = inflightLoaders[lang];
+  if (existing) {
+    return existing;
+  }
+  const promise = loaders[lang]()
+    .then((messages) => {
+      loadedMessagesCache[lang] = messages;
+      delete inflightLoaders[lang];
+      return messages;
+    })
+    .catch((error) => {
+      delete inflightLoaders[lang];
+      throw error;
+    });
+  inflightLoaders[lang] = promise;
+  return promise;
+}
 
 function readSavedLang(): Lang {
   // 隐私模式 / Safari 限制 / file:// 协议下 localStorage 访问会抛 SecurityError。
@@ -65,37 +91,71 @@ interface LangContextValue {
 const LangContext = createContext<LangContextValue>({
   lang: "zh",
   setLang: () => {},
-  t: (key, params) => resolveMessage(zhMessages, key, params),
+  t: (key, params) => resolveMessage(loadedMessagesCache.zh, key, params),
 });
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function primeLangMessages(lang: Lang, messages: Messages) {
+  loadedMessagesCache[lang] = messages;
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function resetLangMessagesForTest() {
+  delete loadedMessagesCache.zh;
+  delete loadedMessagesCache.en;
+  delete inflightLoaders.zh;
+  delete inflightLoaders.en;
+}
 
 // eslint-disable-next-line react-refresh/only-export-components
 export function useLang() {
   return useContext(LangContext);
 }
 
+// Kick off loading the active locale immediately on module evaluation in browsers
+// so the single needed dictionary chunk fetches in parallel with app boot.
+if (typeof window !== "undefined" && !import.meta.env.VITEST) {
+  const initial = readSavedLang();
+  void loadLocaleMessages(initial).catch(() => undefined);
+}
+
 export function LangProvider({ children }: { children: React.ReactNode }) {
   const [lang, setLangState] = useState<Lang>(readSavedLang);
-  const [messagesByLang, setMessagesByLang] = useState<Partial<Record<Lang, Messages>>>({ zh: zhMessages });
+  const [messagesByLang, setMessagesByLang] = useState<Partial<Record<Lang, Messages>>>(() => ({
+    ...(loadedMessagesCache.zh ? { zh: loadedMessagesCache.zh } : {}),
+    ...(loadedMessagesCache.en ? { en: loadedMessagesCache.en } : {}),
+  }));
   // review-2026-11-30 P3: sequence guard prevents out-of-order setLang completions.
   const langSeqRef = useRef(0);
 
-  const messages = messagesByLang[lang];
+  const messages = messagesByLang[lang] ?? loadedMessagesCache[lang];
 
-  // 持久化语言是 en 时，先加载 en 的 chunk 再渲染子树（加载期间保持 #root 占位）。
+  // 首次渲染时加载当前激活语言的词典 chunk，加载期间保持 #root 占位，不把另一语种打进主包。
   useEffect(() => {
     if (messages) return;
 
     let cancelled = false;
     const seq = ++langSeqRef.current;
-    // review-2026-11-30 P3: catch dynamic import failure and fall back to zhMessages so the app never stays blank.
-    void loaders[lang]()
+    const fallbackLang: Lang = lang === "en" ? "zh" : "en";
+
+    void loadLocaleMessages(lang)
       .then((loaded) => {
         if (cancelled || seq !== langSeqRef.current) return;
         setMessagesByLang((prev) => (prev[lang] ? prev : { ...prev, [lang]: loaded }));
       })
       .catch(() => {
         if (cancelled || seq !== langSeqRef.current) return;
-        setLangState("zh");
+        void loadLocaleMessages(fallbackLang)
+          .then((fallbackLoaded) => {
+            if (cancelled || seq !== langSeqRef.current) return;
+            setMessagesByLang((prev) => ({ ...prev, [fallbackLang]: fallbackLoaded }));
+            setLangState(fallbackLang);
+          })
+          .catch(() => {
+            if (cancelled || seq !== langSeqRef.current) return;
+            // Never stay blank permanently if both dynamic imports fail offline.
+            setMessagesByLang((prev) => ({ ...prev, [lang]: {} }));
+          });
       });
 
     return () => {
@@ -111,7 +171,7 @@ export function LangProvider({ children }: { children: React.ReactNode }) {
   // 切换语言时 await 对应 chunk 加载完成再更新 lang，避免渲染出 key 原文。
   const setLang = useCallback((l: Lang) => {
     const seq = ++langSeqRef.current;
-    void loaders[l]()
+    void loadLocaleMessages(l)
       .then((loaded) => {
         if (seq !== langSeqRef.current) return;
         setMessagesByLang((prev) => (prev[l] ? prev : { ...prev, [l]: loaded }));
@@ -119,8 +179,11 @@ export function LangProvider({ children }: { children: React.ReactNode }) {
       })
       .catch(() => {
         if (seq !== langSeqRef.current) return;
-        setMessagesByLang((prev) => (prev.zh ? prev : { ...prev, zh: zhMessages }));
-        setLangState("zh");
+        const fallback = loadedMessagesCache.zh;
+        if (fallback) {
+          setMessagesByLang((prev) => (prev.zh ? prev : { ...prev, zh: fallback }));
+          setLangState("zh");
+        }
       });
   }, []);
 

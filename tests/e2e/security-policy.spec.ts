@@ -9,8 +9,9 @@ test("production CSP permits only the intended FX hosts", async ({ page }) => {
   // workspace verifies the actual policy; standalone CI verifies its FX contract.
   const policy = existsSync(backendPath)
     ? readFileSync(backendPath, "utf8").match(/defaultContentSecurityPolicy = "([^"]+)"/)?.[1]
-    : "default-src 'self'; connect-src 'self' ws: wss: https://api.frankfurter.dev https://api.frankfurter.app;";
+    : "default-src 'self'; connect-src 'self' ws: wss: https://api.frankfurter.dev https://api.frankfurter.app; form-action 'self'";
   expect(policy).toBeTruthy();
+  expect(policy).toContain("form-action 'self'");
   await page.route("**/review-csp", (route) => route.fulfill({
     contentType: "text/html", headers: { "Content-Security-Policy": policy! }, body: "<!doctype html><title>CSP regression</title>",
   }));

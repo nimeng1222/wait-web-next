@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { deleteNotificationChannel, generateTemporaryShareToken, revokeTemporaryShareToken } from "./api";
+import { deleteNotificationChannel, fetchSiteSettings, generateTemporaryShareToken, revokeTemporaryShareToken } from "./api";
 
 function envelope(data: unknown) {
   return new Response(JSON.stringify({ status: "success", data }), {
@@ -74,5 +74,44 @@ describe("notification channel API", () => {
       "/api/admin/notification/channels/offline",
       expect.objectContaining({ method: "DELETE" }),
     );
+  });
+});
+
+describe("site settings API secret configuration flags", () => {
+  it("parses api_key_configured and auto_discovery_key_configured with empty string fallback", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(envelope({
+      theme: "default",
+      sitename: "wait",
+      description: "",
+      allow_cors: false,
+      private_site: false,
+      script_domain: "",
+      base_scripts_url: "",
+      custom_head: "",
+      custom_body: "",
+      auto_discovery_key_configured: true,
+      geo_ip_enabled: false,
+      geo_ip_provider: "empty",
+      record_enabled: true,
+      record_preserve_time: 720,
+      ping_record_preserve_time: 24,
+      api_key_configured: true,
+      o_auth_enabled: false,
+      o_auth_provider: "github",
+      disable_password_login: false,
+      notification_enabled: false,
+      notification_method: "none",
+      notification_template: "",
+      expire_notification_enabled: false,
+      expire_notification_lead_days: 7,
+      login_notification: false,
+      traffic_limit_percentage: 80,
+    }));
+
+    const settings = await fetchSiteSettings();
+    expect(settings.api_key).toBe("");
+    expect(settings.api_key_configured).toBe(true);
+    expect(settings.auto_discovery_key).toBe("");
+    expect(settings.auto_discovery_key_configured).toBe(true);
   });
 });

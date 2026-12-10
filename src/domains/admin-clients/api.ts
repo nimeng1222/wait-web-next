@@ -114,7 +114,7 @@ export async function addAdminClient(name?: string) {
 }
 
 export async function removeAdminClient(uuid: string) {
-  return requestJson<Record<string, unknown>>(`/api/admin/client/${uuid}/remove`, {
+  return requestJson<Record<string, unknown>>(`/api/admin/client/${encodeURIComponent(uuid)}/remove`, {
     method: "POST",
   });
 }
@@ -129,7 +129,7 @@ export async function removeAdminClient(uuid: string) {
  */
 export async function resetAdminClientToken(uuid: string) {
   return requestJson<{ token: string }>(
-    `/api/admin/client/${uuid}/token/reset`,
+    `/api/admin/client/${encodeURIComponent(uuid)}/token/reset`,
     asJsonRequest({}, { method: "POST" }),
     parseTokenResponse,
   );
@@ -137,7 +137,7 @@ export async function resetAdminClientToken(uuid: string) {
 
 export async function editAdminClient(uuid: string, updates: Record<string, unknown>) {
   return requestJson<{ status: string }>(
-    `/api/admin/client/${uuid}/edit`,
+    `/api/admin/client/${encodeURIComponent(uuid)}/edit`,
     asJsonRequest(updates, { method: "POST" }),
     parseStatusResponse,
   );

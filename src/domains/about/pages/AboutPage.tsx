@@ -48,8 +48,8 @@ export function AboutPage() {
   const licenseGroups = [
     {
       name: copy.mitGroup,
-      // review-2026-11-30: removed unused xterm dependency
-      items: ["React", "React Router", "Vite", "TypeScript", "lucide-react", "next-themes"],
+      // review-2026-11-30: removed unused xterm dependency; review-2026-12-10: removed unused next-themes
+      items: ["React", "React Router", "Vite", "TypeScript", "lucide-react"],
     },
     {
       name: copy.goGroup,

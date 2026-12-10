@@ -9,6 +9,13 @@ const mocks = vi.hoisted(() => ({
   fetchOidcProviderDefinitions: vi.fn(),
   fetchOidcProviderConfig: vi.fn(),
   saveOidcProviderConfig: vi.fn(),
+  settings: {
+    disable_password_login: false,
+    o_auth_enabled: true,
+    o_auth_provider: "github",
+    api_key: "",
+    api_key_configured: false,
+  },
 }));
 
 vi.mock("@/shared/i18n/LangProvider", () => ({
@@ -17,12 +24,7 @@ vi.mock("@/shared/i18n/LangProvider", () => ({
 
 vi.mock("../hooks/useSiteSettings", () => ({
   useSiteSettings: () => ({
-    settings: {
-      disable_password_login: false,
-      o_auth_enabled: true,
-      o_auth_provider: "github",
-      api_key: "",
-    },
+    settings: mocks.settings,
     loading: false,
     error: null,
     saving: false,
@@ -38,6 +40,13 @@ vi.mock("../api", () => ({
 
 describe("SignOnSettingsPage masked credentials", () => {
   beforeEach(() => {
+    mocks.settings = {
+      disable_password_login: false,
+      o_auth_enabled: true,
+      o_auth_provider: "github",
+      api_key: "",
+      api_key_configured: false,
+    };
     mocks.save.mockReset().mockResolvedValue(undefined);
     mocks.fetchOidcProviderDefinitions.mockReset().mockResolvedValue({
       github: [
@@ -116,12 +125,58 @@ describe("SignOnSettingsPage masked credentials", () => {
     });
   });
 
-  it("generates a wait- prefixed API key with uniform random characters", async () => {
+  it("generates a wait- prefixed API key with uniform random characters, hides it by default, and clears DOM after save", async () => {
     render(<SignOnSettingsPage />);
     await screen.findByLabelText("client_secret *");
 
-    fireEvent.click(screen.getByRole("button", { name: "signOn.generateApiKey" }));
     const apiKeyInput = screen.getByLabelText("signOn.apiKeyLabel") as HTMLInputElement;
+    expect(apiKeyInput).toHaveAttribute("type", "password");
+    expect(apiKeyInput).toHaveAttribute("autocomplete", "new-password");
+
+    // Rejects API keys shorter than 32 characters
+    fireEvent.change(apiKeyInput, { target: { value: "short-key-under-32" } });
+    fireEvent.click(screen.getByRole("button", { name: "signOn.saveApiKey" }));
+    expect(screen.getByText("signOn.apiKeyMinLength")).toBeVisible();
+    expect(mocks.save).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "signOn.generateApiKey" }));
     expect(apiKeyInput.value).toMatch(/^wait-[A-Za-z0-9]{32}$/);
+
+    // Eye toggle reveals then hides plaintext
+    fireEvent.click(screen.getByRole("button", { name: "signOn.showSecret" }));
+    expect(apiKeyInput).toHaveAttribute("type", "text");
+
+    const generated = apiKeyInput.value;
+    fireEvent.click(screen.getByRole("button", { name: "signOn.saveApiKey" }));
+    await waitFor(() => {
+      expect(mocks.save).toHaveBeenCalledWith({ api_key: generated });
+    });
+
+    // Plaintext immediately cleared from DOM after save
+    await waitFor(() => expect(apiKeyInput).toHaveValue(""));
+    expect(apiKeyInput).toHaveAttribute("type", "password");
+  });
+
+  it("shows configured badge and supports explicit Clear button when api_key_configured is true", async () => {
+    mocks.settings = {
+      ...mocks.settings,
+      api_key: "",
+      api_key_configured: true,
+    };
+
+    render(<SignOnSettingsPage />);
+    await screen.findByLabelText("client_secret *");
+
+    expect(screen.getByText("signOn.configured")).toBeVisible();
+    expect(screen.getByLabelText("signOn.apiKeyLabel")).toHaveAttribute("placeholder", "signOn.secretUnchanged");
+    expect(screen.getByRole("button", { name: "signOn.saveApiKey" })).toBeDisabled();
+
+    const clearBtn = screen.getByRole("button", { name: "signOn.clearApiKey" });
+    expect(clearBtn).toBeEnabled();
+    fireEvent.click(clearBtn);
+
+    await waitFor(() => {
+      expect(mocks.save).toHaveBeenCalledWith({ api_key: "" });
+    });
   });
 });

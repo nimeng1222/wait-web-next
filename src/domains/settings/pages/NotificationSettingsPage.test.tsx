@@ -109,6 +109,7 @@ describe("NotificationSettingsPage masked credentials", () => {
     await waitFor(() => expect(token).toHaveAttribute("placeholder", "notificationSettings.secretUnchanged"));
     expect(token).toHaveValue("");
     expect(token).toHaveAttribute("type", "password");
+    expect(token).toHaveAttribute("autocomplete", "new-password");
 
     // 未修改敏感字段时保存，回传掩码哨兵让服务端保留旧值。
     fireEvent.click(screen.getByRole("button", { name: "notificationSettings.saveChannelConfig" }));
@@ -177,6 +178,39 @@ describe("NotificationSettingsPage masked credentials", () => {
         addition: JSON.stringify({ url: "__masked__", method: "POST" }),
       });
     });
+  });
+
+  it("clears prior provider fields when fetching a newly selected provider fails", async () => {
+    mocks.fetchMessageSenderDefinitions.mockReset().mockResolvedValue({
+      telegram: [
+        { name: "bot_token", required: true, type: "string", options: "", default: "", help: "" },
+        { name: "chat_id", required: true, type: "string", options: "", default: "", help: "" },
+      ],
+      email: [
+        { name: "chat_id", required: false, type: "string", options: "", default: "", help: "" },
+        { name: "password", required: true, type: "string", options: "", default: "", help: "" },
+      ],
+    });
+    mocks.fetchMessageSenderConfig.mockReset().mockImplementation(async (provider: string) => {
+      if (provider === "telegram") {
+        return {
+          name: "telegram",
+          addition: JSON.stringify({ bot_token: "__masked__", chat_id: "-100" }),
+          secrets_configured: true,
+        };
+      }
+      throw new Error("internal server error");
+    });
+
+    render(<NotificationSettingsPage />, { wrapper: MemoryRouter });
+    const chatId = await screen.findByLabelText("chat_id *");
+    await waitFor(() => expect(chatId).toHaveValue("-100"));
+
+    // Switch to email where fetch fails: prior telegram chat_id must be cleared
+    fireEvent.change(screen.getByLabelText("notificationSettings.currentChannel"), { target: { value: "email" } });
+    await waitFor(() => expect(screen.getByText("internal server error")).toBeVisible());
+    expect(screen.getByLabelText("chat_id")).toHaveValue("");
+    expect(screen.getByLabelText("password *")).toHaveAttribute("autocomplete", "new-password");
   });
 
   it("links to the notification channels, offline, and load rule pages", async () => {

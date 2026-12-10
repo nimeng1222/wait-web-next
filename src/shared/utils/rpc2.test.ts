@@ -325,6 +325,39 @@ describe("RPC2Client HTTP fallback", () => {
     window.removeEventListener("wait:unauthorized", unauthorized);
   });
 
+  it("attaches X-CSRF-Token cookie and Content-Type on HTTP POST /api/rpc2 single and batch calls", async () => {
+    document.cookie = "csrf_token=rpc-csrf-token-123; path=/";
+    globalThis.fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "ok" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify([{ jsonrpc: "2.0", id: 2, result: "batch-ok" }]), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      ) as unknown as typeof globalThis.fetch;
+    const client = new RPC2Client("/api/rpc2", {
+      autoConnect: false,
+      headers: { "X-Custom": "1" },
+    });
+
+    await expect(client.callViaHTTP("common:getNodes")).resolves.toBe("ok");
+    await expect(client.batchCall([{ method: "common:getNodes" }])).resolves.toEqual(["batch-ok"]);
+
+    for (const [, init] of vi.mocked(globalThis.fetch).mock.calls) {
+      const headers = new Headers(init?.headers);
+      expect(headers.get("X-CSRF-Token")).toBe("rpc-csrf-token-123");
+      expect(headers.get("Content-Type")).toBe("application/json");
+      expect(headers.get("X-Custom")).toBe("1");
+    }
+    document.cookie = "csrf_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
+  });
+
   it("preserves the unified forbidden response status", async () => {
     globalThis.fetch = vi.fn(async () =>
       new Response(JSON.stringify({ message: "forbidden" }), {
@@ -478,6 +511,7 @@ describe("RPC2Client heartbeat liveness", () => {
   // fire onDisconnect(4000), and trigger reconnect even if ws.close() never emits onclose.
   it("immediately disconnects, rejects pending requests, and reconnects on a blackholed socket", async () => {
     vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
     const onDisconnect = vi.fn();
     const onReconnecting = vi.fn();
     const client = new RPC2Client("/api/rpc2", {
@@ -548,6 +582,7 @@ describe("RPC2Client reconnect and retrySuppressed policy", () => {
   });
 
   it("retries up to maxReconnectAttempts with capped exponential backoff and no duplicate onError", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
     const onError = vi.fn();
     const onReconnecting = vi.fn();
     const client = new RPC2Client("/api/rpc2", {
@@ -658,6 +693,70 @@ describe("RPC2Client reconnect and retrySuppressed policy", () => {
     expect(MockWebSocket.instances).toHaveLength(2);
     MockWebSocket.lastInstance!.open();
     await reconnect;
+    expect(client.state).toBe(RPC2ConnectionState.CONNECTED);
+  });
+
+  it("reconnects on 1001 Going Away and keeps retrying past 5 attempts by default with ±25% jitter", async () => {
+    const randomSpy = vi.spyOn(Math, "random").mockReturnValue(0.0); // 0.75x lower jitter bound
+    const onReconnecting = vi.fn();
+    const client = new RPC2Client("/api/rpc2", {
+      autoConnect: false,
+      autoReconnect: true,
+      reconnectInterval: 3000,
+      enableHeartbeat: false,
+    });
+    client.setEventListeners({ onReconnecting });
+
+    const connecting = client.connect();
+    const initial = MockWebSocket.lastInstance!;
+    initial.open();
+    await connecting;
+
+    // 1001 Going Away (e.g. proxy reload / server restart) must trigger reconnect
+    initial.closeFromServer(1001, "server restarting");
+    expect(onReconnecting).toHaveBeenNthCalledWith(1, 1);
+
+    // At 0.75x jitter of 3000ms = 2250ms
+    await vi.advanceTimersByTimeAsync(2249);
+    expect(MockWebSocket.instances).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(MockWebSocket.instances).toHaveLength(2);
+
+    // Fail 6 consecutive attempts to verify default unlimited retries (beyond old cap of 5)
+    randomSpy.mockReturnValue(1.0); // 1.25x upper jitter bound
+    for (let attempt = 1; attempt <= 6; attempt += 1) {
+      MockWebSocket.lastInstance!.failConnect();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(onReconnecting).toHaveBeenCalledWith(attempt + 1);
+      await vi.advanceTimersByTimeAsync(40000);
+    }
+
+    expect(MockWebSocket.instances.length).toBeGreaterThanOrEqual(8);
+    MockWebSocket.lastInstance!.open();
+    expect(client.state).toBe(RPC2ConnectionState.CONNECTED);
+  });
+
+  it("reconnectNow cancels pending backoff and reconnects immediately", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
+    const client = new RPC2Client("/api/rpc2", {
+      autoConnect: false,
+      autoReconnect: true,
+      reconnectInterval: 10000,
+      enableHeartbeat: false,
+    });
+    const connecting = client.connect();
+    const initial = MockWebSocket.lastInstance!;
+    initial.open();
+    await connecting;
+
+    initial.closeFromServer(1006, "offline");
+    expect(client.state).toBe(RPC2ConnectionState.RECONNECTING);
+    expect(MockWebSocket.instances).toHaveLength(1);
+
+    client.reconnectNow();
+    expect(MockWebSocket.instances).toHaveLength(2);
+    MockWebSocket.lastInstance!.open();
     expect(client.state).toBe(RPC2ConnectionState.CONNECTED);
   });
 });

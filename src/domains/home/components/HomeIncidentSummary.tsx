@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, ChevronRight, Clock3, RefreshCw, ShieldAlert, X } from "lucide-react";
 import { Link } from "react-router";
 import { useAppState } from "@/app/providers/AppStateProvider";
@@ -20,7 +20,7 @@ const SUMMARY_STALE_AFTER_MS = SUMMARY_POLL_INTERVAL_MS * 3;
 const REQUEST_TIMEOUT_MS = 10_000;
 const INCIDENT_EVENT_DEBOUNCE_MS = 350;
 
-export function HomeIncidentSummary({ nodeNames }: { nodeNames?: Record<string, string> }) {
+export const HomeIncidentSummary = memo(function HomeIncidentSummary({ nodeNames }: { nodeNames?: Record<string, string> }) {
   const { t, lang } = useLang();
   const { session, sessionLoading } = useAppState();
   const [summary, setSummary] = useState<PublicIncidentSummary | null>(null);
@@ -63,6 +63,9 @@ export function HomeIncidentSummary({ nodeNames }: { nodeNames?: Record<string, 
   useEffect(() => {
     const cancelInitial = deferEffectTask(() => void reload());
     const pollTimer = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) {
+        return;
+      }
       setNow(Date.now());
       void reload();
     }, SUMMARY_POLL_INTERVAL_MS);
@@ -71,11 +74,22 @@ export function HomeIncidentSummary({ nodeNames }: { nodeNames?: Record<string, 
       window.clearTimeout(eventTimer);
       eventTimer = window.setTimeout(() => void reload(), INCIDENT_EVENT_DEBOUNCE_MS);
     });
+    const handleResume = () => {
+      if (typeof document !== "undefined" && document.hidden) {
+        return;
+      }
+      setNow(Date.now());
+      void reload();
+    };
+    document.addEventListener("visibilitychange", handleResume);
+    window.addEventListener("online", handleResume);
     return () => {
       cancelInitial();
       window.clearInterval(pollTimer);
       window.clearTimeout(eventTimer);
       unsubscribe();
+      document.removeEventListener("visibilitychange", handleResume);
+      window.removeEventListener("online", handleResume);
       cancelSummaryRequest();
     };
   }, [cancelSummaryRequest, reload]);
@@ -218,7 +232,7 @@ export function HomeIncidentSummary({ nodeNames }: { nodeNames?: Record<string, 
       </ResponsiveDialog>
     </>
   );
-}
+});
 
 function HealthMetric({ label, value, tone }: { label: string; value: number; tone: string }) {
   return <div className="border-r border-border/60 px-2 py-3 last:border-r-0"><div className={`text-xl font-semibold ${tone}`}>{value}</div><div className="text-xs text-muted-foreground">{label}</div></div>;

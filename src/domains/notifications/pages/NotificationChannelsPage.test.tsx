@@ -261,14 +261,14 @@ describe("NotificationChannelsPage", () => {
     });
   });
 
-  // review-2026-11-30 P2-22 & P3: dialog-scoped error banner, ruleID clearing on source change, mobile rule_id badge.
-  it("renders validation errors inside the dialog, clears ruleID when switching to non-override source, and displays rule_id on mobile cards", async () => {
+  // review-2026-11-30 P2-22 & P3 / review-2026-12-10: dialog-scoped error banner, ruleID clearing on source change, single-tree mobile/desktop rendering.
+  it("renders validation errors inside the dialog, clears ruleID when switching to non-override source, and displays rule_id", async () => {
     mocks.fetchNotificationChannels.mockResolvedValue(ruleOverrideInventory);
     render(<NotificationChannelsPage />, { wrapper: MemoryRouter });
     await waitFor(() => expect(mocks.fetchNotificationChannels).toHaveBeenCalled());
 
-    // Both mobile card and desktop table display rule_id (#7)
-    expect(screen.getAllByText(/#7/).length).toBeGreaterThanOrEqual(2);
+    // Desktop table mounts alone under single-tree ResponsiveDataView and displays rule_id (#7)
+    expect(screen.getAllByText(/#7/)).toHaveLength(1);
 
     fireEvent.click(screen.getByRole("button", { name: "notificationChannels.addRule" }));
     const dialog = screen.getByRole("dialog");
@@ -295,5 +295,32 @@ describe("NotificationChannelsPage", () => {
         cooldown_seconds: 0,
       });
     });
+  });
+
+  it("displays rule_id on mobile cards without mounting desktop table when viewport is narrow", async () => {
+    const originalMatchMedia = window.matchMedia;
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: vi.fn().mockReturnValue({
+        matches: false,
+        media: "(min-width: 768px)",
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }),
+    });
+    try {
+      mocks.fetchNotificationChannels.mockResolvedValue(ruleOverrideInventory);
+      render(<NotificationChannelsPage />, { wrapper: MemoryRouter });
+      await waitFor(() => expect(mocks.fetchNotificationChannels).toHaveBeenCalled());
+      expect(screen.getAllByText(/#7/)).toHaveLength(1);
+      expect(document.querySelector("table")).toBeNull();
+    } finally {
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        writable: true,
+        value: originalMatchMedia,
+      });
+    }
   });
 });

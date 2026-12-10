@@ -144,13 +144,13 @@ describe("parseJSONRPCBatchResponse", () => {
 
 describe("shouldSuppressReconnectForCloseCode", () => {
   it("suppresses reconnect for deliberate closes", () => {
-    for (const code of [1000, 1001, 1008, 4001, 4500, 4999]) {
+    for (const code of [1000, 1008, 4001, 4500, 4999]) {
       expect(shouldSuppressReconnectForCloseCode(code)).toBe(true);
     }
   });
 
-  it("reconnects for unexpected closes", () => {
-    for (const code of [1006, 1011, 1012, 4000, 5000, 0]) {
+  it("reconnects for transient and unexpected closes including 1001 Going Away", () => {
+    for (const code of [1001, 1006, 1011, 1012, 4000, 5000, 0]) {
       expect(shouldSuppressReconnectForCloseCode(code)).toBe(false);
     }
   });

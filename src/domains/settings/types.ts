@@ -13,6 +13,7 @@ export type SiteSettings = {
   tempory_share_token_active?: boolean;
   tempory_share_token_expire_at?: number;
   auto_discovery_key: string;
+  auto_discovery_key_configured?: boolean;
   geo_ip_enabled: boolean;
   geo_ip_provider: string;
   geo_ip_allow_external?: boolean;
@@ -21,6 +22,7 @@ export type SiteSettings = {
   record_preserve_time: number;
   ping_record_preserve_time: number;
   api_key: string;
+  api_key_configured?: boolean;
   o_auth_enabled: boolean;
   o_auth_provider: string;
   disable_password_login: boolean;
