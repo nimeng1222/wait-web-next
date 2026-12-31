@@ -10,6 +10,7 @@ import {
 
 describe("installScript security & version resolution (W-H1)", () => {
   it("validates release versions strictly and falls back to DEFAULT_RELEASE_VERSION", () => {
+    expect(DEFAULT_RELEASE_VERSION).toMatch(/^v\d+\.\d+\.\d+$/);
     expect(normalizeReleaseVersion("v0.1.81")).toBe("v0.1.81");
     expect(normalizeReleaseVersion("0.1.81")).toBe("v0.1.81");
     expect(normalizeReleaseVersion("0.0.1")).toBe(DEFAULT_RELEASE_VERSION);
@@ -47,6 +48,24 @@ describe("installScript security & version resolution (W-H1)", () => {
     expect(uninstall).toContain("https://raw.githubusercontent.com/nimeng1222/wait-release/v0.1.83/install-agent.sh");
     expect(uninstall).toContain("--uninstall");
     expect(uninstall).not.toContain("./install.sh");
+  });
+
+  it("prompts for the one-time token, rejects empty input, and avoids bare sudo", () => {
+    const install = buildInstallScript("valid_token-123", "v0.1.84", "https://status.example.com");
+    expect(install).toContain("请粘贴一次性 Agent Token");
+    expect(install).toContain("输入时不显示");
+    expect(install).toContain("read -r -s WAIT_AGENT_TOKEN");
+    expect(install).toContain("未输入 Token");
+    expect(install).toContain("command -v sudo");
+    expect(install).toContain("as_root()");
+    expect(install).not.toMatch(/\|\s*sudo\s+bash/);
+    expect(install).not.toContain("&& sudo bash");
+
+    const uninstall = buildUninstallScript("v0.1.84");
+    expect(uninstall).toContain("command -v sudo");
+    expect(uninstall).toContain("as_root()");
+    expect(uninstall).not.toContain("&& sudo bash");
+    expect(uninstall).not.toMatch(/\|\s*sudo\s+bash/);
   });
 
   it("rejects invalid token or unsafe endpoint origin", () => {
